@@ -167,12 +167,31 @@ class KidFlixFragment : Fragment() {
     private fun popularity(t: KidTitle) = browseInfo(t)?.optDouble("popularity", 0.0) ?: 0.0
     private fun backdrop(t: KidTitle) = browseInfo(t)?.optString("backdrop")?.takeIf { it.isNotBlank() }
         ?.let { "https://image.tmdb.org/t/p/w780$it" }
+    private var liveBrowse: Job? = null
+
+    private fun refreshHome() {
+        liveBrowse?.cancel()
+        liveBrowse = viewLifecycleOwner.lifecycleScope.launch {
+            for (mode in listOf("Featured", "Most Recent")) {
+                for (movie in listOf(false, true)) {
+                    try { KidDiscovery.livePage(movie, mode, 1) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { continue }
+                }
+                if (destination == Destination.HOME && !canGoBack && !body.hasFocus() &&
+                    currentMovie == null && currentShow == null) home()
+            }
+        }
+    }
+
     private fun navigate(entry: Destination) {
         channel = null
         collection = null
+        liveBrowse?.cancel()
         destination = entry
         sort = "Featured"
         home()
+        if (entry == Destination.HOME) refreshHome()
     }
     private fun focusContent() {
         if (destination == Destination.HOME && collection == null && body.findViewWithTag<View>("featured") != null) body.findViewWithTag<View>("featured").requestFocus()
@@ -226,6 +245,7 @@ class KidFlixFragment : Fragment() {
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner,browseBack)
         browseBack.isEnabled = canGoBack
         if (shelf != null || query.isNotBlank()) render() else home()
+        if (destination == Destination.HOME && !canGoBack && currentMovie == null && currentShow == null) refreshHome()
         if (currentMovie == null && currentShow == null) destinations[destination]?.requestFocus()
         viewLifecycleOwner.lifecycleScope.launch {
             if (KidDiscovery.refresh() && destination != Destination.SEARCH && !canGoBack && !body.hasFocus() && currentMovie == null && currentShow == null) home()
@@ -284,7 +304,7 @@ class KidFlixFragment : Fragment() {
                 }
             }
             Destination.SHOWS, Destination.MOVIES -> {
-                val items = catalog.filter { it.shelf.movie == (destination == Destination.MOVIES) }
+                val movie = destination == Destination.MOVIES
                 val tabs = titleRow()
                 val grid = column()
                 body.addView(tabs)
@@ -292,8 +312,34 @@ class KidFlixFragment : Fragment() {
                 fun display(mode: String) {
                     sort = mode
                     for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
-                    grid.removeAllViews()
-                    pagedGrid(grid, sorted(items, mode))
+                    liveBrowse?.cancel()
+                    fun draw(limit: Int, nextPage: Int?) {
+                        val items = sorted(KidCatalog.catalog.filter { it.shelf.movie == movie && !hidden.contains(it.key) }, mode)
+                        val focused = grid.findFocus()?.tag
+                        grid.removeAllViews()
+                        titleGrid(grid, items.take(limit))
+                        if (focused != null) grid.findViewWithTag<View>(focused)?.requestFocus()
+                        if (items.size > limit || nextPage != null) grid.addView(button("More") {
+                            if (nextPage == null) draw(limit + 20, null)
+                            else {
+                                grid.getChildAt(grid.childCount - 1).isEnabled = false
+                                liveBrowse = viewLifecycleOwner.lifecycleScope.launch {
+                                    val more = try { KidDiscovery.livePage(movie, mode, nextPage) }
+                                        catch (e: CancellationException) { throw e }
+                                        catch (_: Exception) { null }
+                                    if (grid.isAttachedToWindow && sort == mode) draw(limit + 20,
+                                        if (more == null) nextPage else if (more) nextPage + 1 else null)
+                                }
+                            }
+                        })
+                    }
+                    draw(20, null)
+                    liveBrowse = viewLifecycleOwner.lifecycleScope.launch {
+                        val more = try { KidDiscovery.livePage(movie, mode, 1) }
+                            catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { null }
+                        if (grid.isAttachedToWindow && sort == mode) draw(20, if (more == null) 1 else if (more) 2 else null)
+                    }
                 }
                 for (mode in listOf("Featured","Most Recent","Most Popular","Alphabetical")) {
                     tabs.addView(button(mode) { display(mode) }.apply { tag = mode })
@@ -798,7 +844,7 @@ class KidFlixFragment : Fragment() {
         return card
     }
     private fun select(title: KidTitle) {
-        if (hidden.contains(title.key)) return
+        if (hidden.contains(title.key) || KidDiscovery.excluded(title.key)) return
         request {
             if (title.shelf.movie) {
                 val m = TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES))

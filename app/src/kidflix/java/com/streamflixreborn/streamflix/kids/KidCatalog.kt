@@ -75,6 +75,8 @@ internal object KidCatalog {
         }
     }
 
+    fun bundledShelf(key: String): Shelf? = bundled.firstOrNull { it.key == key }?.shelf
+
     private val additions = mapOf(
         "PBS KIDS" to listOf(
             "Curious George" to 2006,
@@ -151,7 +153,7 @@ internal object KidCatalog {
 
     val catalog: List<KidTitle> get() {
         restoreCatalog()
-        return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).distinctBy { it.key }
+        return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).distinctBy { it.key }.filterNot { KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
     }
 
     suspend fun expand(shelf: Shelf, append: (KidTitle) -> Unit) {
@@ -205,7 +207,7 @@ internal object KidCatalog {
         }
         val titles = coroutineScope {
             result.results.map { item -> async { permits.withPermit { inspect(item, shelf) } } }.awaitAll()
-        }.filterNotNull().filter { shelf == null || it.belongsTo(shelf) }
+        }.filterNotNull().filter { !KidDiscovery.excluded(it.key) && (shelf == null || it.belongsTo(shelf)) }
         return Page(titles.distinctBy { it.key }, page < result.totalPages && page < 500)
     }
 

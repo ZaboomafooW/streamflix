@@ -99,7 +99,7 @@ internal object KidDiscovery {
         val memberships = KidCatalog.shelves.filter { shelf -> shelf.movie == movie &&
             shelf.ids.any { if (shelf.field == "with_companies") companies.any { c -> c.id == it } else it in networks } }
         val rachel = !movie && KidPolicy.approvedEducator(id)
-        val shelf = memberships.firstOrNull() ?: if (rachel) KidCatalog.shelves.first { it.brand == "Family Favorites" } else return null
+        val shelf = memberships.firstOrNull() ?: KidCatalog.bundledShelf("$type/$id") ?: if (rachel) KidCatalog.shelves.first { it.brand == "Family Favorites" } else return null
         val genres = d.objects("genres").map { it.getInt("id") }
         if (10751 !in genres && 10762 !in genres && !rachel && shelf.brand != "PBS KIDS") return null
         val usRatings = d.optJSONObject(ratingsField)?.objects("results").orEmpty().filter { it.optString("iso_3166_1") == "US" }
@@ -117,6 +117,38 @@ internal object KidDiscovery {
             .put("genres",JSONArray(categories)).put("backdrop",d.optString("backdrop_path").takeIf { it.startsWith("/") }.orEmpty())
             .put("popularity",d.optDouble("popularity",0.0)).put("apps",JSONArray(apps))
     }
+
+    suspend fun livePage(movie: Boolean, mode: String, page: Int): Boolean = withContext(Dispatchers.IO) {
+        val type = if (movie) "movie" else "tv"
+        val date = if (movie) "primary_release_date" else "first_air_date"
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val order = when (mode) {
+            "Most Recent" -> "$date.desc"
+            "Alphabetical" -> if (movie) "title.asc" else "name.asc"
+            else -> "popularity.desc"
+        }
+        val params = mutableMapOf("include_adult" to "false", "language" to "en",
+            "with_genres" to if (movie) "10751" else "10751|10762",
+            "$date.lte" to today, "sort_by" to order, "page" to page.toString())
+        if (mode == "Featured") params["$date.gte"] = today.take(4) + "-01-01"
+        val result = get("discover/$type", params) ?: throw IOException("Missing catalog page")
+        for (item in result.objects("results")) {
+            currentCoroutineContext().ensureActive()
+            val id = item.getInt("id")
+            val key = "$type/$id"
+            val approved = inspect(movie, id)
+            if (approved == null) {
+                records.remove(key)
+                prefs.edit().remove(key).putBoolean("excluded/$key", true).apply()
+            } else {
+                records[key] = approved
+                prefs.edit().putString(key, approved.toString()).remove("excluded/$key").apply()
+            }
+        }
+        page < minOf(500, result.optInt("total_pages"))
+    }
+
+    fun excluded(key: String) = prefs.getBoolean("excluded/$key", false)
 
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {

@@ -13,7 +13,7 @@ internal object KidPolicy {
         RegexOption.IGNORE_CASE
     )
     private val formats = Regex(
-        """\bunbox(?:ing|es)?\b|\btoy[ -]?(?:play|reviews?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkidfluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
+        """\bunbox(?:ing|es)?\b|\btoy[ -]?(?:play|reviews?|channels?|unboxing|hauls?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkid[ -]?fluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -23,7 +23,7 @@ internal object KidPolicy {
 
     fun excluded(title: String, overview: String?, companies: List<TMDb3.Company>): Boolean {
         return brands.containsMatchIn(title) || formats.containsMatchIn(title) ||
-            formats.containsMatchIn(overview.orEmpty()) || mockbuster.containsMatchIn(overview.orEmpty()) ||
+            brands.containsMatchIn(overview.orEmpty()) || formats.containsMatchIn(overview.orEmpty()) || mockbuster.containsMatchIn(overview.orEmpty()) ||
             companies.any { it.id in excludedProducers || brands.containsMatchIn(it.name.orEmpty()) }
     }
 
