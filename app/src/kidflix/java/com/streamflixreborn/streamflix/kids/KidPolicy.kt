@@ -17,9 +17,13 @@ internal object KidPolicy {
         RegexOption.IGNORE_CASE
     )
 
+    private val mockbuster = Regex("""\bmockbuster\b""", RegexOption.IGNORE_CASE)
+
+    fun approvedEducator(tvId: Int) = tvId == 282238 || tvId == 255552
+
     fun excluded(title: String, overview: String?, companies: List<TMDb3.Company>): Boolean {
         return brands.containsMatchIn(title) || formats.containsMatchIn(title) ||
-            formats.containsMatchIn(overview.orEmpty()) ||
+            formats.containsMatchIn(overview.orEmpty()) || mockbuster.containsMatchIn(overview.orEmpty()) ||
             companies.any { it.id in excludedProducers || brands.containsMatchIn(it.name.orEmpty()) }
     }
 

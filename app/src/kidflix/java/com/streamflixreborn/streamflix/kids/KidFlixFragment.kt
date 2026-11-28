@@ -163,8 +163,9 @@ class KidFlixFragment : Fragment() {
     private val metadata by lazy {
         requireContext().assets.open("kidflix_browse.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
     }
-    private fun popularity(t: KidTitle) = metadata.optJSONObject(t.key)?.optDouble("popularity", 0.0) ?: 0.0
-    private fun backdrop(t: KidTitle) = metadata.optJSONObject(t.key)?.optString("backdrop")?.takeIf { it.isNotBlank() }
+    private fun browseInfo(t: KidTitle) = KidDiscovery.metadata(t.key) ?: metadata.optJSONObject(t.key)
+    private fun popularity(t: KidTitle) = browseInfo(t)?.optDouble("popularity", 0.0) ?: 0.0
+    private fun backdrop(t: KidTitle) = browseInfo(t)?.optString("backdrop")?.takeIf { it.isNotBlank() }
         ?.let { "https://image.tmdb.org/t/p/w780$it" }
     private fun navigate(entry: Destination) {
         channel = null
@@ -226,6 +227,9 @@ class KidFlixFragment : Fragment() {
         browseBack.isEnabled = canGoBack
         if (shelf != null || query.isNotBlank()) render() else home()
         if (currentMovie == null && currentShow == null) destinations[destination]?.requestFocus()
+        viewLifecycleOwner.lifecycleScope.launch {
+            if (KidDiscovery.refresh() && destination != Destination.SEARCH && !canGoBack && !body.hasFocus() && currentMovie == null && currentShow == null) home()
+        }
         currentMovie?.let { (title, movie) -> moviePage(title, movie) }
         currentShow?.let { (title, tv) -> showPage(title, tv) }
     }
@@ -300,9 +304,10 @@ class KidFlixFragment : Fragment() {
             Destination.APPS -> {
                 val groups = mutableMapOf<String, MutableList<KidTitle>>()
                 for (title in catalog) {
-                    val apps = metadata.optJSONObject(title.key)?.optJSONArray("apps") ?: continue
+                    val apps = KidDiscovery.refreshedApps(title.key) ?: browseInfo(title)?.optJSONArray("apps") ?: continue
                     for (i in 0 until apps.length()) groups.getOrPut(apps.getString(i)) { mutableListOf() }.add(title)
                 }
+                body.addView(label("US streaming availability • JustWatch via TMDb", 14f))
                 for ((name, items) in groups.entries.sortedByDescending { it.value.size }) {
                     body.addView(button(name) { collectionPage(name, items) })
                 }

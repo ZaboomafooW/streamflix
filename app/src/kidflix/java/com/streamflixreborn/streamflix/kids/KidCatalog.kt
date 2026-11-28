@@ -151,7 +151,7 @@ internal object KidCatalog {
 
     val catalog: List<KidTitle> get() {
         restoreCatalog()
-        return (bundled + resolved.values.sortedBy { it.name }).distinctBy { it.key }
+        return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).distinctBy { it.key }
     }
 
     suspend fun expand(shelf: Shelf, append: (KidTitle) -> Unit) {

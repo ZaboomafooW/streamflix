@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KidPolicyTest {
+    @Test fun educatorApprovalUsesSeriesIdentity() {
+        assertTrue(KidPolicy.approvedEducator(282238))
+        assertTrue(KidPolicy.approvedEducator(255552))
+        assertFalse(KidPolicy.approvedEducator(282239))
+        assertTrue(KidPolicy.excluded("Unknown", "mockbuster", emptyList()))
+    }
+
     @Test fun upperLimitsApplyToEveryKnownRating() {
         assertTrue(KidPolicy.allowedRatings(listOf("PG-13"), movie = true))
         assertTrue(KidPolicy.allowedRatings(listOf("TV-14"), movie = false))
