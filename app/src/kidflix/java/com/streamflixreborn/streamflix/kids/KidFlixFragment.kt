@@ -63,6 +63,7 @@ class KidFlixFragment : Fragment() {
 
     private fun focusBackground() = StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_focused), tile(mint))
+        addState(intArrayOf(android.R.attr.state_selected), tile(Color.rgb(34, 114, 109)))
         addState(intArrayOf(), tile(Color.rgb(38, 57, 81)))
     }
 
@@ -92,12 +93,27 @@ class KidFlixFragment : Fragment() {
         })
         destinations.clear()
         for (entry in Destination.values()) {
-            val item = button(entry.caption) {
-                if (anchors.isEmpty()) {
-                    channel = null
-                    home()
+            if (entry == Destination.SETTINGS) rail.addView(View(requireContext()), LinearLayout.LayoutParams(1, 0, 1f))
+            val item = button(entry.caption) { navigate(entry); focusContent() }
+            item.setOnKeyListener { _, key, event ->
+                val entries = Destination.values()
+                when (key) {
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (event.action == KeyEvent.ACTION_DOWN) {
+                            val step = if (key == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1
+                            entries.getOrNull(entry.ordinal + step)?.let { destinations[it]?.requestFocus() }
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (event.action == KeyEvent.ACTION_DOWN) {
+                            if (entry != destination) navigate(entry)
+                            focusContent()
+                        }
+                        true
+                    }
+                    else -> false
                 }
-                jumpTo(entry)
             }
             item.background = StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_focused), tile(mint))
@@ -110,8 +126,6 @@ class KidFlixFragment : Fragment() {
         val stage = FrameLayout(requireContext())
         shell.addView(stage, LinearLayout.LayoutParams(0, -1, 1f))
         val content = column().apply { setPadding(dp(14), 0, dp(14), dp(10)) }
-        val toolbar = LinearLayout(requireContext()).apply { gravity = Gravity.CENTER_VERTICAL }
-        content.addView(toolbar)
         searchField = EditText(requireContext()).apply {
             setSingleLine()
             hint = "Search KidFlix"
@@ -125,50 +139,15 @@ class KidFlixFragment : Fragment() {
                 }
             }
         }
-        toolbar.addView(searchField, LinearLayout.LayoutParams(0, dp(48), 1f))
-        toolbar.addView(button("⚙") { settings() }.apply { contentDescription = "Settings" }, dp(56), dp(48))
-        val screenHeight = resources.configuration.screenHeightDp
-        val reserved = dp(screenHeight * 23 / 100)
-        val fade = dp(screenHeight / 6)
-        heroPanel = FrameLayout(requireContext()).apply { setBackgroundColor(ink) }
-        stage.addView(heroPanel, FrameLayout.LayoutParams(-1, reserved + fade))
-        browseHero = ImageView(requireContext()).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        heroPanel.addView(browseHero, -1, -1)
-        heroPanel.addView(View(requireContext()).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.argb(195, 18, 33, 54), Color.TRANSPARENT))
-        }, -1, -1)
-        heroPanel.addView(View(requireContext()).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.TRANSPARENT, Color.rgb(19, 38, 66)))
-        }, FrameLayout.LayoutParams(-1, fade, Gravity.BOTTOM))
-        stage.addView(content, -1, -1)
-        val caption = column().apply { gravity = Gravity.CENTER_VERTICAL }
-        heroName = label("", 24f).apply {
-            setTypeface(null, Typeface.BOLD)
-            setSingleLine()
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        heroMeta = label("", 14f).apply { setTextColor(mint) }
-        caption.addView(heroName)
-        caption.addView(heroMeta)
-        content.addView(caption, -1, (reserved - dp(48)).coerceAtLeast(dp(45)))
+        content.addView(searchField)
         status = label("", 18f)
         content.addView(status)
         body = column()
         scroll = ScrollView(requireContext()).apply {
             addView(body)
             body.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { activateVisibleShelves() } }
-            setOnScrollChangeListener { _: View, _: Int, y: Int, _: Int, _: Int ->
+            setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int ->
                 activateVisibleShelves()
-                if (anchors.isNotEmpty() && body.height > 0) {
-                    val entry = if (!canScrollVertically(1) && y > 0) Destination.CHANNELS
-                        else anchors.entries.lastOrNull { it.value.top <= y + dp(4) }?.key
-                    if (entry != null) highlight(entry)
-                }
             }
         }
         content.addView(scroll)
@@ -176,47 +155,28 @@ class KidFlixFragment : Fragment() {
     }
 
     private enum class Destination(val caption: String) {
-        HOME("Home"), SHOWS("TV Shows"), MOVIES("Movies"), CHANNELS("Channels")
+        SEARCH("Search"), HOME("Home"), SHOWS("TV Shows"), MOVIES("Movies"), CHANNELS("Channels"), APPS("Apps"), SETTINGS("Settings")
     }
-
-    private lateinit var heroPanel: FrameLayout
-    private lateinit var heroName: TextView
-    private lateinit var heroMeta: TextView
-    private lateinit var browseHero: ImageView
-    private var heroJob: Job? = null
-    private var heroKey: String? = null
-    private val backdrops get() = requireContext().getSharedPreferences("kidflix_backdrops", Context.MODE_PRIVATE)
-    private val channelArt = mutableMapOf<String, KidTitle>()
-    private val anchors = linkedMapOf<Destination, View>()
     private var destination = Destination.HOME
-
-    private fun markSection(entry: Destination) {
-        val heading = label(entry.caption, 22f).apply { setTypeface(null, Typeface.BOLD) }
-        body.addView(heading)
-        anchors[entry] = heading
+    private var sort = "Featured"
+    private var collection: String? = null
+    private val metadata by lazy {
+        requireContext().assets.open("kidflix_browse.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
     }
-
-    private fun highlight(entry: Destination) {
-        if (destination == entry && status.text == entry.caption) return
+    private fun popularity(t: KidTitle) = metadata.optJSONObject(t.key)?.optDouble("popularity", 0.0) ?: 0.0
+    private fun backdrop(t: KidTitle) = metadata.optJSONObject(t.key)?.optString("backdrop")?.takeIf { it.isNotBlank() }
+        ?.let { "https://image.tmdb.org/t/p/w780$it" }
+    private fun navigate(entry: Destination) {
+        channel = null
+        collection = null
         destination = entry
-        destinations.forEach { (key, button) -> button.isSelected = key == entry }
-        status.text = entry.caption
+        sort = "Featured"
+        home()
     }
-
-    private fun jumpTo(entry: Destination) {
-        val anchor = anchors[entry] ?: return
-        anchor.post {
-            if (anchors[entry] !== anchor) return@post
-            val start = body.indexOfChild(anchor)
-            val end = anchors[Destination.values().getOrNull(entry.ordinal + 1)]?.let(body::indexOfChild) ?: body.childCount
-            for (i in start + 1 until end) {
-                val first = body.getChildAt(i).getFocusables(View.FOCUS_FORWARD)
-                    .firstOrNull { it !is ScrollView && it !is HorizontalScrollView && it.isShown }
-                if (first?.requestFocus() == true) break
-            }
-            scroll.scrollTo(0, anchor.top)
-            highlight(entry)
-        }
+    private fun focusContent() {
+        if (destination == Destination.HOME && collection == null && body.findViewWithTag<View>("featured") != null) body.findViewWithTag<View>("featured").requestFocus()
+        else if (destination == Destination.SEARCH) searchField.requestFocus()
+        else body.post { body.requestFocus(View.FOCUS_FORWARD) }
     }
     private lateinit var searchField: EditText
     private var resettingSearch = false
@@ -224,7 +184,7 @@ class KidFlixFragment : Fragment() {
     private var channel: String? = null
     private val destinations = mutableMapOf<Destination, Button>()
     private lateinit var scroll: ScrollView
-    private val canGoBack get() = shelf != null || query.isNotBlank() || channel != null
+    private val canGoBack get() = shelf != null || query.isNotBlank() || channel != null || collection != null
 
     private var currentMovie: Pair<KidTitle, TMDb3.Movie.Detail>? = null
     private var homeExpansion: Job? = null
@@ -235,20 +195,7 @@ class KidFlixFragment : Fragment() {
     private var browseFocus: View? = null
     private lateinit var browseBack: OnBackPressedCallback
 
-    private val browseFocusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, focused ->
-        if (focused != null && body.hasFocus()) {
-            val title = when (val tag = focused.tag) {
-                is KidTitle -> tag
-                is String -> channelArt[tag]
-                else -> null
-            }
-            if (title != null) showBrowseHero(title)
-            var row: View = focused
-            while (row.parent is View && row.parent !== body) row = row.parent as View
-            if (row.parent === body) {
-                anchors.entries.lastOrNull { body.indexOfChild(it.value) <= body.indexOfChild(row) }?.let { highlight(it.key) }
-            }
-        }
+    private val browseFocusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
         browseBack.isEnabled = currentShow != null || currentMovie != null || canGoBack || body.hasFocus()
     }
 
@@ -256,22 +203,9 @@ class KidFlixFragment : Fragment() {
         browseBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
                 if (currentShow == null && currentMovie == null) {
-                    if (anchors.isNotEmpty()) {
-                        destinations[destination]?.requestFocus()
-                        return
-                    }
-                    val previousSection = destination
-                    val previousChannel = channel.takeIf { shelf == null && query.isBlank() }
-                    if (shelf == null && query.isBlank()) {
-                        if (channel != null) channel = null else destination = Destination.HOME
-                    }
-                    home()
-                    if (previousChannel == null && previousSection != Destination.HOME && anchors.isNotEmpty()) {
-                        jumpTo(previousSection)
-                        return
-                    }
-                    val target = previousChannel?.let { body.findViewWithTag<View>(it) } ?: destinations[destination]
-                    target?.requestFocus()
+                    if (canGoBack) navigate(destination)
+                    else if (!body.hasFocus()) navigate(Destination.HOME)
+                    destinations[destination]?.requestFocus()
                     return
                 }
                 returnToHero?.let { it(); return }
@@ -284,13 +218,14 @@ class KidFlixFragment : Fragment() {
                 showStatus = null
                 browseFocus?.requestFocus()
                 browseFocus = null
-                isEnabled = canGoBack
+                isEnabled = canGoBack || body.hasFocus()
             }
         }
         view.viewTreeObserver.addOnGlobalFocusChangeListener(browseFocusListener)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner,browseBack)
         browseBack.isEnabled = canGoBack
         if (shelf != null || query.isNotBlank()) render() else home()
+        if (currentMovie == null && currentShow == null) destinations[destination]?.requestFocus()
         currentMovie?.let { (title, movie) -> moviePage(title, movie) }
         currentShow?.let { (title, tv) -> showPage(title, tv) }
     }
@@ -301,9 +236,7 @@ class KidFlixFragment : Fragment() {
         browseFocus = null
         returnToHero = null
         destinations.clear()
-        clearBrowseHero()
         pendingShelves.clear()
-        anchors.clear()
         super.onDestroyView()
     }
     private fun home() {
@@ -316,8 +249,8 @@ class KidFlixFragment : Fragment() {
             resettingSearch = false
         }
         pendingShelves.clear()
-        anchors.clear()
         titles.clear()
+        collection = null
         body.removeAllViews()
         scroll.scrollTo(0, 0)
         destinations.forEach { (entry, item) -> item.isSelected = entry == destination }
@@ -325,67 +258,152 @@ class KidFlixFragment : Fragment() {
         browseBack.isEnabled = canGoBack
         homeExpansion?.cancel()
         val catalog = KidCatalog.catalog.filterNot { hidden.contains(it.key) }.sortedWith(KidCatalog.newestFirst)
-        channel?.let { brand ->
-            clearBrowseHero()
-            channelPage(brand, catalog)
-            return
-        }
-        heroPanel.visibility = View.VISIBLE
-        catalog.firstOrNull()?.let(::showBrowseHero)
-        markSection(Destination.HOME)
-        highlight(Destination.HOME)
-        val watching = column().apply { visibility = View.GONE }
-        body.addView(watching)
-        addShelf("Newest Releases", catalog.take(20))
-        for (genre in KidCatalog.homeGenres) addShelf(genre, catalog.filter { genre in it.genres })
-
-
-        val sections = KidCatalog.shelves.sortedWith(compareBy<Shelf> { it.movie }
-            .thenByDescending { it.brand == "PBS KIDS" }
-            .thenByDescending { section -> catalog.firstOrNull { it.belongsTo(section) }?.releaseDate.orEmpty() }
-            .thenBy { it.label })
-        sections.forEach { section ->
-            val entry = if (section.movie) Destination.MOVIES else Destination.SHOWS
-            if (entry !in anchors) markSection(entry)
-            val preview = catalog.filter { it.belongsTo(section) }
-            if (preview.isNotEmpty() || section.ids.isNotEmpty()) {
-                val header = LinearLayout(requireContext()).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0,dp(12),0,dp(6))
+        searchField.visibility = if (destination == Destination.SEARCH) View.VISIBLE else View.GONE
+        status.visibility = if (destination == Destination.HOME && collection == null) View.GONE else View.VISIBLE
+        channel?.let { channelPage(it, catalog); return }
+        when (destination) {
+            Destination.HOME -> {
+                featured(sorted(catalog, "Featured").take(20))
+                val watching = column()
+                val again = column()
+                body.addView(watching)
+                body.addView(again)
+                homeExpansion = viewLifecycleOwner.lifecycleScope.launch { continueWatching(watching, again) }
+                addShelf("Newest Releases", catalog)
+                for (genre in KidCatalog.homeGenres) addShelf(genre, catalog.filter { genre in it.genres })
+                for (section in KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }) {
+                    val preview = catalog.filter { it.belongsTo(section) }
+                    if (preview.isNotEmpty() || section.ids.isNotEmpty()) {
+                        body.addView(label(section.label, 20f))
+                        feedRow(preview.take(20), section)
+                    }
                 }
-                header.addView(TextView(requireContext()).apply {
-                    text = section.brand
-                    textSize = 20f
-                    setTextColor(Color.WHITE)
-                    setTypeface(null,Typeface.BOLD)
-                },LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f))
-                body.addView(header)
-                feedRow(preview.take(20), section)
-            } else if (KidCatalog.catalog.none { it.belongsTo(section) }) {
-                body.addView(button(section.label) { open(section, "") })
+            }
+            Destination.SHOWS, Destination.MOVIES -> {
+                val items = catalog.filter { it.shelf.movie == (destination == Destination.MOVIES) }
+                val tabs = titleRow()
+                val grid = column()
+                body.addView(tabs)
+                body.addView(grid)
+                fun display(mode: String) {
+                    sort = mode
+                    for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
+                    grid.removeAllViews()
+                    pagedGrid(grid, sorted(items, mode))
+                }
+                for (mode in listOf("Featured","Most Recent","Most Popular","Alphabetical")) {
+                    tabs.addView(button(mode) { display(mode) }.apply { tag = mode })
+                }
+                display(sort)
+            }
+            Destination.CHANNELS -> channelCards(catalog)
+            Destination.APPS -> {
+                val groups = mutableMapOf<String, MutableList<KidTitle>>()
+                for (title in catalog) {
+                    val apps = metadata.optJSONObject(title.key)?.optJSONArray("apps") ?: continue
+                    for (i in 0 until apps.length()) groups.getOrPut(apps.getString(i)) { mutableListOf() }.add(title)
+                }
+                for ((name, items) in groups.entries.sortedByDescending { it.value.size }) {
+                    body.addView(button(name) { collectionPage(name, items) })
+                }
+            }
+            Destination.SEARCH -> Unit
+            Destination.SETTINGS -> {
+                body.addView(button("Hidden titles") { settings(0) })
+                body.addView(button("TMDb API key") { settings(1) })
             }
         }
-        markSection(Destination.CHANNELS)
-        channelCards(catalog)
-        homeExpansion = viewLifecycleOwner.lifecycleScope.launch { continueWatching(watching) }
     }
 
-    private fun feedRow(initial: List<KidTitle>, section: Shelf? = null) {
+    private fun sorted(items: List<KidTitle>, mode: String): List<KidTitle> {
+        val popular = compareByDescending<KidTitle>(::popularity).then(KidCatalog.newestFirst)
+        return when (mode) {
+            "Featured" -> {
+                val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                items.filter { it.releaseDate.startsWith(today.take(4)) && it.releaseDate <= today }.sortedWith(popular)
+            }
+            "Most Popular" -> items.sortedWith(popular)
+            "Alphabetical" -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            else -> items.sortedWith(KidCatalog.newestFirst)
+        }
+    }
+
+    private fun featured(items: List<KidTitle>) {
+        if (items.isEmpty()) return
+        val row = LinearLayout(requireContext())
+        val panel = FrameLayout(requireContext()).apply { isFocusable = true; background = focusBackground(); clipToOutline = true; setPadding(dp(3),dp(3),dp(3),dp(3)) }
+        val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        panel.tag = "featured"
+        panel.addView(image, -1, -1)
+        val caption = label("", 24f).apply {
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(14),dp(10),dp(14),dp(8))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, Color.argb(210,0,0,0)))
+        }
+        panel.addView(caption, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
+        var index = 0
+        fun show(i: Int) {
+            index = (i + items.size) % items.size
+            val t = items[index]
+            caption.text = t.name
+            panel.contentDescription = t.name
+            Glide.with(image).clear(image)
+            artwork(image, backdrop(t) ?: t.poster?.w500)
+        }
+        row.addView(button("‹") { show(index - 1) }, dp(44), -1)
+        row.addView(panel, LinearLayout.LayoutParams(0,-1,1f))
+        row.addView(button("›") { show(index + 1) }, dp(44), -1)
+        panel.setOnKeyListener { _, key, event ->
+            if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) false
+            else {
+                if (event.action == KeyEvent.ACTION_DOWN) show(index + if (key == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                true
+            }
+        }
+        panel.setOnClickListener { select(items[index]) }
+        body.addView(row,-1,dp(154))
+        show(0)
+    }
+
+    private fun collectionPage(name: String, items: List<KidTitle>) {
+        homeExpansion?.cancel()
+        collection = name
+        pendingShelves.clear()
+        body.removeAllViews()
+        status.visibility = View.VISIBLE
+        status.text = name
+        scroll.scrollTo(0,0)
+        pagedGrid(body, items.filterNot { hidden.contains(it.key) })
+        browseBack.isEnabled = true
+        focusContent()
+    }
+
+    private fun pagedGrid(parent: LinearLayout, items: List<KidTitle>, offset: Int = 0) {
+        titleGrid(parent, items.drop(offset).take(20))
+        if (items.size > offset + 20) parent.addView(button("More") {
+            parent.removeViewAt(parent.childCount - 1)
+            val next = parent.childCount
+            pagedGrid(parent, items, offset + 20)
+            parent.getChildAt(next)?.requestFocus(View.FOCUS_FORWARD)
+        })
+    }
+
+    private fun feedRow(initial: List<KidTitle>, section: Shelf? = null, moreAction: (() -> Unit)? = null) {
         val items = initial.toMutableList()
         val list = object : RecyclerView(requireContext()) {
             override fun focusSearch(focused: View, direction: Int): View? {
                 val target = super.focusSearch(focused, direction)
                 if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
-                    if (target == null || findContainingItemView(target) == null) return focused
+                    if (target == null || findContainingItemView(target) == null) return if (direction == View.FOCUS_LEFT) destinations[destination] ?: focused else focused
                 }
                 return target
             }
         }
         val cards = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun getItemCount() = items.size + if (section == null) 0 else 1
+            override fun getItemCount() = items.size + if (section == null && moreAction == null) 0 else 1
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
                 val frame = FrameLayout(requireContext()).apply {
-                    layoutParams = RecyclerView.LayoutParams(dp(114), -1)
+                    layoutParams = RecyclerView.LayoutParams(dp(if (section?.movie == true || initial.any { it.shelf.movie }) 168 else 114), -1)
                 }
                 return object : RecyclerView.ViewHolder(frame) {}
             }
@@ -393,7 +411,7 @@ class KidFlixFragment : Fragment() {
                 val frame = holder.itemView as FrameLayout
                 frame.removeAllViews()
                 val view = items.getOrNull(position)?.let(::card) ?: button("More") {
-                    open(section, "")
+                    if (moreAction != null) moreAction() else open(section, "")
                 }.apply { contentDescription = "More ${section?.label}" }
                 frame.addView(view, -1, -2)
             }
@@ -452,7 +470,8 @@ class KidFlixFragment : Fragment() {
             val index = indexOfChild(focusedChild)
             if (index < 0) return super.dispatchKeyEvent(event)
             if (event.action == KeyEvent.ACTION_DOWN) {
-                getChildAt(index + step)?.takeIf { it.isFocusable && it.isShown }?.requestFocus()
+                if (index == 0 && step < 0 && body.hasFocus()) destinations[destination]?.requestFocus()
+                else getChildAt(index + step)?.takeIf { it.isFocusable && it.isShown }?.requestFocus()
             }
             return true
         }
@@ -464,7 +483,7 @@ class KidFlixFragment : Fragment() {
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(12), 0, dp(6))
         })
-        feedRow(items)
+        feedRow(items.take(20), moreAction = { collectionPage(name, items) })
     }
 
     private fun channelName(shelf: Shelf) = channelGroup(shelf.brand)
@@ -474,8 +493,16 @@ class KidFlixFragment : Fragment() {
         "Nickelodeon", "Nick Jr.", "Nicktoons" -> "Nickelodeon"
         "Cartoon Network", "Boomerang", "Cartoonito", "Toonami" -> "Cartoon Network"
         "CBeebies", "CBBC" -> "BBC Kids"
-        "Hulu / 20th Century" -> "Hulu"
-        else -> brand
+        "Hulu / 20th Century", "Hulu" -> "Disney"
+        "PBS KIDS" -> "PBS KIDS"
+        "Pixar" -> "Disney"
+        "Paramount" -> "Nickelodeon"
+        "Kids' WB", "HBO Max / Warner Bros." -> "Cartoon Network"
+        "DreamWorks", "Peacock / Universal", "Sprout / Universal Kids" -> "Universal / DreamWorks"
+        "YTV", "Teletoon" -> "Fox Kids / 4Kids TV"
+        "Discovery Kids / The Hub" -> "Discovery Kids"
+        "Netflix" -> "Netflix"
+        else -> "Family Favorites"
     }
 
     private fun channelPage(brand: String, catalog: List<KidTitle>) {
@@ -515,7 +542,7 @@ class KidFlixFragment : Fragment() {
             }
             draw()
         }
-        val types = sections.map { it.movie }.distinct().sorted()
+        val types = (sections.map { it.movie } + catalog.filter { t -> t.channels.any { channelGroup(it) == brand } }.map { it.shelf.movie }).distinct().sorted()
         types.forEach { movie ->
             tabs.addView(button(if (movie) "Movies" else "TV Shows") { display(movie) }.apply {
                 tag = movie
@@ -536,8 +563,6 @@ class KidFlixFragment : Fragment() {
         for (title in catalog) {
             for (brand in title.channels.map(::channelGroup) + channelName(title.shelf)) newest.getOrPut(brand) { title }
         }
-        channelArt.clear()
-        channelArt.putAll(newest)
         val brands = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
             compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { newest[it]?.releaseDate.orEmpty() }.thenBy { it })
         val row = titleRow()
@@ -549,10 +574,6 @@ class KidFlixFragment : Fragment() {
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 tag = brand
                 contentDescription = brand
-                setOnHoverListener { _, event ->
-                    if (event.actionMasked == android.view.MotionEvent.ACTION_HOVER_ENTER) newest[brand]?.let(::showBrowseHero)
-                    false
-                }
                 setOnClickListener {
                     channelMovies = false
                     channel = brand
@@ -578,13 +599,22 @@ class KidFlixFragment : Fragment() {
             .putLong("checked/$id", System.currentTimeMillis()).apply()
     }
 
-    private suspend fun continueWatching(section: LinearLayout) {
+    private suspend fun continueWatching(section: LinearLayout, again: LinearLayout) {
         val db = AppDatabase.getInstance(requireContext())
         val catalog = KidCatalog.catalog.associateBy { it.key }
         val movies = db.movieDao().getWatchingMovies().first().filter {
             !it.isWatched && (it.watchHistory?.lastPlaybackPositionMillis ?: 0L) > 0L
         }
         val episodes = withContext(Dispatchers.IO) { db.episodeDao().getPlaybackHistory() }
+        val completed = mutableListOf<KidTitle>()
+        for (movie in withContext(Dispatchers.IO) { db.movieDao().getAll() }.filter { it.isWatched }) {
+            if (hidden.contains("movie/${movie.id}")) continue
+            val title = catalog["movie/${movie.id}"] ?: try {
+                movie.id.toIntOrNull()?.let { KidCatalog.movie(it, null) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { null }
+            if (title != null) completed.add(title)
+        }
         val watching = mutableListOf<Pair<KidTitle, Long>>()
         for (movie in movies) {
             val title = catalog["movie/${movie.id}"] ?: try {
@@ -614,12 +644,21 @@ class KidFlixFragment : Fragment() {
                 catch (e: Exception) { if (latest == 0) continue }
             }
             if (latest != 0 && history.none { it.id == latest.toString() && it.isWatched }) watching.add(title to lastPlayed)
+            else if (latest != 0) completed.add(title)
         }
         val visible = watching.sortedByDescending { it.second }.map { it.first }.filterNot { hidden.contains(it.key) }
+        val repeats = sorted(completed.filterNot { hidden.contains(it.key) }, "Most Popular")
+        if (repeats.isNotEmpty()) {
+            again.addView(label("Watch Again", 20f))
+            val row = titleRow()
+            repeats.take(20).forEach { row.addView(card(it), dp(if (it.shelf.movie) 168 else 114), -2) }
+            row.addView(button("More") { collectionPage("Watch Again", repeats) })
+            again.addView(HorizontalScrollView(requireContext()).apply { addView(row) })
+        }
         if (visible.isEmpty()) return
         section.addView(label("Continue Watching", 20f).apply { setTypeface(null, Typeface.BOLD) })
         val row = titleRow()
-        visible.forEach { row.addView(card(it), dp(114), ViewGroup.LayoutParams.WRAP_CONTENT) }
+        visible.forEach { row.addView(card(it), dp(if (it.shelf.movie) 168 else 114), ViewGroup.LayoutParams.WRAP_CONTENT) }
         section.addView(HorizontalScrollView(requireContext()).apply { addView(row) })
         section.visibility = View.VISIBLE
     }
@@ -629,26 +668,22 @@ class KidFlixFragment : Fragment() {
         AlertDialog.Builder(requireContext()).setTitle(label).setView(field)
             .setNegativeButton("Cancel",null).setPositiveButton("OK") { _,_ -> save(field.text.toString().trim()) }.show()
     }
-    private fun settings() {
-        AlertDialog.Builder(requireContext()).setTitle("KidFlix settings")
-            .setItems(arrayOf("Hidden titles","TMDb API key")) { _, n ->
-                if (n == 0) {
-                    val items = hidden.all.entries.sortedBy { it.value.toString() }
-                    if (items.isEmpty()) Toast.makeText(requireContext(),"No hidden titles",Toast.LENGTH_SHORT).show()
-                    else AlertDialog.Builder(requireContext()).setTitle("Select a title to restore")
-                        .setItems(items.map { it.value.toString() }.toTypedArray()) { _, i ->
-                            hidden.edit().remove(items[i].key).apply()
-                            if (shelf != null || query.isNotEmpty()) open(shelf,query) else home()
-                        }.show()
-                } else input("TMDb API key","") { UserPreferences.tmdbApiKey = it
-                    if (shelf != null || query.isNotBlank()) open(shelf,query)
-                }
-            }.show()
+    private fun settings(n: Int) {
+        if (n == 0) {
+            val items = hidden.all.entries.sortedBy { it.value.toString() }
+            if (items.isEmpty()) Toast.makeText(requireContext(),"No hidden titles",Toast.LENGTH_SHORT).show()
+            else AlertDialog.Builder(requireContext()).setTitle("Select a title to restore")
+                .setItems(items.map { it.value.toString() }.toTypedArray()) { _, i ->
+                    hidden.edit().remove(items[i].key).apply()
+                    if (shelf != null || query.isNotEmpty()) open(shelf,query) else home()
+                }.show()
+        } else input("TMDb API key","") { UserPreferences.tmdbApiKey = it
+            if (shelf != null || query.isNotBlank()) open(shelf,query)
+        }
     }
     private fun open(selection: Shelf?, term: String) {
-        clearBrowseHero()
+        status.visibility = View.VISIBLE
         pendingShelves.clear()
-        anchors.clear()
         job?.cancel()
         homeExpansion?.cancel()
         scroll.scrollTo(0, 0)
@@ -698,56 +733,19 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>) {
-        val columns = ((resources.configuration.screenWidthDp - 172) / 114).coerceIn(1, 6)
+        val width = if (visible.any { it.shelf.movie }) 168 else 114
+        val columns = ((resources.configuration.screenWidthDp - 172) / width).coerceIn(1, 6)
         visible.chunked(columns).forEach { batch ->
             val row = titleRow()
             batch.forEach { title ->
-                row.addView(card(title),dp(114),ViewGroup.LayoutParams.WRAP_CONTENT)
+                row.addView(card(title),dp(width),ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             parent.addView(row)
         }
     }
 
-    private fun clearBrowseHero() {
-        heroJob?.cancel()
-        heroKey = null
-        Glide.with(browseHero).clear(browseHero)
-        heroName.text = ""
-        heroMeta.text = ""
-    }
-
-    private fun showBrowseHero(title: KidTitle) {
-        heroPanel.visibility = View.VISIBLE
-        if (heroKey == title.key) return
-        heroKey = title.key
-        heroJob?.cancel()
-        heroJob = viewLifecycleOwner.lifecycleScope.launch {
-            delay(180)
-            browseHero.scaleType = ImageView.ScaleType.CENTER_CROP
-            heroName.text = title.name
-            heroMeta.text = listOf(title.releaseDate.take(4), title.shelf.brand).filter { it.isNotBlank() }.joinToString(" · ")
-            val path = backdrops.getString(title.key, null) ?: try {
-                val backdrop = if (title.shelf.movie) TMDb3.Movies.details(title.id).backdropPath
-                    else TMDb3.TvSeries.details(title.id).backdropPath
-                backdrop.orEmpty().also { backdrops.edit().putString(title.key, it).apply() }
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { "" }
-            val url = if (path.isNotBlank()) "https://image.tmdb.org/t/p/w1280$path" else title.poster?.w500
-            if (url.isNullOrBlank()) {
-                Glide.with(browseHero).clear(browseHero)
-            } else {
-                val image = try { KidArtwork.localCopy(browseHero.context.applicationContext, url) }
-                    catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { url }
-                if (heroKey == title.key) {
-                    browseHero.scaleType = if (path.isBlank()) ImageView.ScaleType.FIT_END else ImageView.ScaleType.CENTER_CROP
-                    Glide.with(browseHero).load(image).into(browseHero)
-                }
-            }
-        }
-    }
-
     private fun artwork(image: ImageView, url: String?) {
+        image.tag = url
         if (url.isNullOrBlank()) return
         val context = image.context.applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
@@ -758,7 +756,7 @@ class KidFlixFragment : Fragment() {
             } catch (e: Exception) {
                 url
             }
-            Glide.with(image).load(model).into(image)
+            if (image.tag == url) Glide.with(image).load(model).into(image)
         }
     }
 
@@ -771,10 +769,6 @@ class KidFlixFragment : Fragment() {
             setPadding(dp(4),dp(4),dp(4),dp(4))
             setOnFocusChangeListener { _, focused ->
                 background = tile(if (focused) Color.rgb(34, 114, 109) else Color.TRANSPARENT)
-            }
-            setOnHoverListener { _, event ->
-                if (event.actionMasked == android.view.MotionEvent.ACTION_HOVER_ENTER) showBrowseHero(title)
-                false
             }
             setOnClickListener { select(title) }
             setOnLongClickListener {
@@ -790,11 +784,11 @@ class KidFlixFragment : Fragment() {
                 super.onDraw(canvas)
                 if (!requested) {
                     requested = true
-                    artwork(this, title.poster?.w500)
+                    artwork(this, if (title.shelf.movie) backdrop(title) ?: title.poster?.w500 else title.poster?.w500)
                 }
             }
-        }.apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        card.addView(image,dp(98),dp(138))
+        }.apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = tile(ink); clipToOutline = true }
+        card.addView(image,dp(if (title.shelf.movie) 160 else 98),dp(if (title.shelf.movie) 90 else 138))
         card.addView(TextView(requireContext()).apply { text = title.name; maxLines = 2; gravity = Gravity.CENTER; setTextColor(Color.WHITE) })
         return card
     }
