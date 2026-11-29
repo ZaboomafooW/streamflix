@@ -384,7 +384,7 @@ class KidFlixFragment : Fragment() {
             val catalog = withContext(Dispatchers.IO) {
                 KidCatalog.catalog.filterNot { preferences.contains(it.key) }.sortedWith(KidCatalog.newestFirst)
             }
-            val highlights = withContext(Dispatchers.Default) { sorted(catalog, "Featured").take(20) }
+            val highlights = withContext(Dispatchers.Default) { sorted(catalog, "Featured").take(10) }
             featured(highlights)
             val watching = column()
             val again = column()
@@ -412,7 +412,16 @@ class KidFlixFragment : Fragment() {
         return when (mode) {
             "Featured" -> {
                 val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                items.filter { it.releaseDate <= today }.sortedWith(compareByDescending<KidTitle> { it.releaseDate.startsWith(today.take(4)) }.then(popular))
+                items.groupBy { it.shelf.movie }.values.flatMap { group ->
+                    val scores = group.associateWith(::popularity)
+                    val ranked = scores.values.filter { it.isFinite() && it > 0 }.sorted()
+                    if (ranked.isEmpty()) return@flatMap emptyList<KidTitle>()
+                    val cutoff = ranked[(ranked.size - 1) * 3 / 4]
+                    group.filter { title ->
+                        title.releaseDate.length == 10 && title.releaseDate.startsWith(today.take(4) + "-") &&
+                            title.releaseDate <= today && scores.getValue(title) >= cutoff
+                    }
+                }.sortedWith(popular)
             }
             "Most Popular" -> items.sortedWith(popular)
             "Alphabetical" -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
