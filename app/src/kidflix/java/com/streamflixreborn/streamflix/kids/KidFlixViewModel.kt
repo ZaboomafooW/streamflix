@@ -91,7 +91,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             KidCatalog.homeGenres.associateWith { genre -> titles.filter { genre in it.genres } },
             KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> titles.filter { it.belongsTo(shelf) } },
             orderedChannels.associateWith { channels[it].orEmpty() }, services)
-        prepareImages(prepared)
+        prepareLogos(prepared)
         prepared
     }
     private var preparation = preparePages()
@@ -104,35 +104,31 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     ) {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.allocationByteCount
     }
-    private val imageLocks = Array(16) { kotlinx.coroutines.sync.Mutex() }
+    private val imageLocks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
     private val cardPixels get() = (context.resources.displayMetrics.widthPixels / 3.75)
         .toInt().coerceIn(320, 780)
     suspend fun loadImage(url: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
-        imageLocks[(url.hashCode() and Int.MAX_VALUE) % imageLocks.size].withLock {
+        imageLocks.getOrPut(url) { kotlinx.coroutines.sync.Mutex() }.withLock {
             images.get(url) ?: decode(url, cardPixels)?.also { images.put(url, it) }
         }
     }
-    private var heroImages: Map<String, android.graphics.Bitmap> = emptyMap()
     var brandImages: Map<String, String> = emptyMap()
         private set
     fun image(url: String?) = url?.let(images::get)
-    fun heroImage(title: KidTitle) = heroImages[title.key] ?: image(artwork(title.key))
+    fun heroImage(title: KidTitle) = image(artwork(title.key)?.replace("/w780/", "/w1280/")) ?: image(artwork(title.key))
 
-    private suspend fun prepareImages(prepared: BrowsePages) = withContext(Dispatchers.IO) {
+    private suspend fun prepareLogos(prepared: BrowsePages) = withContext(Dispatchers.IO) {
         val logos = context.assets.open("kidflix_brand_logos.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
         brandImages = (prepared.channels.keys + prepared.apps.keys).mapNotNull { name ->
             logos.optString(name).takeIf { it.startsWith("/") }?.let { name to "https://image.tmdb.org/t/p/w300$it" }
         }.toMap()
-        val history = watchRows(prepared.catalog.associateBy { it.key })
-        val home = prepared.catalog.take(20) + prepared.genres.values.flatMap { it.take(20) } +
-            prepared.shelves.values.flatMap { it.take(20) } + history.first + history.second.take(20)
-        val featured = prepared.tabs.filterKeys { it.second == "Featured" }.values.flatten()
-        val priority = (home + featured).mapNotNull { artwork(it.key) }.distinct()
-        visitImages(priority) { url -> artworkFile(url) }
-        heroImages = prepared.highlights.mapNotNull { title ->
-            val url = artwork(title.key) ?: return@mapNotNull null
-            (heroImages[title.key] ?: decode(url.replace("/w780/", "/w1280/"), 960))?.let { title.key to it }
-        }.toMap()
+    }
+
+    suspend fun loadHero(title: KidTitle): android.graphics.Bitmap? {
+        val url = artwork(title.key)?.replace("/w780/", "/w1280/") ?: return null
+        return withContext(Dispatchers.IO) {
+            images.get(url) ?: decode(url, 1280)?.also { images.put(url, it) }
+        }
     }
 
     private var backgroundImages: Job? = null
@@ -140,7 +136,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         val prepared = pages ?: return
         if (backgroundImages != null) return
         backgroundImages = viewModelScope.launch(Dispatchers.IO) {
-            val previews = prepared.tabs.values.flatMap { it.take(12) }.mapNotNull { artwork(it.key) }.distinct()
+            val previews = (prepared.tabs.filterKeys { it.second == "Featured" }.values + prepared.tabs.values).flatMap { it.take(12) }.mapNotNull { artwork(it.key) }.distinct()
             visitImages(previews) { loadImage(it) }
             visitImages((brandImages.values + prepared.catalog.mapNotNull { artwork(it.key) }).distinct()) { artworkFile(it) }
         }
@@ -148,7 +144,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
 
     private suspend fun visitImages(urls: List<String>, load: suspend (String) -> Unit) = kotlinx.coroutines.coroutineScope {
         val next = java.util.concurrent.atomic.AtomicInteger()
-        repeat(4) {
+        repeat(2) {
             launch {
                 while (true) {
                     val url = urls.getOrNull(next.getAndIncrement()) ?: break
