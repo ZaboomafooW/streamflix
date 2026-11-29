@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import com.streamflixreborn.streamflix.utils.TMDb3
 import com.streamflixreborn.streamflix.utils.TMDb3.w500
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -169,6 +170,8 @@ class KidFlixFragment : Fragment() {
     }
 
     private data class SectionView(val views: List<View>, val sort: String, val more: (() -> Unit)?)
+    private val pendingImages = mutableSetOf<Job>()
+    private val tabWarmups = mutableListOf<() -> Unit>()
     private var startup: Job? = null
     private val sections = mutableMapOf<Destination, SectionView>()
     private var sectionPages: KidFlixViewModel.BrowsePages? = null
@@ -271,6 +274,7 @@ class KidFlixFragment : Fragment() {
         returnToHero = null
         destinations.clear()
         sections.clear()
+        tabWarmups.clear()
         sectionPages = null
         super.onDestroyView()
     }
@@ -293,7 +297,7 @@ class KidFlixFragment : Fragment() {
             startup = viewLifecycleOwner.lifecycleScope.launch {
                 model.awaitCatalog()
                 val landing = model.destination
-                for (entry in Destination.entries.filter { it != Destination.HOME }) {
+                for (entry in listOf(Destination.SHOWS, Destination.MOVIES)) {
                     model.navigate(entry)
                     home()
                     sections[entry] = SectionView((0 until body.childCount).map(body::getChildAt), model.sort, nextChunk)
@@ -303,9 +307,14 @@ class KidFlixFragment : Fragment() {
                 home()
                 homeExpansion?.join()
                 kotlinx.coroutines.android.awaitFrame()
+                while (pendingImages.isNotEmpty()) pendingImages.toList().joinAll()
                 frame.invalidate()
                 frame.doOnPreDraw {
                     frame.removeView(intro)
+                    model.warmRemaining()
+                    tabWarmups.toList().forEach { it() }
+                    tabWarmups.clear()
+                    warmDirectories()
                     destinations[landing]?.requestFocus()
                 }
             }
@@ -329,6 +338,7 @@ class KidFlixFragment : Fragment() {
         status.visibility = if (model.destination == Destination.HOME && model.collection == null) View.GONE else View.VISIBLE
         if (sectionPages !== model.pages) {
             sections.clear()
+            tabWarmups.clear()
             sectionPages = model.pages
         }
         model.channel?.let { channelPage(it); return }
@@ -352,26 +362,33 @@ class KidFlixFragment : Fragment() {
                 body.addView(tabs)
                 body.addView(letters)
                 body.addView(grids)
-                fun display(mode: String) {
+                fun display(mode: String, preload: Boolean = false) {
+                    if (preload && (mode == activeGrid?.tag || mode in cachedTabs)) return
+                    val savedChunk = nextChunk
                     val shown = activeGrid
                     if (shown != null && shown.tag == mode) return
-                    if (shown != null) cachedTabs[model.sort] = shown to nextChunk
-                    shown?.visibility = View.GONE
-                    model.sort = mode
-                    for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
-                    nextChunk = null
-                    letters.visibility = if (mode == "Alphabetical") View.VISIBLE else View.GONE
-                    letters.text = alphabetCaption
-                    val cached = cachedTabs.remove(mode)
-                    if (cached != null) {
-                        activeGrid = cached.first
-                        cached.first.visibility = View.VISIBLE
-                        cached.second?.let { onScrollEnd(it) }
-                        return
-                    }
                     val grid = column().apply { tag = mode }
-                    activeGrid = grid
-                    grids.addView(grid)
+                    if (!preload) {
+                        if (shown != null) cachedTabs[model.sort] = shown to nextChunk
+                        shown?.visibility = View.GONE
+                        model.sort = mode
+                        for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
+                        nextChunk = null
+                        letters.visibility = if (mode == "Alphabetical") View.VISIBLE else View.GONE
+                        letters.text = alphabetCaption
+                        val cached = cachedTabs.remove(mode)
+                        if (cached != null) {
+                            activeGrid = cached.first
+                            cached.first.visibility = View.VISIBLE
+                            cached.second?.let { onScrollEnd(it) }
+                            return
+                        }
+                        activeGrid = grid
+                        grids.addView(grid)
+                    } else {
+                        grid.visibility = View.GONE
+                        grids.addView(grid)
+                    }
                     var initial: String? = null
                     val ordered = model.pages!!.tabs.getValue(movie to mode)
                     fun draw() {
@@ -396,6 +413,10 @@ class KidFlixFragment : Fragment() {
                             }.show()
                     }
                     draw()
+                    if (preload) {
+                        cachedTabs[mode] = grid to nextChunk
+                        nextChunk = savedChunk
+                    }
                 }
                 for (mode in model.modes) {
                     tabs.addView(button(mode) { display(mode) }.apply {
@@ -403,16 +424,22 @@ class KidFlixFragment : Fragment() {
                         setOnFocusChangeListener { _, focused -> if (focused && model.sort != mode) display(mode) }
                     })
                 }
-                val selected = model.sort
-                for (mode in model.modes) display(mode)
-                display(selected)
+                display(model.sort)
+                val snapshot = model.pages
+                val warm: () -> Unit = {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        for (mode in model.modes) {
+                            kotlinx.coroutines.android.awaitFrame()
+                            if (model.pages !== snapshot) return@launch
+                            display(mode, preload = true)
+                        }
+                    }
+                    Unit
+                }
+                if (startup?.isActive == true) tabWarmups.add(warm) else warm()
             }
             Destination.CHANNELS -> channelCards()
-            Destination.APPS -> {
-                val groups = model.pages!!.apps
-                body.addView(label("US streaming availability • JustWatch via TMDb", 14f))
-                brandGrid(groups.keys.sorted()) { name -> collectionPage(name, groups.getValue(name)) }
-            }
+            Destination.APPS -> appCards(body)
             Destination.SEARCH -> Unit
             Destination.SETTINGS -> {
                 body.addView(button("Hidden titles") { settings(0) })
@@ -618,9 +645,29 @@ class KidFlixFragment : Fragment() {
         display(if (model.channelMovies in types) model.channelMovies else types.first())
     }
 
-    private fun channelCards() {
+    private fun warmDirectories() {
+        val snapshot = model.pages ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            for (entry in listOf(Destination.CHANNELS, Destination.APPS)) {
+                kotlinx.coroutines.android.awaitFrame()
+                if (model.pages !== snapshot) return@launch
+                if (entry == model.destination || entry in sections) continue
+                val page = column()
+                if (entry == Destination.CHANNELS) channelCards(page) else appCards(page)
+                val rows = (0 until page.childCount).map(page::getChildAt)
+                page.removeAllViews()
+                sections[entry] = SectionView(rows, "Featured", null)
+            }
+        }
+    }
+    private fun appCards(parent: LinearLayout) {
+        val groups = model.pages!!.apps
+        parent.addView(label("US streaming availability • JustWatch via TMDb", 14f))
+        brandGrid(parent, groups.keys.sorted()) { name -> collectionPage(name, groups.getValue(name)) }
+    }
+    private fun channelCards(parent: LinearLayout = body) {
         val brands = model.pages!!.channels.keys.toList()
-        brandGrid(brands) { brand ->
+        brandGrid(parent, brands) { brand ->
             model.channelMovies = false
             rememberSection()
             model.channel = brand
@@ -629,7 +676,7 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private fun brandGrid(names: List<String>, selectBrand: (String) -> Unit) {
+    private fun brandGrid(parent: LinearLayout, names: List<String>, selectBrand: (String) -> Unit) {
         val columns = 4
         val width = gridCardWidth
         names.chunked(columns).forEach { group ->
@@ -643,18 +690,18 @@ class KidFlixFragment : Fragment() {
                     contentDescription = name
                     setOnClickListener { selectBrand(name) }
                 }
-                val bitmap = model.image(model.brandImages[name])
-                if (bitmap != null) {
+                val url = model.brandImages[name]
+                if (url != null) {
                     val logo = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
                     cell.addView(logo, LinearLayout.LayoutParams(-1, 0, 1f))
-                    logo.setImageBitmap(bitmap)
+                    bindImage(logo, url)
                 }
                 cell.addView(label(name, 15f).apply { gravity = Gravity.CENTER })
                 row.addView(cell, LinearLayout.LayoutParams(dp(width - 8), dp((width - 8) * 9 / 16)).apply {
                     setMargins(dp(4), dp(4), dp(4), dp(4))
                 })
             }
-            body.addView(row)
+            parent.addView(row)
         }
     }
 
@@ -798,6 +845,15 @@ class KidFlixFragment : Fragment() {
         visibility = View.GONE
     }
 
+    private fun bindImage(view: ImageView, url: String) {
+        model.image(url)?.let { view.setImageBitmap(it); return }
+        val load = viewLifecycleOwner.lifecycleScope.launch { view.setImageBitmap(model.loadImage(url)) }
+        if (startup?.isActive == true) {
+            pendingImages.add(load)
+            load.invokeOnCompletion { pendingImages.remove(load) }
+        }
+    }
+
     private fun card(title: KidTitle, width: Int = cardWidth): View {
         val caption = titleCaption().apply { text = title.name }
         val card = column().apply {
@@ -827,14 +883,13 @@ class KidFlixFragment : Fragment() {
             }
         }
         val frame = FrameLayout(requireContext()).apply { background = tile(ink); clipToOutline = true }
-        val bitmap = model.image(model.artwork(title.key))
-        if (bitmap != null) {
-            frame.addView(ImageView(requireContext()).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageBitmap(bitmap)
-            }, -1, -1)
-        } else {
-            frame.addView(label(title.name, 16f).apply { gravity = Gravity.CENTER }, -1, -1)
+        val url = model.artwork(title.key)
+        val titleLabel = label(title.name, 16f).apply { gravity = Gravity.CENTER }
+        frame.addView(titleLabel, -1, -1)
+        if (url != null) {
+            val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            frame.addView(image, -1, -1)
+            bindImage(image, url)
         }
         frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         card.contentDescription = title.name
