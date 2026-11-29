@@ -52,6 +52,7 @@ class KidFlixFragment : Fragment() {
     private var job: Job? = null
     private val titles = mutableListOf<KidTitle>()
     private val cardWidth get() = ((resources.configuration.screenWidthDp - 172) / 3.75f).toInt().coerceAtLeast(100)
+    private val gridCardWidth get() = (resources.configuration.screenWidthDp - 172) / 4
     private val cardHeight get() = (cardWidth - 8) * 9 / 16
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
     private fun column() = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
@@ -439,7 +440,10 @@ class KidFlixFragment : Fragment() {
             setPadding(dp(3), dp(3), dp(3), dp(3))
             tag = "featured"
         }
-        val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        val image = ImageView(requireContext()).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(ink)
+        }
         panel.addView(image, -1, -1)
         var pendingImage: Job? = null
         val dots = LinearLayout(requireContext()).apply { gravity = Gravity.CENTER }
@@ -455,7 +459,7 @@ class KidFlixFragment : Fragment() {
             panel.contentDescription = title.name
             pendingImage?.cancel()
             pendingImage = viewLifecycleOwner.lifecycleScope.launch {
-                val url = KidDiscovery.artworkUrl(title.key) ?: return@launch
+                val url = KidDiscovery.artworkUrl(title.key)?.replace("/t/p/w780/", "/t/p/w1280/") ?: return@launch
                 val bitmap = try {
                     val file = KidArtwork.localCopy(image.context.applicationContext, url)
                     withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(file.path) }
@@ -525,7 +529,7 @@ class KidFlixFragment : Fragment() {
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val frame = holder.itemView as FrameLayout
                 frame.removeAllViews()
-                val view = items.getOrNull(position)?.let(::card) ?: button("More") {
+                val view = items.getOrNull(position)?.let { card(it) } ?: button("More") {
                     if (moreAction != null) moreAction() else open(section, "")
                 }.apply { contentDescription = "More ${section?.label}" }
                 if (position < items.size) frame.addView(view, -1, -2)
@@ -697,7 +701,8 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun brandGrid(names: List<String>, selectBrand: (String) -> Unit) {
-        val columns = ((resources.configuration.screenWidthDp - 172) / cardWidth).coerceAtLeast(1)
+        val columns = 4
+        val width = gridCardWidth
         names.chunked(columns).forEach { group ->
             val row = titleRow()
             group.forEach { name ->
@@ -716,7 +721,7 @@ class KidFlixFragment : Fragment() {
                     artwork(logo, "https://image.tmdb.org/t/p/w300$path")
                 }
                 cell.addView(label(name, 15f).apply { gravity = Gravity.CENTER })
-                row.addView(cell, LinearLayout.LayoutParams(dp(cardWidth - 8), dp(cardHeight)).apply {
+                row.addView(cell, LinearLayout.LayoutParams(dp(width - 8), dp((width - 8) * 9 / 16)).apply {
                     setMargins(dp(4), dp(4), dp(4), dp(4))
                 })
             }
@@ -868,8 +873,8 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>, mode: String = "") {
-        val width = cardWidth
-        val columns = ((resources.configuration.screenWidthDp - 172) / width).coerceIn(1, 6)
+        val columns = 4
+        val width = gridCardWidth
         val groups = visible.groupBy { title ->
             when (mode) {
                 "Alphabetical" -> title.name.firstOrNull()?.uppercase().orEmpty()
@@ -881,7 +886,7 @@ class KidFlixFragment : Fragment() {
             if (heading.isNotEmpty()) parent.addView(label(heading, 18f))
             items.chunked(columns).forEach { batch ->
                 val row = titleRow()
-                batch.forEach { title -> row.addView(card(title), dp(width), -2) }
+                batch.forEach { title -> row.addView(card(title, width), dp(width), -2) }
                 parent.addView(row)
             }
         }
@@ -903,7 +908,8 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private fun titleCaption() = label("", 13f).apply {
+    private fun titleCaption() = label("", 15f).apply {
+        setTypeface(null, Typeface.BOLD)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -912,7 +918,7 @@ class KidFlixFragment : Fragment() {
         visibility = View.GONE
     }
 
-    private fun card(title: KidTitle): View {
+    private fun card(title: KidTitle, width: Int = cardWidth): View {
         val caption = titleCaption().apply { text = title.name }
         val card = column().apply {
             tag = title
@@ -946,7 +952,7 @@ class KidFlixFragment : Fragment() {
         frame.addView(image, -1, -1)
         frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         card.contentDescription = title.name
-        card.addView(frame, dp(cardWidth - 8), dp(cardHeight))
+        card.addView(frame, dp(width - 8), dp((width - 8) * 9 / 16))
         return card
     }
     private fun select(title: KidTitle) {
