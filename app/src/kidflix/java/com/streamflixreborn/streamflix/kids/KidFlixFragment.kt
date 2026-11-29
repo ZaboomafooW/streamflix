@@ -613,12 +613,14 @@ class KidFlixFragment : Fragment() {
             val items = catalog.filter { title -> title.shelf.movie == movies &&
                 (channelName(title.shelf) == brand || title.channels.any { channelGroup(it) == brand }) }.associateBy { it.key }.toMutableMap()
             val pages = sections.filter { it.movie == movies && it.ids.isNotEmpty() }.associateWith { 1 }.toMutableMap()
+            var limit = 48
             fun draw() {
                 val focused = grid.findFocus()?.tag
                 grid.removeAllViews()
-                titleGrid(grid, items.values.sortedWith(KidCatalog.newestFirst))
+                titleGrid(grid, items.values.sortedWith(KidCatalog.newestFirst).take(limit))
                 if (focused != null) grid.findViewWithTag<View>(focused)?.requestFocus()
-                if (pages.isNotEmpty()) onScrollEnd {
+                if (items.size > limit) onScrollEnd { limit += 48; draw() }
+                else if (pages.isNotEmpty()) onScrollEnd {
                     job = viewLifecycleOwner.lifecycleScope.launch {
                         var failed = false
                         for ((section, n) in pages.toMap()) {
@@ -630,7 +632,7 @@ class KidFlixFragment : Fragment() {
                             catch (e: Exception) { failed = true }
                         }
                         status.text = if (failed) "$brand · Some titles could not load" else brand
-                        if (!failed) draw()
+                        if (!failed) { limit += 48; draw() }
                     }
                 }
                 if (items.isEmpty() && pages.isEmpty()) grid.addView(label("No visible titles", 16f))
@@ -927,7 +929,7 @@ class KidFlixFragment : Fragment() {
         return card
     }
     private fun select(title: KidTitle) {
-        if (hidden.contains(title.key) || KidDiscovery.excluded(title.key)) return
+        if (hidden.contains(title.key) || KidDiscovery.excluded(title.key) || KidPolicy.excluded(title.name, null, emptyList())) return
         request {
             if (title.shelf.movie) {
                 val m = TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES))

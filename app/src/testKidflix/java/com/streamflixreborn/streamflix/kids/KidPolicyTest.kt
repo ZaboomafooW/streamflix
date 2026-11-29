@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KidPolicyTest {
+    @Test fun rejectedShowsStayHiddenEvenWhenTheirRatingIsAllowed() {
+        for (name in listOf("Doozie’s Doghouse", "Creeped Out", "Random! Cartoons", "Wolfblood",
+            "Sofia the First: Royal Magic", "Sheriff Callie's Wild West", "Cuquín")) {
+            assertTrue(name, KidPolicy.excluded(name, null, emptyList()))
+        }
+        assertTrue(KidPolicy.excluded("New series", "Woof-tastic unboxings and imaginative play", emptyList()))
+        assertFalse(KidPolicy.excluded("KPop Demon Hunters PLAYlist", null, emptyList()))
+        assertFalse(KidPolicy.excluded("Sofia the First", null, emptyList()))
+    }
+
     @Test fun educatorApprovalUsesSeriesIdentity() {
         assertTrue(KidPolicy.approvedEducator(282238))
         assertTrue(KidPolicy.approvedEducator(255552))
