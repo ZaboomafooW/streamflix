@@ -171,7 +171,7 @@ class KidFlixFragment : Fragment() {
     private var sort = "Featured"
     private var collection: String? = null
     private val metadata by lazy {
-        requireContext().assets.open("kidflix_browse.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        com.streamflixreborn.streamflix.StreamFlixApp.instance.assets.open("kidflix_browse.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
     }
     private fun browseInfo(t: KidTitle) = KidDiscovery.metadata(t.key) ?: metadata.optJSONObject(t.key)
     private fun popularity(t: KidTitle) = browseInfo(t)?.optDouble("popularity", 0.0) ?: 0.0
@@ -188,9 +188,9 @@ class KidFlixFragment : Fragment() {
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { continue }
                 }
-                if (destination == Destination.HOME && !canGoBack && !body.hasFocus() &&
-                    currentMovie == null && currentShow == null) home()
             }
+            if (destination == Destination.HOME && !canGoBack && !body.hasFocus() &&
+                currentMovie == null && currentShow == null) home()
         }
     }
 
@@ -306,28 +306,12 @@ class KidFlixFragment : Fragment() {
         status.text = channel ?: destination.caption
         browseBack.isEnabled = canGoBack
         homeExpansion?.cancel()
-        val catalog = KidCatalog.catalog.filterNot { hidden.contains(it.key) }.sortedWith(KidCatalog.newestFirst)
+        val catalog by lazy { KidCatalog.catalog.filterNot { hidden.contains(it.key) }.sortedWith(KidCatalog.newestFirst) }
         searchField.visibility = if (destination == Destination.SEARCH) View.VISIBLE else View.GONE
         status.visibility = if (destination == Destination.HOME && collection == null) View.GONE else View.VISIBLE
         channel?.let { channelPage(it, catalog); return }
         when (destination) {
-            Destination.HOME -> {
-                featured(sorted(catalog, "Featured").take(20))
-                val watching = column()
-                val again = column()
-                body.addView(watching)
-                body.addView(again)
-                homeExpansion = viewLifecycleOwner.lifecycleScope.launch { continueWatching(watching, again) }
-                addShelf("Newest Releases", catalog)
-                for (genre in KidCatalog.homeGenres) addShelf(genre, catalog.filter { genre in it.genres })
-                for (section in KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }) {
-                    val preview = catalog.filter { it.belongsTo(section) }
-                    if (preview.isNotEmpty() || section.ids.isNotEmpty()) {
-                        body.addView(label(section.label, 20f))
-                        feedRow(preview.take(20), section)
-                    }
-                }
-            }
+            Destination.HOME -> renderHome()
             Destination.SHOWS, Destination.MOVIES -> {
                 val movie = destination == Destination.MOVIES
                 val tabs = titleRow()
@@ -390,6 +374,35 @@ class KidFlixFragment : Fragment() {
             Destination.SETTINGS -> {
                 body.addView(button("Hidden titles") { settings(0) })
                 body.addView(button("TMDb API key") { settings(1) })
+            }
+        }
+    }
+
+    private fun renderHome() {
+        val preferences = hidden
+        homeExpansion = viewLifecycleOwner.lifecycleScope.launch {
+            val catalog = withContext(Dispatchers.IO) {
+                KidCatalog.catalog.filterNot { preferences.contains(it.key) }.sortedWith(KidCatalog.newestFirst)
+            }
+            val highlights = withContext(Dispatchers.Default) { sorted(catalog, "Featured").take(20) }
+            featured(highlights)
+            val watching = column()
+            val again = column()
+            body.addView(watching)
+            body.addView(again)
+            launch { continueWatching(watching, again, catalog.associateBy { it.key }) }
+            kotlinx.coroutines.android.awaitFrame()
+            addShelf("Newest Releases", catalog)
+            for (genre in KidCatalog.homeGenres) {
+                kotlinx.coroutines.android.awaitFrame()
+                addShelf(genre, catalog.filter { genre in it.genres })
+            }
+            for (section in KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }) {
+                val preview = catalog.filter { it.belongsTo(section) }
+                if (preview.isEmpty() && section.ids.isEmpty()) continue
+                kotlinx.coroutines.android.awaitFrame()
+                body.addView(label(section.label, 20f))
+                feedRow(preview.take(20), section)
             }
         }
     }
@@ -709,9 +722,8 @@ class KidFlixFragment : Fragment() {
             .putLong("checked/$id", System.currentTimeMillis()).apply()
     }
 
-    private suspend fun continueWatching(section: LinearLayout, again: LinearLayout) {
+    private suspend fun continueWatching(section: LinearLayout, again: LinearLayout, catalog: Map<String, KidTitle>) {
         val db = AppDatabase.getInstance(requireContext())
-        val catalog = KidCatalog.catalog.associateBy { it.key }
         val movies = db.movieDao().getWatchingMovies().first().filter {
             !it.isWatched && (it.watchHistory?.lastPlaybackPositionMillis ?: 0L) > 0L
         }
