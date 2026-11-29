@@ -318,22 +318,28 @@ class KidFlixFragment : Fragment() {
                 val movie = destination == Destination.MOVIES
                 val tabs = titleRow()
                 val grid = column()
+                val letters = button("Choose letter") {}
                 body.addView(tabs)
+                body.addView(letters)
                 body.addView(grid)
                 fun display(mode: String) {
                     sort = mode
                     for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
                     liveBrowse?.cancel()
                     nextChunk = null
+                    letters.visibility = if (mode == "Alphabetical") View.VISIBLE else View.GONE
+                    letters.text = "Choose letter"
+                    var initial: String? = null
                     var limit = 50
                     var nextPage: Int? = 1
                     fun draw() {
-                        val items = sorted(KidCatalog.catalog.filter { it.shelf.movie == movie && !hidden.contains(it.key) }, mode)
+                        val items = sorted(KidCatalog.catalog.filter { it.shelf.movie == movie && !hidden.contains(it.key) }, mode).filter { initial == null || titleInitial(it) == initial }
                         val focused = grid.findFocus()?.tag
                         grid.removeAllViews()
                         titleGrid(grid, items.take(limit), mode)
                         if (focused != null) grid.findViewWithTag<View>(focused)?.requestFocus()
-                        if (items.size > limit || nextPage != null) onScrollEnd {
+                        if (initial != null && items.isEmpty()) grid.addView(label("No titles under $initial", 16f))
+                        if (items.size > limit || (initial == null && nextPage != null && (mode != "Featured" || items.size < 50))) onScrollEnd {
                             if (items.size > limit) {
                                 limit += 50
                                 draw()
@@ -352,7 +358,27 @@ class KidFlixFragment : Fragment() {
                             }
                         }
                     }
+                    letters.setOnClickListener {
+                        val options = listOf("All", "#") + ('A'..'Z').map(Char::toString)
+                        AlertDialog.Builder(requireContext()).setTitle("Choose letter")
+                            .setSingleChoiceItems(options.toTypedArray(), options.indexOf(initial ?: "All")) { dialog, index ->
+                                dialog.dismiss()
+                                liveBrowse?.cancel()
+                                nextChunk = null
+                                initial = options[index].takeUnless { it == "All" }
+                                letters.text = initial ?: "Choose letter"
+                                limit = 50
+                                scroll.scrollTo(0, 0)
+                                draw()
+                                grid.requestFocus(View.FOCUS_FORWARD)
+                            }.show()
+                    }
                     draw()
+                    if (mode == "Featured") {
+                        val fetch = nextChunk
+                        nextChunk = null
+                        fetch?.invoke()
+                    }
                 }
                 for (mode in listOf("Featured","Most Recent","Most Popular","Alphabetical")) {
                     tabs.addView(button(mode) { display(mode) }.apply {
@@ -413,17 +439,13 @@ class KidFlixFragment : Fragment() {
         val popular = compareByDescending<KidTitle>(::popularity).then(KidCatalog.newestFirst)
         return when (mode) {
             "Featured" -> {
-                val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                items.groupBy { it.shelf.movie }.values.flatMap { group ->
-                    val scores = group.associateWith(::popularity)
-                    val ranked = scores.values.filter { it.isFinite() && it > 0 }.sorted()
-                    if (ranked.isEmpty()) return@flatMap emptyList<KidTitle>()
-                    val cutoff = ranked[(ranked.size - 1) * 3 / 4]
-                    group.filter { title ->
-                        title.releaseDate.length == 10 && title.releaseDate.startsWith(today.take(4) + "-") &&
-                            title.releaseDate <= today && scores.getValue(title) >= cutoff
-                    }
-                }.sortedWith(popular)
+                val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                val calendar = java.util.Calendar.getInstance()
+                val today = format.format(calendar.time)
+                calendar.add(java.util.Calendar.MONTH, -24)
+                val start = format.format(calendar.time)
+                items.filter { it.releaseDate.length == 10 && it.releaseDate in start..today && popularity(it) > 0 }
+                    .sortedWith(popular).take(50)
             }
             "Most Popular" -> items.sortedWith(popular)
             "Alphabetical" -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -900,12 +922,17 @@ class KidFlixFragment : Fragment() {
         if (more) onScrollEnd { load() }
     }
 
+    private fun titleInitial(title: KidTitle): String {
+        val first = title.name.trimStart().firstOrNull()?.uppercaseChar()
+        return if (first != null && first in 'A'..'Z') first.toString() else "#"
+    }
+
     private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>, mode: String = "") {
         val columns = 4
         val width = gridCardWidth
         val groups = visible.groupBy { title ->
             when (mode) {
-                "Alphabetical" -> title.name.firstOrNull()?.uppercase().orEmpty()
+                "Alphabetical" -> titleInitial(title)
                 "Most Recent" -> title.releaseDate.take(4).ifEmpty { "Unknown year" }
                 else -> ""
             }
