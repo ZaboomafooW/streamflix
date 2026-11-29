@@ -87,7 +87,19 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         val orderedChannels = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
             compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { channels[it]?.firstOrNull()?.releaseDate.orEmpty() }.thenBy { it })
         val letters = listOf(false, true).associateWith { tabs.getValue(it to "Alphabetical").groupBy(::titleInitial) }
-        val prepared = BrowsePages(titles, tabs, letters, sorted(titles, "Featured").take(10),
+        fun heroCandidates(movie: Boolean): List<KidTitle> {
+            val featured = tabs.getValue(movie to "Featured")
+            if (featured.size >= 10) return featured.take(10)
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val recent = tabs.getValue(movie to "Most Recent").filter {
+                it.releaseDate.length == 10 && it.releaseDate <= today && popularity(it) > 0
+            }
+            return (featured + recent).distinctBy { it.key }.take(10)
+        }
+        val movies = heroCandidates(true)
+        val shows = heroCandidates(false)
+        val highlights = movies.take(10).zip(shows.take(10)).flatMap { (movie, show) -> listOf(movie, show) }
+        val prepared = BrowsePages(titles, tabs, letters, highlights,
             KidCatalog.homeGenres.associateWith { genre -> titles.filter { genre in it.genres } },
             KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> titles.filter { it.belongsTo(shelf) } },
             orderedChannels.associateWith { channels[it].orEmpty() }, services)
