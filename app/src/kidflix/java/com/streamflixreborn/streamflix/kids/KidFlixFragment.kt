@@ -384,9 +384,7 @@ class KidFlixFragment : Fragment() {
                     for (i in 0 until apps.length()) groups.getOrPut(apps.getString(i)) { mutableListOf() }.add(title)
                 }
                 body.addView(label("US streaming availability • JustWatch via TMDb", 14f))
-                for ((name, items) in groups.entries.sortedByDescending { it.value.size }) {
-                    body.addView(button(name) { collectionPage(name, items) })
-                }
+                brandGrid(groups.keys.sorted()) { name -> collectionPage(name, groups.getValue(name)) }
             }
             Destination.SEARCH -> Unit
             Destination.SETTINGS -> {
@@ -662,30 +660,43 @@ class KidFlixFragment : Fragment() {
         }
         val brands = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
             compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { newest[it]?.releaseDate.orEmpty() }.thenBy { it })
-        val row = titleRow()
-        body.addView(HorizontalScrollView(requireContext()).apply { addView(row) })
-        for (brand in brands) {
-            val tile = column().apply {
-                background = focusBackground()
-                isFocusable = true
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                tag = brand
-                contentDescription = brand
-                setOnClickListener {
-                    channelMovies = false
-                    channel = brand
-                    home()
-                    body.requestFocus(View.FOCUS_DOWN)
+        brandGrid(brands) { brand ->
+            channelMovies = false
+            channel = brand
+            home()
+            body.requestFocus(View.FOCUS_DOWN)
+        }
+    }
+
+    private val brandLogos by lazy {
+        requireContext().assets.open("kidflix_brand_logos.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+    }
+
+    private fun brandGrid(names: List<String>, selectBrand: (String) -> Unit) {
+        val columns = ((resources.configuration.screenWidthDp - 172) / cardWidth).coerceAtLeast(1)
+        names.chunked(columns).forEach { group ->
+            val row = titleRow()
+            group.forEach { name ->
+                val cell = column().apply {
+                    isFocusable = true
+                    gravity = Gravity.CENTER
+                    background = focusBackground()
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    contentDescription = name
+                    setOnClickListener { selectBrand(name) }
                 }
+                val path = brandLogos.optString(name)
+                if (path.startsWith("/")) {
+                    val logo = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+                    cell.addView(logo, LinearLayout.LayoutParams(-1, 0, 1f))
+                    artwork(logo, "https://image.tmdb.org/t/p/w300$path")
+                }
+                cell.addView(label(name, 15f).apply { gravity = Gravity.CENTER })
+                row.addView(cell, LinearLayout.LayoutParams(dp(cardWidth - 8), dp(cardHeight)).apply {
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                })
             }
-            val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-            tile.addView(image, -1, dp(150))
-            artwork(image, newest[brand]?.poster?.w500)
-            tile.addView(label(brand, 16f).apply {
-                gravity = Gravity.CENTER
-                setBackgroundColor(ink)
-            })
-            row.addView(tile, LinearLayout.LayoutParams(dp(114), -2).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            body.addView(row)
         }
     }
 
