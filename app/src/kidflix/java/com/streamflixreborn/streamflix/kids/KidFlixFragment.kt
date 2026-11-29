@@ -1,10 +1,8 @@
 package com.streamflixreborn.streamflix.kids
 
-import kotlinx.coroutines.withTimeoutOrNull
+import android.widget.*
 import kotlinx.coroutines.flow.first
-import com.streamflixreborn.streamflix.utils.ServerAvailability
 import androidx.core.widget.doAfterTextChanged
-import kotlinx.coroutines.delay
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import android.content.Context
@@ -20,15 +18,12 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.bumptech.glide.Glide
-import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.R
-import com.streamflixreborn.streamflix.database.AppDatabase
 import com.streamflixreborn.streamflix.models.Movie
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
@@ -36,20 +31,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.streamflixreborn.streamflix.utils.TMDb3
 import com.streamflixreborn.streamflix.utils.TMDb3.w500
-import com.streamflixreborn.streamflix.utils.UserPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class KidFlixFragment : Fragment() {
-    private val hidden get() = requireContext().getSharedPreferences("kidflix_hidden", Context.MODE_PRIVATE)
+    private val model by lazy { androidx.lifecycle.ViewModelProvider(this)[KidFlixViewModel::class.java] }
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
-    private var shelf: Shelf? = null
-    private var query = ""
-    private var resultLimit = 48
     private var job: Job? = null
-    private val titles = mutableListOf<KidTitle>()
     private val cardWidth get() = ((resources.configuration.screenWidthDp - 172) / 3.75f).toInt().coerceAtLeast(100)
     private val gridCardWidth get() = (resources.configuration.screenWidthDp - 172) / 4
     private val cardHeight get() = (cardWidth - 8) * 9 / 16
@@ -147,16 +137,15 @@ class KidFlixFragment : Fragment() {
             hint = "Search KidFlix"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
-            setText(query)
+            setText(model.query)
             doAfterTextChanged {
                 if (!resettingSearch) {
                     val term = it.toString().trim()
-                    if (term.equals(query, ignoreCase = true)) return@doAfterTextChanged
+                    if (term.equals(model.query, ignoreCase = true)) return@doAfterTextChanged
                     if (term.length >= 3) open(null, term) else {
                         job?.cancel()
                         nextChunk = null
-                        query = term
-                        titles.clear()
+                        model.search(null, term)
                         body.removeAllViews()
                         status.text = "Enter at least 3 letters"
                     }
@@ -180,35 +169,17 @@ class KidFlixFragment : Fragment() {
         return FrameLayout(requireContext()).apply { addView(shell) }
     }
 
-    private enum class Destination(val caption: String) {
-        SEARCH("Search"), HOME("Home"), SHOWS("TV Shows"), MOVIES("Movies"), CHANNELS("Channels"), APPS("Apps"), SETTINGS("Settings")
-    }
-    private var destination = Destination.HOME
-    private var sort = "Featured"
-    private var collection: String? = null
-    private val metadata by lazy {
-        com.streamflixreborn.streamflix.StreamFlixApp.instance.assets.open("kidflix_browse.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
-    }
-    private fun browseInfo(t: KidTitle) = KidDiscovery.metadata(t.key) ?: metadata.optJSONObject(t.key)
-    private fun popularity(t: KidTitle) = browseInfo(t)?.optDouble("popularity", 0.0) ?: 0.0
-    private fun backdrop(t: KidTitle) = browseInfo(t)?.optString("backdrop")?.takeIf { it.isNotBlank() }
-        ?.let { "https://image.tmdb.org/t/p/w780$it" }
     private fun navigate(entry: Destination) {
-        channel = null
-        collection = null
-        destination = entry
-        sort = "Featured"
+        model.navigate(entry)
         home()
     }
     private fun focusContent() {
-        if (destination == Destination.HOME && collection == null && body.findViewWithTag<View>("featured") != null) body.findViewWithTag<View>("featured").requestFocus()
-        else if (destination == Destination.SEARCH) searchField.requestFocus()
+        if (model.destination == Destination.HOME && model.collection == null && body.findViewWithTag<View>("featured") != null) body.findViewWithTag<View>("featured").requestFocus()
+        else if (model.destination == Destination.SEARCH) searchField.requestFocus()
         else body.post { body.requestFocus(View.FOCUS_FORWARD) }
     }
     private lateinit var searchField: EditText
     private var resettingSearch = false
-    private var channelMovies = false
-    private var channel: String? = null
     private val destinations = mutableMapOf<Destination, Button>()
     private var nextChunk: (() -> Unit)? = null
     private fun checkScrollEnd() {
@@ -224,28 +195,26 @@ class KidFlixFragment : Fragment() {
     }
 
     private lateinit var scroll: ScrollView
-    private val canGoBack get() = shelf != null || query.isNotBlank() || channel != null || collection != null
 
-    private var currentMovie: Pair<KidTitle, TMDb3.Movie.Detail>? = null
     private var homeExpansion: Job? = null
-    private var currentShow: Pair<KidTitle, TMDb3.Tv.Detail>? = null
-    private var seasonNumber = 0
     private var showStatus: TextView? = null
     private var returnToHero: (() -> Unit)? = null
     private var browseFocus: View? = null
     private lateinit var browseBack: OnBackPressedCallback
 
+    private val detailOpen get() = model.detail.value is KidDetail.Film || model.detail.value is KidDetail.Series
+
     private val browseFocusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
-        browseBack.isEnabled = currentShow != null || currentMovie != null || canGoBack || body.hasFocus()
+        browseBack.isEnabled = detailOpen || model.canGoBack || body.hasFocus()
     }
 
     override fun onViewCreated(view: View, state: Bundle?) {
         browseBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                if (currentShow == null && currentMovie == null) {
-                    if (canGoBack) navigate(destination)
+                if (!detailOpen) {
+                    if (model.canGoBack) navigate(model.destination)
                     else if (!body.hasFocus()) navigate(Destination.HOME)
-                    destinations[destination]?.requestFocus()
+                    destinations[model.destination]?.requestFocus()
                     return
                 }
                 returnToHero?.let { it(); return }
@@ -253,21 +222,31 @@ class KidFlixFragment : Fragment() {
                 val frame = requireView() as FrameLayout
                 frame.removeViewAt(1)
                 frame.getChildAt(0).visibility = View.VISIBLE
-                currentMovie = null
-                currentShow = null
+                model.closeDetail()
                 showStatus = null
                 browseFocus?.requestFocus()
                 browseFocus = null
-                isEnabled = canGoBack || body.hasFocus()
+                isEnabled = model.canGoBack || body.hasFocus()
             }
         }
         view.viewTreeObserver.addOnGlobalFocusChangeListener(browseFocusListener)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner,browseBack)
-        browseBack.isEnabled = canGoBack
-        if (shelf != null || query.length >= 3) render() else home()
-        if (currentMovie == null && currentShow == null) destinations[destination]?.requestFocus()
-        currentMovie?.let { (title, movie) -> moviePage(title, movie) }
-        currentShow?.let { (title, tv) -> showPage(title, tv) }
+        browseBack.isEnabled = model.canGoBack
+        model.searchResults.observe(viewLifecycleOwner) {
+            if (model.shelf != null || model.query.length >= 3) render()
+        }
+        val name = model.collection
+        if (name != null) collectionPage(name, model.collectionItems)
+        else if (model.shelf == null && model.query.length < 3) home()
+        if (!detailOpen) destinations[model.destination]?.requestFocus()
+        model.detail.observe(viewLifecycleOwner) { detail ->
+            when (detail) {
+                is KidDetail.Film -> moviePage(detail.title, detail.movie)
+                is KidDetail.Series -> showPage(detail.title, detail.show)
+                KidDetail.Failed -> status.text = "Couldn’t load this title. Select it to retry."
+                null -> Unit
+            }
+        }
     }
     override fun onDestroyView() {
         nextChunk = null
@@ -281,41 +260,38 @@ class KidFlixFragment : Fragment() {
         super.onDestroyView()
     }
     private fun home() {
-        if (KidCatalog.snapshot == null) {
+        if (!model.catalogReady) {
             job?.cancel()
             status.text = "Loading library…"
             job = viewLifecycleOwner.lifecycleScope.launch {
-                KidCatalog.ready.await()
+                model.awaitCatalog()
                 home()
             }
             return
         }
         nextChunk = null
         job?.cancel()
-        shelf = null
-        query = ""
+        model.resetBrowse()
         if (searchField.text.isNotEmpty()) {
             resettingSearch = true
             searchField.text.clear()
             resettingSearch = false
         }
         pendingShelves.clear()
-        titles.clear()
-        collection = null
         body.removeAllViews()
         scroll.scrollTo(0, 0)
-        destinations.forEach { (entry, item) -> item.isSelected = entry == destination }
-        status.text = channel ?: destination.caption
-        browseBack.isEnabled = canGoBack
+        destinations.forEach { (entry, item) -> item.isSelected = entry == model.destination }
+        status.text = model.channel ?: model.destination.caption
+        browseBack.isEnabled = model.canGoBack
         homeExpansion?.cancel()
-        val catalog by lazy { KidCatalog.snapshot.orEmpty().filterNot { hidden.contains(it.key) } }
-        searchField.visibility = if (destination == Destination.SEARCH) View.VISIBLE else View.GONE
-        status.visibility = if (destination == Destination.HOME && collection == null) View.GONE else View.VISIBLE
-        channel?.let { channelPage(it, catalog); return }
-        when (destination) {
+        val catalog by lazy { model.catalog() }
+        searchField.visibility = if (model.destination == Destination.SEARCH) View.VISIBLE else View.GONE
+        status.visibility = if (model.destination == Destination.HOME && model.collection == null) View.GONE else View.VISIBLE
+        model.channel?.let { channelPage(it, catalog); return }
+        when (model.destination) {
             Destination.HOME -> renderHome()
             Destination.SHOWS, Destination.MOVIES -> {
-                val movie = destination == Destination.MOVIES
+                val movie = model.destination == Destination.MOVIES
                 val tabs = titleRow(singleStep = true)
                 val grids = FrameLayout(requireContext())
                 val cachedTabs = mutableMapOf<String, Pair<LinearLayout, (() -> Unit)?>>()
@@ -326,9 +302,9 @@ class KidFlixFragment : Fragment() {
                 fun display(mode: String) {
                     val shown = grids.getChildAt(0) as? LinearLayout
                     if (shown != null && shown.tag == mode) return
-                    if (shown != null && sort != "Alphabetical") cachedTabs[sort] = shown to nextChunk
+                    if (shown != null && model.sort != "Alphabetical") cachedTabs[model.sort] = shown to nextChunk
                     grids.removeAllViews()
-                    sort = mode
+                    model.sort = mode
                     for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
                     nextChunk = null
                     letters.visibility = if (mode == "Alphabetical") View.VISIBLE else View.GONE
@@ -342,7 +318,7 @@ class KidFlixFragment : Fragment() {
                     val grid = column().apply { tag = mode }
                     grids.addView(grid)
                     var initial: String? = null
-                    val ordered = sorted(catalog.filter { it.shelf.movie == movie }, mode)
+                    val ordered = model.sorted(catalog.filter { it.shelf.movie == movie }, mode)
                     fun draw() {
                         nextChunk = null
                         grid.removeAllViews()
@@ -368,16 +344,16 @@ class KidFlixFragment : Fragment() {
                 for (mode in listOf("Featured","Most Recent","Most Popular","Alphabetical")) {
                     tabs.addView(button(mode) { display(mode) }.apply {
                         tag = mode
-                        setOnFocusChangeListener { _, focused -> if (focused && sort != mode) display(mode) }
+                        setOnFocusChangeListener { _, focused -> if (focused && model.sort != mode) display(mode) }
                     })
                 }
-                display(sort)
+                display(model.sort)
             }
             Destination.CHANNELS -> channelCards(catalog)
             Destination.APPS -> {
                 val groups = mutableMapOf<String, MutableList<KidTitle>>()
                 for (title in catalog) {
-                    val apps = KidDiscovery.refreshedApps(title.key) ?: browseInfo(title)?.optJSONArray("apps") ?: continue
+                    val apps = model.apps(title) ?: continue
                     for (i in 0 until apps.length()) groups.getOrPut(apps.getString(i)) { mutableListOf() }.add(title)
                 }
                 body.addView(label("US streaming availability • JustWatch via TMDb", 14f))
@@ -392,12 +368,11 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun renderHome() {
-        val preferences = hidden
         homeExpansion = viewLifecycleOwner.lifecycleScope.launch {
             val catalog = withContext(Dispatchers.IO) {
-                KidCatalog.snapshot.orEmpty().filterNot { preferences.contains(it.key) }
+                model.catalog()
             }
-            val highlights = withContext(Dispatchers.Default) { sorted(catalog, "Featured").take(10) }
+            val highlights = withContext(Dispatchers.Default) { model.sorted(catalog, "Featured").take(10) }
             featured(highlights)
             val watching = column()
             val again = column()
@@ -417,24 +392,6 @@ class KidFlixFragment : Fragment() {
                 body.addView(label(section.label, 20f))
                 feedRow(preview.take(20), section)
             }
-        }
-    }
-
-    private fun sorted(items: List<KidTitle>, mode: String): List<KidTitle> {
-        val popular = compareByDescending<KidTitle>(::popularity).then(KidCatalog.newestFirst)
-        return when (mode) {
-            "Featured" -> {
-                val format = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                val calendar = java.util.Calendar.getInstance()
-                val today = format.format(calendar.time)
-                calendar.add(java.util.Calendar.MONTH, -24)
-                val start = format.format(calendar.time)
-                items.filter { it.releaseDate.length == 10 && it.releaseDate in start..today && popularity(it) > 0 }
-                    .sortedWith(popular).take(50)
-            }
-            "Most Popular" -> items.sortedWith(popular)
-            "Alphabetical" -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-            else -> items.sortedWith(KidCatalog.newestFirst)
         }
     }
 
@@ -467,7 +424,7 @@ class KidFlixFragment : Fragment() {
             panel.contentDescription = title.name
             pendingImage?.cancel()
             pendingImage = viewLifecycleOwner.lifecycleScope.launch {
-                val url = KidDiscovery.artworkUrl(title.key)?.replace("/t/p/w780/", "/t/p/w1280/") ?: return@launch
+                val url = model.artwork(title.key)?.replace("/t/p/w780/", "/t/p/w1280/") ?: return@launch
                 val bitmap = try {
                     val file = KidArtwork.localCopy(image.context.applicationContext, url)
                     withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(file.path) }
@@ -483,13 +440,13 @@ class KidFlixFragment : Fragment() {
             if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) false
             else {
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (key == KeyEvent.KEYCODE_DPAD_LEFT && index == 0) destinations[destination]?.requestFocus()
+                    if (key == KeyEvent.KEYCODE_DPAD_LEFT && index == 0) destinations[model.destination]?.requestFocus()
                     else show(index + if (key == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
                 }
                 true
             }
         }
-        panel.setOnClickListener { select(items[index]) }
+        panel.setOnClickListener { model.select(items[index]) }
         row.addView(panel, -1, (dp(resources.configuration.screenWidthDp - 172) * 9 / 16))
         panel.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) {
@@ -505,13 +462,13 @@ class KidFlixFragment : Fragment() {
     private fun collectionPage(name: String, items: List<KidTitle>) {
         nextChunk = null
         homeExpansion?.cancel()
-        collection = name
+        model.openCollection(name, items)
         pendingShelves.clear()
         body.removeAllViews()
         status.visibility = View.VISIBLE
         status.text = name
         scroll.scrollTo(0,0)
-        pagedGrid(body, items.filterNot { hidden.contains(it.key) })
+        pagedGrid(body, items.filterNot { model.isHidden(it.key) })
         browseBack.isEnabled = true
         focusContent()
     }
@@ -527,7 +484,7 @@ class KidFlixFragment : Fragment() {
             override fun focusSearch(focused: View, direction: Int): View? {
                 val target = super.focusSearch(focused, direction)
                 if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
-                    if (target == null || findContainingItemView(target) == null) return if (direction == View.FOCUS_LEFT) destinations[destination] ?: focused else focused
+                    if (target == null || findContainingItemView(target) == null) return if (direction == View.FOCUS_LEFT) destinations[model.destination] ?: focused else focused
                 }
                 return target
             }
@@ -554,7 +511,7 @@ class KidFlixFragment : Fragment() {
         list.isNestedScrollingEnabled = false
         list.itemAnimator = null
         list.setHasFixedSize(true)
-        // A fixed-size shelf can participate in TV focus before its cards are needed.
+        // A fixed-size model.shelf can participate in TV focus before its cards are needed.
         list.isFocusable = true
         fun activate() {
             if (list.adapter != null || !list.isAttachedToWindow) return
@@ -592,7 +549,7 @@ class KidFlixFragment : Fragment() {
             val index = indexOfChild(focusedChild)
             if (index < 0) return super.dispatchKeyEvent(event)
             if (event.action == KeyEvent.ACTION_DOWN) {
-                if (index == 0 && step < 0 && body.hasFocus()) destinations[destination]?.requestFocus()
+                if (index == 0 && step < 0 && body.hasFocus()) destinations[model.destination]?.requestFocus()
                 else getChildAt(index + step)?.takeIf { it.isFocusable && it.isShown }?.requestFocus()
             }
             return true
@@ -636,7 +593,7 @@ class KidFlixFragment : Fragment() {
         fun display(movies: Boolean) {
             job?.cancel()
             nextChunk = null
-            channelMovies = movies
+            model.channelMovies = movies
             for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == movies
             val items = catalog.filter { title -> title.shelf.movie == movies &&
                 (channelName(title.shelf) == brand || title.channels.any { channelGroup(it) == brand }) }.associateBy { it.key }.toMutableMap()
@@ -653,10 +610,10 @@ class KidFlixFragment : Fragment() {
                     addState(intArrayOf(android.R.attr.state_selected), tile(Color.rgb(34, 114, 109)))
                     addState(intArrayOf(), tile(ink))
                 }
-                isSelected = movie == channelMovies
+                isSelected = movie == model.channelMovies
             })
         }
-        display(if (channelMovies in types) channelMovies else types.first())
+        display(if (model.channelMovies in types) model.channelMovies else types.first())
     }
 
     private fun channelCards(catalog: List<KidTitle>) {
@@ -668,8 +625,8 @@ class KidFlixFragment : Fragment() {
         val brands = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
             compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { newest[it]?.releaseDate.orEmpty() }.thenBy { it })
         brandGrid(brands) { brand ->
-            channelMovies = false
-            channel = brand
+            model.channelMovies = false
+            model.channel = brand
             home()
             body.requestFocus(View.FOCUS_DOWN)
         }
@@ -708,45 +665,8 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private val airedEpisodes get() = requireContext().getSharedPreferences("kidflix_last_aired", Context.MODE_PRIVATE)
-
-    private fun rememberLastAired(id: String, episodeId: Int) {
-        airedEpisodes.edit().putInt(id, episodeId)
-            .putLong("checked/$id", System.currentTimeMillis()).apply()
-    }
-
     private suspend fun continueWatching(section: LinearLayout, again: LinearLayout, catalog: Map<String, KidTitle>) {
-        val db = AppDatabase.getInstance(requireContext())
-        val movies = db.movieDao().getWatchingMovies().first().filter {
-            !it.isWatched && (it.watchHistory?.lastPlaybackPositionMillis ?: 0L) > 0L
-        }
-        val episodes = withContext(Dispatchers.IO) { db.episodeDao().getPlaybackHistory() }
-        val completed = mutableListOf<KidTitle>()
-        for (movie in withContext(Dispatchers.IO) { db.movieDao().getAll() }.filter { it.isWatched }) {
-            if (hidden.contains("movie/${movie.id}")) continue
-            val title = catalog["movie/${movie.id}"]
-            if (title != null) completed.add(title)
-        }
-        val watching = mutableListOf<Pair<KidTitle, Long>>()
-        for (movie in movies) {
-            val title = catalog["movie/${movie.id}"]
-            if (title != null) watching.add(title to (movie.watchHistory?.lastEngagementTimeUtcMillis ?: 0L))
-        }
-        for ((id, history) in episodes.groupBy { it.tvShow?.id }) {
-            if (id == null || hidden.contains("tv/$id")) continue
-            val title = catalog["tv/$id"]
-            if (title == null) continue
-            val lastPlayed = history.maxOf { maxOf(it.watchHistory?.lastEngagementTimeUtcMillis ?: 0L, it.watchedDate?.timeInMillis ?: 0L) }
-            if (history.any { !it.isWatched && it.watchHistory != null }) {
-                watching.add(title to lastPlayed)
-                continue
-            }
-            val latest = airedEpisodes.getInt(id, 0)
-            if (latest != 0 && history.none { it.id == latest.toString() && it.isWatched }) watching.add(title to lastPlayed)
-            else if (latest != 0) completed.add(title)
-        }
-        val visible = watching.sortedByDescending { it.second }.map { it.first }.filterNot { hidden.contains(it.key) }
-        val repeats = sorted(completed.filterNot { hidden.contains(it.key) }, "Most Popular")
+        val (visible, repeats) = model.watchRows(catalog)
         if (repeats.isNotEmpty()) {
             again.addView(label("Watch Again", 20f))
             val row = titleRow()
@@ -769,15 +689,15 @@ class KidFlixFragment : Fragment() {
     }
     private fun settings(n: Int) {
         if (n == 0) {
-            val items = hidden.all.entries.sortedBy { it.value.toString() }
+            val items = model.hiddenTitles()
             if (items.isEmpty()) Toast.makeText(requireContext(),"No hidden titles",Toast.LENGTH_SHORT).show()
             else AlertDialog.Builder(requireContext()).setTitle("Select a title to restore")
                 .setItems(items.map { it.value.toString() }.toTypedArray()) { _, i ->
-                    hidden.edit().remove(items[i].key).apply()
-                    if (shelf != null || query.isNotEmpty()) open(shelf,query) else home()
+                    model.restore(items[i].key)
+                    if (model.shelf != null || model.query.isNotEmpty()) open(model.shelf,model.query) else home()
                 }.show()
-        } else input("TMDb API key","") { UserPreferences.tmdbApiKey = it
-            if (shelf != null || query.isNotBlank()) open(shelf,query)
+        } else input("TMDb API key","") { model.setApiKey(it)
+            if (model.shelf != null || model.query.isNotBlank()) open(model.shelf,model.query)
         }
     }
     private fun open(selection: Shelf?, term: String) {
@@ -787,18 +707,15 @@ class KidFlixFragment : Fragment() {
         job?.cancel()
         homeExpansion?.cancel()
         scroll.scrollTo(0, 0)
-        shelf = selection
-        query = term
         browseBack.isEnabled = true
-        resultLimit = 48
-        titles.clear()
-        titles.addAll(KidCatalog.snapshot.orEmpty().filter { (selection == null || it.belongsTo(selection)) && it.name.contains(term, true) })
-        render()
+        model.search(selection, term)
     }
     private fun render() {
         val focused = body.findFocus()?.tag as? KidTitle
-        val visible = titles.filterNot { hidden.contains(it.key) }
-        status.text = (shelf?.label ?: "Search · $query") + if (visible.isEmpty()) " · No matching titles" else ""
+        val results = model.searchResults.value ?: return
+        val resultLimit = results.limit
+        val visible = results.titles.filterNot { model.isHidden(it.key) }
+        status.text = (model.shelf?.label ?: "Search · ${model.query}") + if (visible.isEmpty()) " · No matching titles" else ""
         var grid = body.getChildAt(0) as? LinearLayout
         if (grid == null || grid.tag != "results") {
             body.removeAllViews()
@@ -829,7 +746,7 @@ class KidFlixFragment : Fragment() {
         val rows = (minOf(visible.size, resultLimit) + 3) / 4
         while (grid.childCount > rows) grid.removeViewAt(grid.childCount - 1)
         if (focused != null && body.findFocus()?.tag != focused) grid.findViewWithTag<View>(focused)?.requestFocus()
-        if (visible.size > resultLimit) onScrollEnd { resultLimit += 48; render() }
+        if (visible.size > resultLimit) onScrollEnd { model.nextResults() }
     }
 
     private fun titleInitial(title: KidTitle): String {
@@ -902,11 +819,11 @@ class KidFlixFragment : Fragment() {
                 caption.visibility = if (focused) View.VISIBLE else View.GONE
                 background = tile(if (focused) Color.rgb(34, 114, 109) else Color.TRANSPARENT)
             }
-            setOnClickListener { select(title) }
+            setOnClickListener { model.select(title) }
             setOnLongClickListener {
                 job?.cancel()
-                hidden.edit().putString(title.key,title.name).apply()
-                if (shelf == null && query.isEmpty()) home() else render()
+                model.hide(title)
+                if (model.shelf == null && model.query.isEmpty()) home() else render()
                 true
             }
         }
@@ -917,7 +834,7 @@ class KidFlixFragment : Fragment() {
                 super.onDraw(canvas)
                 if (!requested) {
                     requested = true
-                    artwork(this, KidDiscovery.artworkUrl(title.key))
+                    artwork(this, model.artwork(title.key))
                 }
             }
         }.apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -926,32 +843,6 @@ class KidFlixFragment : Fragment() {
         card.contentDescription = title.name
         card.addView(frame, dp(width - 8), dp((width - 8) * 9 / 16))
         return card
-    }
-    private fun select(title: KidTitle) {
-        if (hidden.contains(title.key) || KidDiscovery.excluded(title.key) || KidPolicy.excluded(title.name, null, emptyList())) return
-        request {
-            if (title.shelf.movie) {
-                val m = TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES))
-                val db = AppDatabase.getInstance(requireContext())
-                withContext(Dispatchers.IO) {
-                    db.movieDao().save(Movie(id=m.id.toString(), title=m.title, overview=m.overview, released=m.releaseDate,
-                        poster=m.posterPath?.w500, banner=m.backdropPath?.w500, imdbId=m.imdbId))
-                }
-                currentMovie = title to m
-                moviePage(title, m)
-            } else {
-                val tv = TMDb3.TvSeries.details(title.id, listOf(TMDb3.Params.AppendToResponse.Tv.EXTERNAL_IDS, TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING))
-                val db = AppDatabase.getInstance(requireContext())
-                withContext(Dispatchers.IO) {
-                    db.tvShowDao().save(TvShow(id=tv.id.toString(), title=tv.name, overview=tv.overview, released=tv.firstAirDate,
-                        poster=tv.posterPath?.w500, banner=tv.backdropPath?.w500, imdbId=tv.externalIds?.imdbId))
-                }
-                tv.lastEpisodeToAir?.let { latest -> rememberLastAired(tv.id.toString(), latest.id) }
-                seasonNumber = 0
-                currentShow = title to tv
-                showPage(title, tv)
-            }
-        }
     }
     private fun request(action: suspend () -> Unit) {
         job?.cancel()
@@ -1009,9 +900,7 @@ class KidFlixFragment : Fragment() {
         actions.addView(button("Restart") { play(title, type, true) })
         primary.requestFocus()
         request {
-            val db = AppDatabase.getInstance(requireContext())
-            val progress = withContext(Dispatchers.IO) { db.movieDao().getById(type.id)?.watchHistory }
-            if ((progress?.lastPlaybackPositionMillis ?: 0L) > 0L) primary.text = "Continue"
+            if (model.hasProgress(type.id)) primary.text = "Continue"
         }
     }
 
@@ -1055,26 +944,21 @@ class KidFlixFragment : Fragment() {
         panes.addView(episodeScroll, LinearLayout.LayoutParams(0, -1, 1f))
         val series = Video.Type.Episode.TvShow(tv.id.toString(), tv.name, tv.posterPath?.w500,
             tv.backdropPath?.w500, tv.firstAirDate, tv.externalIds?.imdbId)
-        val cache = mutableMapOf<Int, List<TMDb3.Episode>>()
-        suspend fun episodesFor(season: TMDb3.Season): List<TMDb3.Episode> =
-            cache[season.seasonNumber] ?: TMDb3.TvSeasons.details(tv.id, season.seasonNumber)
-                .episodes.orEmpty().sortedBy { it.episodeNumber }.also { cache[season.seasonNumber] = it }
-
         fun startEpisode(season: TMDb3.Season, episode: TMDb3.Episode, restart: Boolean = false) {
-            seasonNumber = season.seasonNumber
+            model.seasonNumber = season.seasonNumber
             play(title, Video.Type.Episode(episode.id.toString(), episode.episodeNumber, episode.name,
                 episode.stillPath?.w500, episode.overview, series, Video.Type.Episode.Season(season.seasonNumber, season.name)), restart)
         }
 
         fun loadSeason(season: TMDb3.Season) {
             for (i in available.indices) (seasons.getChildAt(i) as? LinearLayout)?.getChildAt(1)?.isActivated = available[i] == season
-            if (seasonNumber == season.seasonNumber && episodes.childCount > 0) return
-            seasonNumber = season.seasonNumber
+            if (model.seasonNumber == season.seasonNumber && episodes.childCount > 0) return
+            model.seasonNumber = season.seasonNumber
             episodes.removeAllViews()
             episodeScroll.scrollTo(0, 0)
             notice.text = "${season.name} · Loading episodes…"
             request {
-                val list = episodesFor(season)
+                val list = model.episodesFor(tv.id, season)
                 notice.text = "${season.name} · ${list.size} episodes"
                 val stillCounts = list.mapNotNull { it.stillPath }.groupingBy { it }.eachCount()
                 val missing = mutableListOf<Pair<TMDb3.Episode, ImageView>>()
@@ -1139,7 +1023,7 @@ class KidFlixFragment : Fragment() {
             hero.visibility = View.GONE
             browser.visibility = View.VISIBLE
             showStatus = notice
-            val index = available.indexOfFirst { it.seasonNumber == seasonNumber }.coerceAtLeast(0)
+            val index = available.indexOfFirst { it.seasonNumber == model.seasonNumber }.coerceAtLeast(0)
             tabs[index].requestFocus()
         }
 
@@ -1154,44 +1038,14 @@ class KidFlixFragment : Fragment() {
             primary.setOnClickListener { openHero() }
             heroStatus.text = "Loading episode…"
             request {
-                val db = AppDatabase.getInstance(requireContext())
-                val (lastId, history) = withContext(Dispatchers.IO) {
-                    db.tvShowDao().getById(tv.id.toString())?.lastPlayedEpisodeId to
-                        db.episodeDao().getByTvShowId(tv.id.toString()).associateBy { it.id }
-                }
-                val anchor = history[lastId] ?: history.values.maxByOrNull {
-                    maxOf(it.watchHistory?.lastEngagementTimeUtcMillis ?: 0L, it.watchedDate?.timeInMillis ?: 0L)
-                }?.takeIf { it.isWatched || it.watchHistory != null }
-                var passedAnchor = anchor == null
-                var first: Pair<TMDb3.Season, TMDb3.Episode>? = null
-                var target: Pair<TMDb3.Season, TMDb3.Episode>? = null
-                for (season in available) {
-                    for (episode in episodesFor(season)) {
-                        if (first == null) first = season to episode
-                        if (episode.id.toString() == anchor?.id) passedAnchor = true
-                        if (passedAnchor && history[episode.id.toString()]?.isWatched != true) {
-                            target = season to episode
-                            break
-                        }
-                    }
-                    if (target != null) break
-                }
-                val choice = target ?: first
+                val choice = model.episodeChoice(tv, available)
                 if (choice == null) { heroStatus.text = "No episodes available"; return@request }
-                val (season, episode) = choice
-                val progress = history[episode.id.toString()]?.watchHistory
-                val resume = (progress?.lastPlaybackPositionMillis ?: 0L) > 0 && target != null
-                seasonNumber = season.seasonNumber
+                val (season, episode, buttonText, remaining) = choice
+                model.seasonNumber = season.seasonNumber
                 episodeTitle.text = "S${season.seasonNumber} E${episode.episodeNumber} · ${episode.name.orEmpty()}"
                 synopsis.text = episode.overview?.takeIf { it.isNotBlank() } ?: tv.overview
-                val remaining = ((progress?.durationMillis ?: 0) - (progress?.lastPlaybackPositionMillis ?: 0))
-                heroStatus.text = if (resume && remaining > 0) "${(remaining + 59999) / 60000} min remaining" else ""
-                primary.text = when {
-                    resume -> "Continue"
-                    target == null -> "Watch again"
-                    anchor != null -> "Play next episode"
-                    else -> "Play first episode"
-                }
+                heroStatus.text = if (remaining > 0) "${(remaining + 59999) / 60000} min remaining" else ""
+                primary.text = buttonText
                 primary.setOnClickListener { startEpisode(season, episode) }
                 restart.isEnabled = true
                 restart.setOnClickListener { startEpisode(season, episode, true) }
@@ -1219,32 +1073,22 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
-        if (hidden.contains(title.key)) return
+        if (model.isHidden(title.key)) return
         request {
-            val provider = requireNotNull(UserPreferences.currentProvider)
             val id = if (type is Video.Type.Episode) type.id else title.id.toString()
             (showStatus ?: status).text = "Finding a playable source for ${title.name}…"
-            val discovery = ServerAvailability.prefetch(provider, id, type, refresh = true)
-            val first = discovery.first { it.finished || it.servers.isNotEmpty() }
-            val server = if (type is Video.Type.Episode && type.tvShow.id in setOf("888", "10926")) {
-                // Give the English edition time to buffer if a dubbed source answers first.
-                val result = withTimeoutOrNull(15_000L) {
-                    discovery.first { it.finished || it.servers.any { s -> s.name == "Internet Archive (English)" } }
-                } ?: discovery.value
-                result.servers.firstOrNull { it.name == "Internet Archive (English)" }
-                    ?: result.servers.firstOrNull()
-            } else first.servers.firstOrNull()
+            val server = model.preferredServer(title, type)
             if (server == null) {
                 (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
                 return@request
             }
-            if (hidden.contains(title.key)) return@request
+            if (model.isHidden(title.key)) return@request
             val args = Bundle().apply {
                 putString("id", id)
                 putString("title", title.name)
                 putString("subtitle", if (type is Video.Type.Episode) "S${type.season.number} E${type.number} · ${type.title.orEmpty()}" else "")
                 putBoolean("restartFromBeginning", restart)
-                putString("preferredServerName", server.name)
+                putString("preferredServerName", server)
                 putParcelable("videoType", type)
             }
             findNavController().navigate(R.id.player, args)
