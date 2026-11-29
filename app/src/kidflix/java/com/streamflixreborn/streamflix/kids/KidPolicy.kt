@@ -12,8 +12,12 @@ internal object KidPolicy {
         """the asylum|vídeo brinquedo|video brinquedo|dingo pictures|spark plug entertainment|mockbuster|moonbug|cocomelon|blippi|meekah|little baby bum|morphle|gecko.s garage|go buster|oddbods|little angel|ryan.s (world|toys|mystery)|pocket.?watch|kids diana|like nastya|vlad (and|&) niki|a for adley|vlad and nikita|diana and roma|ninja kidz|hobbykids""",
         RegexOption.IGNORE_CASE
     )
+    private val blockedTitles = Regex(
+        """\b(doozie.s doghouse|gabby.s dollhouse|creeped out|random\W+cartoons|wolf\s*blood|sofia the first\W+royal magic|sheriff callie.s wild west|cuqu[ií]n)\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val formats = Regex(
-        """\bunbox(?:ing|es)?\b|\btoy[ -]?(?:play|reviews?|channels?|unboxing|hauls?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkid[ -]?fluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
+        """\bunbox(?:ings?|es)?\b|\btoy[ -]?(?:play|reviews?|channels?|unboxing|hauls?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkid[ -]?fluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -22,7 +26,7 @@ internal object KidPolicy {
     fun approvedEducator(tvId: Int) = tvId == 282238 || tvId == 255552
 
     fun excluded(title: String, overview: String?, companies: List<TMDb3.Company>): Boolean {
-        return brands.containsMatchIn(title) || formats.containsMatchIn(title) ||
+        return blockedTitles.containsMatchIn(title) || brands.containsMatchIn(title) || formats.containsMatchIn(title) ||
             brands.containsMatchIn(overview.orEmpty()) || formats.containsMatchIn(overview.orEmpty()) || mockbuster.containsMatchIn(overview.orEmpty()) ||
             companies.any { it.id in excludedProducers || brands.containsMatchIn(it.name.orEmpty()) }
     }
