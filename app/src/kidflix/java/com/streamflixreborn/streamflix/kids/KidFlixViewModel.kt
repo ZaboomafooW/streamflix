@@ -15,6 +15,7 @@ import com.streamflixreborn.streamflix.utils.TMDb3.w500
 import com.streamflixreborn.streamflix.utils.UserPreferences
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -54,13 +55,101 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private var selection: Job? = null
     private val seasons = mutableMapOf<Pair<Int, Int>, List<TMDb3.Episode>>()
     val canGoBack get() = shelf != null || query.isNotBlank() || channel != null || collection != null
-    val catalogReady get() = KidCatalog.snapshot != null
-    suspend fun awaitCatalog() { KidCatalog.ready.await() }
-    fun catalog() = KidCatalog.snapshot.orEmpty().filterNot { isHidden(it.key) }
+    data class BrowsePages(
+        val catalog: List<KidTitle>,
+        val tabs: Map<Pair<Boolean, String>, List<KidTitle>>,
+        val letters: Map<Boolean, Map<String, List<KidTitle>>>,
+        val highlights: List<KidTitle>,
+        val genres: Map<String, List<KidTitle>>,
+        val shelves: Map<Shelf, List<KidTitle>>,
+        val channels: Map<String, List<KidTitle>>,
+        val apps: Map<String, List<KidTitle>>
+    )
+    val modes = listOf("Featured", "Most Recent", "Most Popular", "Alphabetical")
+    private fun preparePages() = viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        KidCatalog.ready.await()
+        val excluded = hidden.all.keys
+        val titles = KidCatalog.snapshot.orEmpty().filterNot { it.key in excluded }
+        val tabs = listOf(false, true).flatMap { movie ->
+            val items = titles.filter { it.shelf.movie == movie }
+            modes.map { mode -> (movie to mode) to sorted(items, mode) }
+        }.toMap()
+        val channels = linkedMapOf<String, MutableList<KidTitle>>()
+        val services = sortedMapOf<String, MutableList<KidTitle>>()
+        for (title in titles) {
+            for (brand in (title.channels.map(::channelGroup) + channelName(title.shelf)).distinct())
+                channels.getOrPut(brand) { mutableListOf() }.add(title)
+            apps(title)?.let { names ->
+                for (i in 0 until names.length()) services.getOrPut(names.getString(i)) { mutableListOf() }.add(title)
+            }
+        }
+        val orderedChannels = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
+            compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { channels[it]?.firstOrNull()?.releaseDate.orEmpty() }.thenBy { it })
+        val letters = listOf(false, true).associateWith { tabs.getValue(it to "Alphabetical").groupBy(::titleInitial) }
+        BrowsePages(titles, tabs, letters, sorted(titles, "Featured").take(10),
+            KidCatalog.homeGenres.associateWith { genre -> titles.filter { genre in it.genres } },
+            KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> titles.filter { it.belongsTo(shelf) } },
+            orderedChannels.associateWith { channels[it].orEmpty() }, services)
+    }
+    private var preparation = preparePages()
+    var pages: BrowsePages? = null
+        private set
+    suspend fun awaitCatalog() {
+        val prepared = preparation.await()
+        if (pages === prepared) return
+        pages = prepared
+        artworkWarmup?.cancel()
+        artworkWarmup = viewModelScope.launch(Dispatchers.IO) {
+            val firstCards = prepared.tabs.values.flatMap { it.take(12) } + prepared.highlights
+            for (title in firstCards.distinctBy { it.key }) {
+                val url = artwork(title.key) ?: continue
+                try {
+                    artworkFile(url)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: java.io.IOException) {
+                    continue
+                } catch (_: java.util.concurrent.ExecutionException) {
+                    continue
+                }
+            }
+        }
+    }
+    private var artworkWarmup: Job? = null
+    private fun invalidatePages() {
+        pages = null
+        preparation.cancel()
+        preparation = preparePages()
+    }
+    fun catalog() = pages?.catalog.orEmpty()
+    private fun channelName(shelf: Shelf) = channelGroup(shelf.brand)
+    private fun channelGroup(brand: String) = when (brand) {
+        "Fox Kids", "4Kids TV / FoxBox", "The CW4Kids / Toonzai" -> "Fox Kids / 4Kids TV"
+        "Disney", "Disney Junior / Playhouse Disney", "Disney XD", "Jetix", "ABC Kids / One Saturday Morning" -> "Disney"
+        "Nickelodeon", "Nick Jr.", "Nicktoons" -> "Nickelodeon"
+        "Cartoon Network", "Boomerang", "Cartoonito", "Toonami" -> "Cartoon Network"
+        "CBeebies", "CBBC" -> "BBC Kids"
+        "Hulu / 20th Century", "Hulu" -> "Disney"
+        "PBS KIDS" -> "PBS KIDS"
+        "Pixar" -> "Disney"
+        "Paramount" -> "Nickelodeon"
+        "Kids' WB", "HBO Max / Warner Bros." -> "Cartoon Network"
+        "DreamWorks", "Peacock / Universal", "Sprout / Universal Kids" -> "Universal / DreamWorks"
+        "YTV", "Teletoon" -> "Fox Kids / 4Kids TV"
+        "Discovery Kids / The Hub" -> "Discovery Kids"
+        "Netflix" -> "Netflix"
+        else -> "Family Favorites"
+    }
+
+    fun titleInitial(title: KidTitle): String {
+        val first = title.name.trimStart().firstOrNull()?.uppercaseChar()
+        return if (first != null && first in 'A'..'Z') first.toString() else "#"
+    }
+
     fun isHidden(key: String) = hidden.contains(key)
     fun hiddenTitles() = hidden.all.entries.sortedBy { it.value.toString() }
-    fun hide(title: KidTitle) { hidden.edit().putString(title.key, title.name).apply() }
-    fun restore(key: String) { hidden.edit().remove(key).apply() }
+    fun hide(title: KidTitle) { hidden.edit().putString(title.key, title.name).apply(); invalidatePages() }
+    fun restore(key: String) { hidden.edit().remove(key).apply(); invalidatePages() }
     fun setApiKey(key: String) { UserPreferences.tmdbApiKey = key.trim() }
 
     fun navigate(entry: Destination) {
@@ -70,7 +159,9 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         destination = entry
         sort = "Featured"
     }
+    private var searchJob: Job? = null
     fun resetBrowse() {
+        searchJob?.cancel()
         shelf = null
         query = ""
         collection = null
@@ -83,10 +174,20 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     fun search(selection: Shelf?, term: String) {
         shelf = selection
         query = term
-        val matches = if (selection == null && term.length < 3) emptyList() else catalog().filter {
-            (selection == null || it.belongsTo(selection)) && it.name.contains(term, true)
+        searchJob?.cancel()
+        if (selection == null && term.length < 3) {
+            results.value = SearchResults(emptyList())
+            return
         }
-        results.value = SearchResults(matches)
+        searchJob = viewModelScope.launch {
+            val snapshot = pages ?: preparation.await()
+            val matches = withContext(Dispatchers.Default) {
+                snapshot.catalog.filter {
+                    (selection == null || it.belongsTo(selection)) && it.name.contains(term, true)
+                }
+            }
+            results.value = SearchResults(matches)
+        }
     }
     fun nextResults() {
         results.value?.let { results.value = it.copy(limit = it.limit + 48) }
@@ -98,6 +199,25 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private fun browseInfo(t: KidTitle) = KidDiscovery.metadata(t.key) ?: metadata.optJSONObject(t.key)
     private fun popularity(t: KidTitle) = browseInfo(t)?.optDouble("popularity", 0.0) ?: 0.0
     fun apps(title: KidTitle) = KidDiscovery.refreshedApps(title.key) ?: browseInfo(title)?.optJSONArray("apps")
+    fun rating(movie: TMDb3.Movie.Detail): String {
+        val releases = movie.releaseDates?.results.orEmpty().filter { it.iso3166 == "US" }
+            .flatMap { it.releaseDates }.filter { !it.certification.isNullOrBlank() }
+        return (releases.firstOrNull { it.type == TMDb3.Movie.ReleaseType.THEATRICAL }
+            ?: releases.firstOrNull())?.certification ?: "US rating unavailable"
+    }
+    fun availableSeasons(tv: TMDb3.Tv.Detail) = tv.seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }
+    fun rating(tv: TMDb3.Tv.Detail) = tv.contentRatings?.results.orEmpty()
+            .firstOrNull { it.iso3166 == "US" && it.rating.isNotBlank() }?.rating ?: "US rating unavailable"
+
+    private val artworkFiles = java.util.concurrent.ConcurrentHashMap<String, java.io.File>()
+    fun cachedArtwork(url: String) = artworkFiles[url]
+    suspend fun artworkFile(url: String) = cachedArtwork(url)
+        ?: KidArtwork.localCopy(context, url).also { artworkFiles[url] = it }
+    fun episodeImage(show: Int, episode: TMDb3.Episode) = EpisodeArtwork.image(show, episode.name)
+    suspend fun episodeImages(tv: TMDb3.Tv.Detail, season: TMDb3.Season, episodes: List<TMDb3.Episode>): Map<Int, String?> {
+        val images = EpisodeArtwork.lookup(tv.externalIds?.tvdbId, tv.externalIds?.imdbId)
+        return episodes.associate { it.episodeNumber to images["${season.seasonNumber}/${EpisodeArtwork.key(it.name)}"] }
+    }
     fun artwork(key: String) = KidDiscovery.artworkUrl(key)
     fun sorted(items: List<KidTitle>, mode: String): List<KidTitle> {
         val popular = compareByDescending<KidTitle>(::popularity).then(KidCatalog.newestFirst)
