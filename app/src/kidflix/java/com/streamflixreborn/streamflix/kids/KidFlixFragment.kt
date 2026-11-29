@@ -298,7 +298,7 @@ class KidFlixFragment : Fragment() {
                 if (intro.parent === frame) frame.removeView(intro)
             }
             val deadline = android.os.SystemClock.uptimeMillis() + 3500L
-            frame.postAtTime(dismiss, deadline)
+            frame.postDelayed(dismiss, 3500L)
             startup = viewLifecycleOwner.lifecycleScope.launch {
                 try {
                     model.awaitCatalog()
