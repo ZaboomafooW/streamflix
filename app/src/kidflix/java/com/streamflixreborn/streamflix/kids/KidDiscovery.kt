@@ -43,6 +43,22 @@ internal object KidDiscovery {
     fun metadata(key: String): JSONObject? = records[key]
     fun refreshedApps(key: String): JSONArray? = prefs.getString("providers/$key",null)?.let(::JSONArray)
 
+    suspend fun titleArt(key: String): String? = withContext(Dispatchers.IO) {
+        val cacheKey = "titleArt/$key"
+        val path = prefs.getString(cacheKey, null) ?: try {
+            val images = get("$key/images", mapOf("include_image_language" to "en"))
+                ?: return@withContext null
+            images.objects("backdrops").firstOrNull {
+                it.optString("iso_639_1") == "en" && it.optString("file_path").startsWith("/")
+            }?.optString("file_path").orEmpty().also { prefs.edit().putString(cacheKey, it).apply() }
+        } catch (_: IOException) {
+            return@withContext null
+        } catch (_: org.json.JSONException) {
+            return@withContext null
+        }
+        path.takeIf { it.isNotEmpty() }?.let { "https://image.tmdb.org/t/p/w780$it" }
+    }
+
     private fun refreshProviders(keys: List<String>) {
         if (keys.isEmpty()) return
         var index = prefs.getInt("providerCursor",0) % keys.size
