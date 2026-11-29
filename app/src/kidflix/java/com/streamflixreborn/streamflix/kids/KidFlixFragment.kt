@@ -151,6 +151,7 @@ class KidFlixFragment : Fragment() {
             }
         }
         content.addView(scroll)
+        stage.addView(content)
         return FrameLayout(requireContext()).apply { addView(shell) }
     }
 
