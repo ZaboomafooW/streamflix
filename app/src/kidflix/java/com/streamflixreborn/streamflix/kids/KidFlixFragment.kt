@@ -136,7 +136,14 @@ class KidFlixFragment : Fragment() {
             doAfterTextChanged {
                 if (!resettingSearch) {
                     val term = it.toString().trim()
-                    if (term.isEmpty()) home() else open(null, term)
+                    if (term.length >= 3) open(null, term) else {
+                        job?.cancel()
+                        nextChunk = null
+                        query = term
+                        titles.clear()
+                        body.removeAllViews()
+                        status.text = "Enter at least 3 letters"
+                    }
                 }
             }
         }
@@ -149,6 +156,7 @@ class KidFlixFragment : Fragment() {
             body.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { activateVisibleShelves() } }
             setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int ->
                 activateVisibleShelves()
+                checkScrollEnd()
             }
         }
         content.addView(scroll)
@@ -205,6 +213,19 @@ class KidFlixFragment : Fragment() {
     private var channelMovies = false
     private var channel: String? = null
     private val destinations = mutableMapOf<Destination, Button>()
+    private var nextChunk: (() -> Unit)? = null
+    private fun checkScrollEnd() {
+        if (scroll.height == 0 || body.height - scroll.scrollY - scroll.height > dp(cardHeight)) return
+        val load = nextChunk ?: return
+        nextChunk = null
+        load()
+    }
+
+    private fun onScrollEnd(action: () -> Unit) {
+        nextChunk = action
+        scroll.post { if (nextChunk === action) checkScrollEnd() }
+    }
+
     private lateinit var scroll: ScrollView
     private val canGoBack get() = shelf != null || query.isNotBlank() || channel != null || collection != null
 
@@ -246,7 +267,7 @@ class KidFlixFragment : Fragment() {
         view.viewTreeObserver.addOnGlobalFocusChangeListener(browseFocusListener)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner,browseBack)
         browseBack.isEnabled = canGoBack
-        if (shelf != null || query.isNotBlank()) render() else home()
+        if (shelf != null || query.length >= 3) render() else home()
         if (destination == Destination.HOME && !canGoBack && currentMovie == null && currentShow == null) refreshHome()
         if (currentMovie == null && currentShow == null) destinations[destination]?.requestFocus()
         viewLifecycleOwner.lifecycleScope.launch {
@@ -256,6 +277,7 @@ class KidFlixFragment : Fragment() {
         currentShow?.let { (title, tv) -> showPage(title, tv) }
     }
     override fun onDestroyView() {
+        nextChunk = null
         view?.viewTreeObserver?.removeOnGlobalFocusChangeListener(browseFocusListener)
         job?.cancel()
         showStatus = null
@@ -266,6 +288,7 @@ class KidFlixFragment : Fragment() {
         super.onDestroyView()
     }
     private fun home() {
+        nextChunk = null
         job?.cancel()
         shelf = null
         query = ""
@@ -315,36 +338,41 @@ class KidFlixFragment : Fragment() {
                     sort = mode
                     for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
                     liveBrowse?.cancel()
-                    fun draw(limit: Int, nextPage: Int?) {
+                    nextChunk = null
+                    var limit = 50
+                    var nextPage: Int? = 1
+                    fun draw() {
                         val items = sorted(KidCatalog.catalog.filter { it.shelf.movie == movie && !hidden.contains(it.key) }, mode)
                         val focused = grid.findFocus()?.tag
                         grid.removeAllViews()
-                        titleGrid(grid, items.take(limit))
+                        titleGrid(grid, items.take(limit), mode)
                         if (focused != null) grid.findViewWithTag<View>(focused)?.requestFocus()
-                        if (items.size > limit || nextPage != null) grid.addView(button("More") {
-                            if (nextPage == null) draw(limit + 20, null)
-                            else {
-                                grid.getChildAt(grid.childCount - 1).isEnabled = false
+                        if (items.size > limit || nextPage != null) onScrollEnd {
+                            if (items.size > limit) {
+                                limit += 50
+                                draw()
+                            } else {
                                 liveBrowse = viewLifecycleOwner.lifecycleScope.launch {
-                                    val more = try { KidDiscovery.livePage(movie, mode, nextPage) }
-                                        catch (e: CancellationException) { throw e }
-                                        catch (_: Exception) { null }
-                                    if (grid.isAttachedToWindow && sort == mode) draw(limit + 20,
-                                        if (more == null) nextPage else if (more) nextPage + 1 else null)
+                                    try {
+                                        repeat(3) {
+                                            val n = nextPage ?: return@repeat
+                                            nextPage = if (KidDiscovery.livePage(movie, mode, n)) n + 1 else null
+                                        }
+                                        limit += 50
+                                        draw()
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (_: Exception) { status.text = "Couldn’t load more titles" }
                                 }
                             }
-                        })
+                        }
                     }
-                    draw(20, null)
-                    liveBrowse = viewLifecycleOwner.lifecycleScope.launch {
-                        val more = try { KidDiscovery.livePage(movie, mode, 1) }
-                            catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { null }
-                        if (grid.isAttachedToWindow && sort == mode) draw(20, if (more == null) 1 else if (more) 2 else null)
-                    }
+                    draw()
                 }
                 for (mode in listOf("Featured","Most Recent","Most Popular","Alphabetical")) {
-                    tabs.addView(button(mode) { display(mode) }.apply { tag = mode })
+                    tabs.addView(button(mode) { display(mode) }.apply {
+                        tag = mode
+                        setOnFocusChangeListener { _, focused -> if (focused && sort != mode) display(mode) }
+                    })
                 }
                 display(sort)
             }
@@ -373,7 +401,7 @@ class KidFlixFragment : Fragment() {
         return when (mode) {
             "Featured" -> {
                 val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                items.filter { it.releaseDate.startsWith(today.take(4)) && it.releaseDate <= today }.sortedWith(popular)
+                items.filter { it.releaseDate <= today }.sortedWith(compareByDescending<KidTitle> { it.releaseDate.startsWith(today.take(4)) }.then(popular))
             }
             "Most Popular" -> items.sortedWith(popular)
             "Alphabetical" -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -437,6 +465,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun collectionPage(name: String, items: List<KidTitle>) {
+        nextChunk = null
         homeExpansion?.cancel()
         collection = name
         pendingShelves.clear()
@@ -450,13 +479,8 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun pagedGrid(parent: LinearLayout, items: List<KidTitle>, offset: Int = 0) {
-        titleGrid(parent, items.drop(offset).take(20))
-        if (items.size > offset + 20) parent.addView(button("More") {
-            parent.removeViewAt(parent.childCount - 1)
-            val next = parent.childCount
-            pagedGrid(parent, items, offset + 20)
-            parent.getChildAt(next)?.requestFocus(View.FOCUS_FORWARD)
-        })
+        titleGrid(parent, items.drop(offset).take(48))
+        if (items.size > offset + 48) onScrollEnd { pagedGrid(parent, items, offset + 48) }
     }
 
     private fun feedRow(initial: List<KidTitle>, section: Shelf? = null, moreAction: (() -> Unit)? = null) {
@@ -585,17 +609,18 @@ class KidFlixFragment : Fragment() {
         body.addView(grid)
         fun display(movies: Boolean) {
             job?.cancel()
+            nextChunk = null
             channelMovies = movies
             for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == movies
             val items = catalog.filter { title -> title.shelf.movie == movies &&
                 (channelName(title.shelf) == brand || title.channels.any { channelGroup(it) == brand }) }.associateBy { it.key }.toMutableMap()
             val pages = sections.filter { it.movie == movies && it.ids.isNotEmpty() }.associateWith { 1 }.toMutableMap()
             fun draw() {
+                val focused = grid.findFocus()?.tag
                 grid.removeAllViews()
                 titleGrid(grid, items.values.sortedWith(KidCatalog.newestFirst))
-                if (pages.isNotEmpty()) grid.addView(button("Load more") {
-                    val trigger = grid.getChildAt(grid.childCount - 1)
-                    trigger.isEnabled = false
+                if (focused != null) grid.findViewWithTag<View>(focused)?.requestFocus()
+                if (pages.isNotEmpty()) onScrollEnd {
                     job = viewLifecycleOwner.lifecycleScope.launch {
                         var failed = false
                         for ((section, n) in pages.toMap()) {
@@ -607,9 +632,9 @@ class KidFlixFragment : Fragment() {
                             catch (e: Exception) { failed = true }
                         }
                         status.text = if (failed) "$brand · Some titles could not load" else brand
-                        draw()
+                        if (!failed) draw()
                     }
-                })
+                }
                 if (items.isEmpty() && pages.isEmpty()) grid.addView(label("No visible titles", 16f))
             }
             draw()
@@ -754,6 +779,7 @@ class KidFlixFragment : Fragment() {
         }
     }
     private fun open(selection: Shelf?, term: String) {
+        nextChunk = null
         status.visibility = View.VISIBLE
         pendingShelves.clear()
         job?.cancel()
@@ -775,7 +801,8 @@ class KidFlixFragment : Fragment() {
     }
     private fun load(debounce: Boolean = false) {
         job?.cancel()
-        render()
+        nextChunk = null
+        if (page == 0) render()
         if (UserPreferences.tmdbApiKey.isBlank() && BuildConfig.TMDB_API_KEY in listOf("null","")) {
             status.text = "Add your TMDb API key in Settings to load titles."
             return
@@ -797,22 +824,32 @@ class KidFlixFragment : Fragment() {
         }
     }
     private fun render() {
+        val focused = body.findFocus()?.tag
         body.removeAllViews()
         val visible = titles.distinctBy { it.key }.filterNot { hidden.contains(it.key) }.sortedWith(KidCatalog.newestFirst)
         status.text = (shelf?.label ?: "Search · $query") + if (visible.isEmpty() && page > 0) " · No matching titles on this page" else ""
         titleGrid(body, visible)
-        if (more) body.addView(button("Load more") { load() })
+        if (focused != null) body.findViewWithTag<View>(focused)?.requestFocus()
+        if (more) onScrollEnd { load() }
     }
 
-    private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>) {
+    private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>, mode: String = "") {
         val width = cardWidth
         val columns = ((resources.configuration.screenWidthDp - 172) / width).coerceIn(1, 6)
-        visible.chunked(columns).forEach { batch ->
-            val row = titleRow()
-            batch.forEach { title ->
-                row.addView(card(title),dp(width),ViewGroup.LayoutParams.WRAP_CONTENT)
+        val groups = visible.groupBy { title ->
+            when (mode) {
+                "Alphabetical" -> title.name.firstOrNull()?.uppercase().orEmpty()
+                "Most Recent" -> title.releaseDate.take(4).ifEmpty { "Unknown year" }
+                else -> ""
             }
-            parent.addView(row)
+        }
+        for ((heading, items) in groups) {
+            if (heading.isNotEmpty()) parent.addView(label(heading, 18f))
+            items.chunked(columns).forEach { batch ->
+                val row = titleRow()
+                batch.forEach { title -> row.addView(card(title), dp(width), -2) }
+                parent.addView(row)
+            }
         }
     }
 
