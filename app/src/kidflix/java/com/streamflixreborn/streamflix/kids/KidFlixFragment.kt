@@ -382,7 +382,7 @@ class KidFlixFragment : Fragment() {
                         nextChunk = null
                         grid.removeAllViews()
                         val items = initial?.let { model.pages!!.letters[movie]?.get(it).orEmpty() } ?: ordered
-                        appendPages(grid, items, mode)
+                        browseGrid(grid, items, mode)
                         if (initial != null && items.isEmpty()) grid.addView(label("No titles under $initial", 16f))
                     }
                     if (mode == "Alphabetical") alphabetAction = {
@@ -538,20 +538,16 @@ class KidFlixFragment : Fragment() {
         }
         val cards = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun getItemCount() = items.size + if (section == null && moreAction == null) 0 else 1
+            override fun getItemViewType(position: Int) = if (position < items.size) 0 else 1
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                val frame = FrameLayout(requireContext()).apply {
-                    layoutParams = RecyclerView.LayoutParams(dp(cardWidth), -1)
+                val view = if (viewType == 0) TitleCard(cardWidth) else button("More") {
+                    if (moreAction != null) moreAction() else open(section, "")
                 }
-                return object : RecyclerView.ViewHolder(frame) {}
+                view.layoutParams = RecyclerView.LayoutParams(dp(cardWidth), dp(cardHeight + 8))
+                return object : RecyclerView.ViewHolder(view) {}
             }
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-                val frame = holder.itemView as FrameLayout
-                frame.removeAllViews()
-                val view = items.getOrNull(position)?.let { card(it) } ?: button("More") {
-                    if (moreAction != null) moreAction() else open(section, "")
-                }.apply { contentDescription = "More ${section?.label}" }
-                if (position < items.size) frame.addView(view, -1, -2)
-                else frame.addView(view, FrameLayout.LayoutParams(-1, dp(cardHeight)).apply { setMargins(dp(4), dp(4), dp(4), 0) })
+                items.getOrNull(position)?.let { (holder.itemView as TitleCard).bind(it) }
             }
         }
         list.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
@@ -567,7 +563,7 @@ class KidFlixFragment : Fragment() {
 
     private fun activateShelf(row: RecyclerView) {
         if (row.adapter != null || row.height == 0) return
-        val margin = row.height
+        val margin = maxOf(row.height, scroll.height)
         if (row.bottom >= scroll.scrollY - margin && row.top <= scroll.scrollY + scroll.height + margin) {
             (row.tag as? Function0<*>)?.invoke()
         }
@@ -613,7 +609,7 @@ class KidFlixFragment : Fragment() {
             for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == movies
             val items = titles.filter { it.shelf.movie == movies }
             grid.removeAllViews()
-            appendPages(grid, items)
+            browseGrid(grid, items)
             if (items.isEmpty()) grid.addView(label("No visible titles", 16f))
         }
         val types = titles.map { it.shelf.movie }.distinct().sorted().ifEmpty { listOf(false) }
@@ -755,12 +751,60 @@ class KidFlixFragment : Fragment() {
         if (visible.size > resultLimit) onScrollEnd { model.nextResults() }
     }
 
-    private fun appendPages(parent: LinearLayout, items: List<KidTitle>, mode: String = "", start: Int = 0) {
-        val end = minOf(start + 12, items.size)
-        titleGrid(parent, items.subList(start, end), mode, items.getOrNull(start - 1))
-        if (end < items.size) onScrollEnd { appendPages(parent, items, mode, end) }
+    private data class GridItem(val title: KidTitle?, val heading: String = "")
+    private fun browseGrid(parent: LinearLayout, items: List<KidTitle>, mode: String = "") {
+        val entries = buildList {
+            var previous = ""
+            for (title in items) {
+                val heading = when (mode) {
+                    "Alphabetical" -> model.titleInitial(title)
+                    "Most Recent" -> title.releaseDate.take(4).ifEmpty { "Unknown year" }
+                    else -> ""
+                }
+                if (previous != heading) add(GridItem(null, heading))
+                previous = heading
+                add(GridItem(title))
+            }
+        }
+        val grid = RecyclerView(requireContext())
+        val manager = object : androidx.recyclerview.widget.GridLayoutManager(requireContext(), 4) {
+            override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+                extraLayoutSpace[0] = height / 2
+                extraLayoutSpace[1] = height
+            }
+        }
+        manager.spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int) = if (entries[position].title == null) 4 else 1
+        }.apply { isSpanIndexCacheEnabled = true }
+        grid.layoutManager = manager
+        grid.itemAnimator = null
+        grid.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = entries.size
+            override fun getItemViewType(position: Int) = if (entries[position].title == null) 1 else 0
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val view = if (viewType == 0) TitleCard(gridCardWidth) else label("", 18f)
+                view.layoutParams = RecyclerView.LayoutParams(-1, -2)
+                return object : RecyclerView.ViewHolder(view) {}
+            }
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val entry = entries[position]
+                if (entry.title != null) (holder.itemView as TitleCard).bind(entry.title)
+                else (holder.itemView as TextView).text = entry.heading
+            }
+        }
+        parent.addView(grid, -1, (scroll.height - dp(52)).coerceAtLeast(dp(160)))
+        grid.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (grid.isShown) {
+                val bounds = android.graphics.Rect()
+                grid.getDrawingRect(bounds)
+                body.offsetDescendantRectToMyCoords(grid, bounds)
+                val available = scroll.height - bounds.top
+                if (available > dp(120) && available != grid.layoutParams.height) {
+                    grid.layoutParams = grid.layoutParams.apply { height = available }
+                }
+            }
+        }
     }
-
     private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>, mode: String = "", previous: KidTitle? = null) {
         val columns = 4
         val width = gridCardWidth
@@ -811,25 +855,36 @@ class KidFlixFragment : Fragment() {
         visibility = View.GONE
     }
 
-    private fun bindImage(view: ImageView, url: String) {
-        model.image(url)?.let { view.setImageBitmap(it); return }
-        viewLifecycleOwner.lifecycleScope.launch { view.setImageBitmap(model.loadImage(url)) }
+    private fun bindImage(view: ImageView, url: String?) {
+        view.tag = url
+        val cached = model.image(url)
+        view.setImageBitmap(cached)
+        if (cached != null || url == null) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val bitmap = model.loadImage(url)
+            if (view.tag == url) view.setImageBitmap(bitmap)
+        }
     }
 
-    private fun card(title: KidTitle, width: Int = cardWidth): View {
-        val caption = titleCaption().apply { text = title.name }
-        val card = column().apply {
-            tag = title
+    private inner class TitleCard(width: Int) : LinearLayout(requireContext()) {
+        private val caption = titleCaption()
+        private val name = label("", 16f).apply { gravity = Gravity.CENTER }
+        private val art = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        init {
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
-            setPadding(dp(4),dp(4),dp(4),dp(4))
-            setOnFocusChangeListener { _, focused ->
-                caption.visibility = if (focused) View.VISIBLE else View.GONE
-                background = tile(if (focused) Color.rgb(34, 114, 109) else Color.TRANSPARENT)
-            }
-            setOnClickListener { model.select(title) }
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = focusBackground()
+            val frame = FrameLayout(context).apply { background = tile(ink); clipToOutline = true }
+            frame.addView(name, -1, -1)
+            frame.addView(art, -1, -1)
+            frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            addView(frame, dp(width - 8), dp((width - 8) * 9 / 16))
+            setOnFocusChangeListener { _, focused -> caption.visibility = if (focused) View.VISIBLE else View.GONE }
+            setOnClickListener { model.select(tag as KidTitle) }
             setOnLongClickListener {
+                val title = tag as KidTitle
                 job?.cancel()
                 model.hide(title)
                 if (model.query.isNotEmpty() || model.shelf != null) {
@@ -844,20 +899,19 @@ class KidFlixFragment : Fragment() {
                 true
             }
         }
-        val frame = FrameLayout(requireContext()).apply { background = tile(ink); clipToOutline = true }
-        val url = model.artwork(title.key)
-        val titleLabel = label(title.name, 16f).apply { gravity = Gravity.CENTER }
-        frame.addView(titleLabel, -1, -1)
-        if (url != null) {
-            val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            frame.addView(image, -1, -1)
-            bindImage(image, url)
+
+        fun bind(title: KidTitle) {
+            if (tag === title) return
+            tag = title
+            name.text = title.name
+            caption.text = title.name
+            contentDescription = title.name
+            bindImage(art, model.artwork(title.key))
         }
-        frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        card.contentDescription = title.name
-        card.addView(frame, dp(width - 8), dp((width - 8) * 9 / 16))
-        return card
     }
+
+    private fun card(title: KidTitle, width: Int = cardWidth): View = TitleCard(width).apply { bind(title) }
+
     private fun request(action: suspend () -> Unit) {
         job?.cancel()
         job = viewLifecycleOwner.lifecycleScope.launch {
