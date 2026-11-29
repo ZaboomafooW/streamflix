@@ -86,36 +86,73 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         val orderedChannels = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
             compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { channels[it]?.firstOrNull()?.releaseDate.orEmpty() }.thenBy { it })
         val letters = listOf(false, true).associateWith { tabs.getValue(it to "Alphabetical").groupBy(::titleInitial) }
-        BrowsePages(titles, tabs, letters, sorted(titles, "Featured").take(10),
+        val prepared = BrowsePages(titles, tabs, letters, sorted(titles, "Featured").take(10),
             KidCatalog.homeGenres.associateWith { genre -> titles.filter { genre in it.genres } },
             KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> titles.filter { it.belongsTo(shelf) } },
             orderedChannels.associateWith { channels[it].orEmpty() }, services)
+        prepareImages(prepared)
+        prepared
     }
     private var preparation = preparePages()
     var pages: BrowsePages? = null
         private set
-    suspend fun awaitCatalog() {
-        val prepared = preparation.await()
-        if (pages === prepared) return
-        pages = prepared
-        artworkWarmup?.cancel()
-        artworkWarmup = viewModelScope.launch(Dispatchers.IO) {
-            val firstCards = prepared.tabs.values.flatMap { it.take(12) } + prepared.highlights
-            for (title in firstCards.distinctBy { it.key }) {
-                val url = artwork(title.key) ?: continue
-                try {
-                    artworkFile(url)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: java.io.IOException) {
-                    continue
-                } catch (_: java.util.concurrent.ExecutionException) {
-                    continue
+    suspend fun awaitCatalog() { pages = preparation.await() }
+
+    private var images: Map<String, android.graphics.Bitmap> = emptyMap()
+    private var heroImages: Map<String, android.graphics.Bitmap> = emptyMap()
+    var brandImages: Map<String, String> = emptyMap()
+        private set
+    fun image(url: String?) = url?.let(images::get)
+    fun heroImage(title: KidTitle) = heroImages[title.key] ?: image(artwork(title.key))
+
+    private suspend fun prepareImages(prepared: BrowsePages) = withContext(Dispatchers.IO) {
+        val logos = context.assets.open("kidflix_brand_logos.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        brandImages = (prepared.channels.keys + prepared.apps.keys).mapNotNull { name ->
+            logos.optString(name).takeIf { it.startsWith("/") }?.let { name to "https://image.tmdb.org/t/p/w300$it" }
+        }.toMap()
+        val urls = (prepared.catalog.mapNotNull { artwork(it.key) } + brandImages.values).distinct()
+        // Bound resident pixels while retaining a shared decoded thumbnail for every browse entry.
+        val budget = minOf(Runtime.getRuntime().maxMemory() / 6, 48L * 1024 * 1024)
+        val size = kotlin.math.sqrt(budget.toDouble() / (4 * urls.size.coerceAtLeast(1))).toInt().coerceIn(32, 400)
+        val decoded = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
+        val next = java.util.concurrent.atomic.AtomicInteger()
+        kotlinx.coroutines.coroutineScope {
+            repeat(4) {
+                launch {
+                    while (true) {
+                        val url = urls.getOrNull(next.getAndIncrement()) ?: break
+                        (images[url] ?: decode(url, size))?.let { decoded[url] = it }
+                    }
                 }
             }
         }
+        images = decoded
+        heroImages = prepared.highlights.mapNotNull { title ->
+            val url = artwork(title.key) ?: return@mapNotNull null
+            (heroImages[title.key] ?: decode(url.replace("/w780/", "/w1280/"), 960))?.let { title.key to it }
+        }.toMap()
     }
-    private var artworkWarmup: Job? = null
+
+    private suspend fun decode(url: String, width: Int): android.graphics.Bitmap? {
+        return try {
+            val path = artworkFile(url).path
+            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, options)
+            val longest = maxOf(options.outWidth, options.outHeight)
+            if (longest <= 0) return null
+            options.inJustDecodeBounds = false
+            options.inSampleSize = Integer.highestOneBit((longest / width).coerceAtLeast(1))
+            val bitmap = android.graphics.BitmapFactory.decodeFile(path, options) ?: return null
+            val ratio = width.toFloat() / maxOf(bitmap.width, bitmap.height)
+            if (ratio >= 1f) bitmap else android.graphics.Bitmap.createScaledBitmap(bitmap,
+                (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true
+            ).also { if (it !== bitmap) bitmap.recycle() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
     private fun invalidatePages() {
         pages = null
         preparation.cancel()
