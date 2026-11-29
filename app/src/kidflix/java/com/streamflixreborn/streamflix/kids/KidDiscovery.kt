@@ -156,7 +156,10 @@ internal object KidDiscovery {
         val params = mutableMapOf("include_adult" to "false", "language" to "en",
             "with_genres" to if (movie) "10751" else "10751|10762",
             "$date.lte" to today, "sort_by" to order, "page" to page.toString())
-        if (mode == "Featured") params["$date.gte"] = today.take(4) + "-01-01"
+        if (mode == "Featured") {
+            val start = Calendar.getInstance().apply { add(Calendar.MONTH, -24) }
+            params["$date.gte"] = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(start.time)
+        }
         val result = get("discover/$type", params) ?: throw IOException("Missing catalog page")
         for (item in result.objects("results")) {
             currentCoroutineContext().ensureActive()
