@@ -153,7 +153,7 @@ internal object KidCatalog {
 
     val catalog: List<KidTitle> get() {
         restoreCatalog()
-        return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).distinctBy { it.key }.filterNot { KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
+        return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).distinctBy { it.key }.filterNot { KidDiscovery.artworkUrl(it.key) == null || KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
     }
 
     suspend fun expand(shelf: Shelf, append: (KidTitle) -> Unit) {
@@ -171,6 +171,7 @@ internal object KidCatalog {
                 val ratings = info.contentRatings?.results.orEmpty().filter { it.iso3166 == "US" }.map { it.rating }
                 if (!KidPolicy.allowedRatings(ratings, false, pbs = shelf == pbs, favorite = shelf == favorites)) continue
                 val item = KidTitle(info.id, info.name, info.posterPath, shelf, info.firstAirDate.orEmpty())
+                if (KidDiscovery.titleArt(item.key) == null) continue
                 val existing = catalog.any { it.key == item.key }
                 if (!existing || resolved.containsKey(key)) {
                     resolved[key] = item
@@ -230,6 +231,7 @@ internal object KidCatalog {
         val ratings = info.releaseDates?.results.orEmpty().filter { it.iso3166 == "US" }
             .flatMap { it.releaseDates }.mapNotNull { it.certification }
         if (!KidPolicy.allowedRatings(ratings, true)) return null
+        if (KidDiscovery.titleArt("movie/$id") == null) return null
         return KidTitle(id, info.title, info.posterPath, shelf, info.releaseDate.orEmpty())
     }
 
@@ -248,6 +250,7 @@ internal object KidCatalog {
         if (shelf != pbs && shelf != favorites && info.type != TMDb3.Tv.Type.SCRIPTED) return null
         val ratings = info.contentRatings?.results.orEmpty().filter { it.iso3166 == "US" }.map { it.rating }.filter { it.isNotBlank() }
         if (!KidPolicy.allowedRatings(ratings, movie = false, pbs = shelf == pbs, favorite = shelf == favorites)) return null
+        if (KidDiscovery.titleArt("tv/$id") == null) return null
         return approved ?: KidTitle(id, info.name, info.posterPath, shelf, info.firstAirDate.orEmpty())
     }
 }

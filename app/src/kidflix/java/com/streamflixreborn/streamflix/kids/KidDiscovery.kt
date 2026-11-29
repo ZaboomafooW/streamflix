@@ -43,21 +43,30 @@ internal object KidDiscovery {
     fun metadata(key: String): JSONObject? = records[key]
     fun refreshedApps(key: String): JSONArray? = prefs.getString("providers/$key",null)?.let(::JSONArray)
 
-    suspend fun titleArt(key: String): String? = withContext(Dispatchers.IO) {
-        val cacheKey = "titleArt/$key"
-        val path = prefs.getString(cacheKey, null) ?: try {
-            val images = get("$key/images", mapOf("include_image_language" to "en"))
-                ?: return@withContext null
-            images.objects("backdrops").firstOrNull {
-                it.optString("iso_639_1") == "en" && it.optString("file_path").startsWith("/")
-            }?.optString("file_path").orEmpty().also { prefs.edit().putString(cacheKey, it).apply() }
-        } catch (_: IOException) {
-            return@withContext null
-        } catch (_: org.json.JSONException) {
-            return@withContext null
-        }
-        path.takeIf { it.isNotEmpty() }?.let { "https://image.tmdb.org/t/p/w780$it" }
+    private val bundledArt by lazy {
+        StreamFlixApp.instance.assets.open("kidflix_title_art.json").bufferedReader().use { JSONObject(it.readText()) }
     }
+
+    fun artworkUrl(key: String): String? {
+        val path = bundledArt.optString(key).ifEmpty { prefs.getString("titleArt/$key", null).orEmpty() }
+        return when {
+            path.startsWith("/") -> "https://image.tmdb.org/t/p/w780$path"
+            path.startsWith("https://") -> path
+            else -> null
+        }
+    }
+
+    private fun resolveArt(key: String): String? {
+        artworkUrl(key)?.let { return it }
+        val images = get("$key/images", mapOf("include_image_language" to "en")) ?: return null
+        val path = images.objects("backdrops").firstOrNull {
+            it.optString("iso_639_1") == "en" && it.optString("file_path").startsWith("/")
+        }?.optString("file_path") ?: return null
+        prefs.edit().putString("titleArt/$key", path).apply()
+        return "https://image.tmdb.org/t/p/w780$path"
+    }
+
+    suspend fun titleArt(key: String) = withContext(Dispatchers.IO) { resolveArt(key) }
 
     private fun refreshProviders(keys: List<String>) {
         if (keys.isEmpty()) return
@@ -122,6 +131,7 @@ internal object KidDiscovery {
         val ratings = if (movie) usRatings.flatMap { it.objects("release_dates") }.map { it.optString("certification") }
             else usRatings.map { it.optString("rating") }
         if (!KidPolicy.allowedRatings(ratings, movie, pbs = shelf.brand == "PBS KIDS", favorite = rachel)) return null
+        if (resolveArt("$type/$id") == null) return null
         val apps = servicesFor(d.optJSONObject("watch/providers"))
         val categories = mutableListOf<String>()
         if (rachel || keywords.any { it.optString("name") in setOf("educational","science","mathematics") }) categories.add("Science & Learning")
