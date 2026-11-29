@@ -137,6 +137,7 @@ class KidFlixFragment : Fragment() {
             doAfterTextChanged {
                 if (!resettingSearch) {
                     val term = it.toString().trim()
+                    if (term.equals(query, ignoreCase = true)) return@doAfterTextChanged
                     if (term.length >= 3) open(null, term) else {
                         job?.cancel()
                         nextChunk = null
@@ -846,7 +847,7 @@ class KidFlixFragment : Fragment() {
             status.text = "Add your TMDb API key in Settings to load titles."
             return
         }
-        status.text = "Loading…"
+        if (titles.isEmpty() && page == 0) status.text = "Loading…"
         job = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 if (debounce) delay(300)
@@ -863,12 +864,39 @@ class KidFlixFragment : Fragment() {
         }
     }
     private fun render() {
-        val focused = body.findFocus()?.tag
-        body.removeAllViews()
+        val focused = body.findFocus()?.tag as? KidTitle
         val visible = titles.distinctBy { it.key }.filterNot { hidden.contains(it.key) }.sortedWith(KidCatalog.newestFirst)
         status.text = (shelf?.label ?: "Search · $query") + if (visible.isEmpty() && page > 0) " · No matching titles on this page" else ""
-        titleGrid(body, visible)
-        if (focused != null) body.findViewWithTag<View>(focused)?.requestFocus()
+        var grid = body.getChildAt(0) as? LinearLayout
+        if (grid == null || grid.tag != "results") {
+            body.removeAllViews()
+            grid = column().apply { tag = "results" }
+            body.addView(grid)
+        }
+        while (body.childCount > 1) body.removeViewAt(body.childCount - 1)
+        val existing = mutableMapOf<String, View>()
+        for (i in 0 until grid.childCount) {
+            val row = grid.getChildAt(i) as LinearLayout
+            for (j in 0 until row.childCount) {
+                val child = row.getChildAt(j)
+                existing[(child.tag as KidTitle).key] = child
+            }
+        }
+        val width = gridCardWidth
+        visible.chunked(4).forEachIndexed { i, batch ->
+            val row = grid.getChildAt(i) as? LinearLayout ?: titleRow().also { grid.addView(it) }
+            batch.forEachIndexed { j, title ->
+                val child = existing[title.key] ?: card(title, width)
+                if (row.getChildAt(j) !== child) {
+                    (child.parent as? ViewGroup)?.removeView(child)
+                    row.addView(child, j, LinearLayout.LayoutParams(dp(width), -2))
+                }
+            }
+            while (row.childCount > batch.size) row.removeViewAt(row.childCount - 1)
+        }
+        val rows = (visible.size + 3) / 4
+        while (grid.childCount > rows) grid.removeViewAt(grid.childCount - 1)
+        if (focused != null && body.findFocus()?.tag != focused) grid.findViewWithTag<View>(focused)?.requestFocus()
         if (more) onScrollEnd { load() }
     }
 
