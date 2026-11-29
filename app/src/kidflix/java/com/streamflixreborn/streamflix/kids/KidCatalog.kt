@@ -3,6 +3,7 @@ package com.streamflixreborn.streamflix.kids
 import com.streamflixreborn.streamflix.StreamFlixApp
 import org.json.JSONArray
 import com.streamflixreborn.streamflix.utils.TMDb3
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -154,6 +155,20 @@ internal object KidCatalog {
     val catalog: List<KidTitle> get() {
         restoreCatalog()
         return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).distinctBy { it.key }.filterNot { KidDiscovery.artworkUrl(it.key) == null || KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    @Volatile var snapshot: List<KidTitle>? = null
+        private set
+    private fun readSnapshot() = catalog.sortedWith(newestFirst)
+
+    val ready by lazy {
+        scope.async {
+            snapshot = readSnapshot()
+            scope.launch {
+                if (KidDiscovery.refresh()) snapshot = readSnapshot()
+            }
+        }
     }
 
     suspend fun expand(shelf: Shelf, append: (KidTitle) -> Unit) {

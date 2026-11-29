@@ -13,6 +13,7 @@ import com.streamflixreborn.streamflix.utils.UserPreferences
 class KidFlixActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KidCatalog.ready.start()
         if (UserPreferences.currentProvider?.name != "TMDb (en)") {
             UserPreferences.currentProvider = TmdbProvider("en")
         }
