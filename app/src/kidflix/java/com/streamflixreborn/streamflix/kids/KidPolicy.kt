@@ -13,11 +13,11 @@ internal object KidPolicy {
         RegexOption.IGNORE_CASE
     )
     private val blockedTitles = Regex(
-        """\b(doozie.s doghouse|gabby.s dollhouse|creeped out|random\W+cartoons|wolf\s*blood|sofia the first\W+royal magic|sheriff callie.s wild west|cuqu[ií]n)\b""",
+        """\b(doozie.s doghouse|gabby.s dollhouse|creeped out|random\W+cartoons|wolf\s*blood|sofia the first\W+royal magic|sheriff callie.s wild west|cuqu[ií]n|bea.s block|abby hatcher|doug unplugs?|my little pony|equestria girls|holly hobbie|butterbean.s caf[eé]|littlest pet shop)\b""",
         RegexOption.IGNORE_CASE
     )
     private val formats = Regex(
-        """\bunbox(?:ings?|es)?\b|\btoy[ -]?(?:play|reviews?|channels?|unboxing|hauls?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkid[ -]?fluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
+        """\b(?:based on|inspired by) (?:the |a |an )?(?:popular |collectible |collectible toy |fashion )?(?:toy line|doll line|line of dolls|line of toys|toy franchise)\b|\bunbox(?:ings?|es)?\b|\btoy[ -]?(?:play|reviews?|channels?|unboxing|hauls?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkid[ -]?fluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -27,7 +27,7 @@ internal object KidPolicy {
 
     fun excluded(title: String, overview: String?, companies: List<TMDb3.Company>): Boolean {
         return blockedTitles.containsMatchIn(title) || brands.containsMatchIn(title) || formats.containsMatchIn(title) ||
-            brands.containsMatchIn(overview.orEmpty()) || formats.containsMatchIn(overview.orEmpty()) || mockbuster.containsMatchIn(overview.orEmpty()) ||
+            blockedTitles.containsMatchIn(overview.orEmpty()) || brands.containsMatchIn(overview.orEmpty()) || formats.containsMatchIn(overview.orEmpty()) || mockbuster.containsMatchIn(overview.orEmpty()) ||
             companies.any { it.id in excludedProducers || brands.containsMatchIn(it.name.orEmpty()) }
     }
 

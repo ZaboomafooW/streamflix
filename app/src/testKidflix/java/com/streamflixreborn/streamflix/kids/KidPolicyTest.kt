@@ -16,6 +16,15 @@ class KidPolicyTest {
         assertFalse(KidPolicy.excluded("Sofia the First", null, emptyList()))
     }
 
+    @Test fun excludeFranchisesAndExplicitToyLineAdaptations() {
+        for (name in listOf("Bea’s Block", "Abby Hatcher", "Doug Unplugs", "My Little Pony: Pony Life",
+            "Equestria Girls", "Holly Hobbie", "Butterbean’s Café", "Littlest Pet Shop: A World of Our Own")) {
+            assertTrue(name, KidPolicy.excluded(name, "", emptyList()))
+        }
+        assertTrue(KidPolicy.excluded("New series", "Based on a fashion doll line.", emptyList()))
+        assertFalse(KidPolicy.excluded("Numberblocks", "A preschool series about numbers.", emptyList()))
+    }
+
     @Test fun educatorApprovalUsesSeriesIdentity() {
         assertTrue(KidPolicy.approvedEducator(282238))
         assertTrue(KidPolicy.approvedEducator(255552))
