@@ -51,6 +51,8 @@ class KidFlixFragment : Fragment() {
     private var more = false
     private var job: Job? = null
     private val titles = mutableListOf<KidTitle>()
+    private val cardWidth get() = ((resources.configuration.screenWidthDp - 172) / 3.75f).toInt().coerceAtLeast(100)
+    private val cardHeight get() = (cardWidth - 8) * 9 / 16
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
     private fun column() = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
     private val ink = Color.rgb(18, 33, 54)
@@ -107,7 +109,6 @@ class KidFlixFragment : Fragment() {
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         if (event.action == KeyEvent.ACTION_DOWN) {
-                            if (entry != destination) navigate(entry)
                             focusContent()
                         }
                         true
@@ -392,8 +393,7 @@ class KidFlixFragment : Fragment() {
         }
         val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         panel.addView(image, -1, -1)
-        val caption = titleCaption()
-        panel.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        var pendingImage: Job? = null
         val dots = LinearLayout(requireContext()).apply { gravity = Gravity.CENTER }
         repeat(items.size) {
             dots.addView(View(requireContext()), LinearLayout.LayoutParams(dp(5), dp(5)).apply {
@@ -405,7 +405,16 @@ class KidFlixFragment : Fragment() {
             index = (i + items.size) % items.size
             val title = items[index]
             panel.contentDescription = title.name
-            showTitleArt(title, image, caption)
+            pendingImage?.cancel()
+            pendingImage = viewLifecycleOwner.lifecycleScope.launch {
+                val url = KidDiscovery.artworkUrl(title.key) ?: return@launch
+                val bitmap = try {
+                    val file = KidArtwork.localCopy(image.context.applicationContext, url)
+                    withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(file.path) }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+                if (bitmap != null) image.setImageBitmap(bitmap)
+            }
             for (position in items.indices) {
                 dots.getChildAt(position).background = tile(if (position == index) Color.WHITE else Color.GRAY)
             }
@@ -421,8 +430,8 @@ class KidFlixFragment : Fragment() {
             }
         }
         panel.setOnClickListener { select(items[index]) }
-        row.addView(panel, -1, resources.displayMetrics.heightPixels / 2)
-        row.addView(dots, -1, dp(16))
+        row.addView(panel, -1, resources.displayMetrics.heightPixels * 3 / 5)
+        panel.addView(dots, FrameLayout.LayoutParams(-1, dp(20), Gravity.BOTTOM))
         body.addView(row)
         show(0)
     }
@@ -465,7 +474,7 @@ class KidFlixFragment : Fragment() {
             override fun getItemCount() = items.size + if (section == null && moreAction == null) 0 else 1
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
                 val frame = FrameLayout(requireContext()).apply {
-                    layoutParams = RecyclerView.LayoutParams(dp(168), -1)
+                    layoutParams = RecyclerView.LayoutParams(dp(cardWidth), -1)
                 }
                 return object : RecyclerView.ViewHolder(frame) {}
             }
@@ -475,7 +484,8 @@ class KidFlixFragment : Fragment() {
                 val view = items.getOrNull(position)?.let(::card) ?: button("More") {
                     if (moreAction != null) moreAction() else open(section, "")
                 }.apply { contentDescription = "More ${section?.label}" }
-                frame.addView(view, -1, -2)
+                if (position < items.size) frame.addView(view, -1, -2)
+                else frame.addView(view, FrameLayout.LayoutParams(-1, dp(cardHeight)).apply { setMargins(dp(4), dp(4), dp(4), 0) })
             }
         }
         list.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
@@ -504,7 +514,7 @@ class KidFlixFragment : Fragment() {
         }
         list.setOnFocusChangeListener { _, focused -> if (focused) activate() }
         pendingShelves[list] = ::activate
-        body.addView(list, -1, dp(104))
+        body.addView(list, -1, dp(cardHeight + 8))
     }
 
     private val pendingShelves = mutableMapOf<View, () -> Unit>()
@@ -713,14 +723,14 @@ class KidFlixFragment : Fragment() {
         if (repeats.isNotEmpty()) {
             again.addView(label("Watch Again", 20f))
             val row = titleRow()
-            repeats.take(20).forEach { row.addView(card(it), dp(168), -2) }
-            row.addView(button("More") { collectionPage("Watch Again", repeats) })
+            repeats.take(20).forEach { row.addView(card(it), dp(cardWidth), -2) }
+            row.addView(button("More") { collectionPage("Watch Again", repeats) }, dp(cardWidth - 8), dp(cardHeight))
             again.addView(HorizontalScrollView(requireContext()).apply { addView(row) })
         }
         if (visible.isEmpty()) return
         section.addView(label("Continue Watching", 20f).apply { setTypeface(null, Typeface.BOLD) })
         val row = titleRow()
-        visible.forEach { row.addView(card(it), dp(168), ViewGroup.LayoutParams.WRAP_CONTENT) }
+        visible.forEach { row.addView(card(it), dp(cardWidth), ViewGroup.LayoutParams.WRAP_CONTENT) }
         section.addView(HorizontalScrollView(requireContext()).apply { addView(row) })
         section.visibility = View.VISIBLE
     }
@@ -795,7 +805,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>) {
-        val width = 168
+        val width = cardWidth
         val columns = ((resources.configuration.screenWidthDp - 172) / width).coerceIn(1, 6)
         visible.chunked(columns).forEach { batch ->
             val row = titleRow()
@@ -822,36 +832,17 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private fun titleCaption() = label("", 16f).apply {
-        maxLines = 2
-        gravity = Gravity.CENTER
-        setTypeface(null, Typeface.BOLD)
-        setPadding(dp(4), dp(3), dp(4), dp(3))
-        setBackgroundColor(Color.argb(160, 0, 0, 0))
-    }
-
-    private fun showTitleArt(title: KidTitle, image: ImageView, caption: TextView) {
-        val token = Any()
-        caption.tag = token
-        caption.text = title.name
-        caption.visibility = View.VISIBLE
-        Glide.with(image).clear(image)
-        artwork(image, backdrop(title))
-        viewLifecycleOwner.lifecycleScope.launch {
-            val url = KidDiscovery.titleArt(title.key) ?: return@launch
-            if (caption.tag !== token) return@launch
-            val model = try { KidArtwork.localCopy(image.context.applicationContext, url) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { return@launch }
-            if (caption.tag === token) {
-                image.tag = url
-                Glide.with(image).load(model).into(image)
-                caption.visibility = View.GONE
-            }
-        }
+    private fun titleCaption() = label("", 13f).apply {
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        setPadding(dp(4), dp(8), dp(4), dp(2))
+        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, Color.BLACK))
+        visibility = View.GONE
     }
 
     private fun card(title: KidTitle): View {
+        val caption = titleCaption().apply { text = title.name }
         val card = column().apply {
             tag = title
             gravity = Gravity.CENTER
@@ -859,6 +850,7 @@ class KidFlixFragment : Fragment() {
             isClickable = true
             setPadding(dp(4),dp(4),dp(4),dp(4))
             setOnFocusChangeListener { _, focused ->
+                caption.visibility = if (focused) View.VISIBLE else View.GONE
                 background = tile(if (focused) Color.rgb(34, 114, 109) else Color.TRANSPARENT)
             }
             setOnClickListener { select(title) }
@@ -870,21 +862,20 @@ class KidFlixFragment : Fragment() {
             }
         }
         val frame = FrameLayout(requireContext()).apply { background = tile(ink); clipToOutline = true }
-        val caption = titleCaption()
         val image = object : ImageView(requireContext()) {
             private var requested = false
             override fun onDraw(canvas: android.graphics.Canvas) {
                 super.onDraw(canvas)
                 if (!requested) {
                     requested = true
-                    showTitleArt(title, this, caption)
+                    artwork(this, KidDiscovery.artworkUrl(title.key))
                 }
             }
         }.apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         frame.addView(image, -1, -1)
         frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         card.contentDescription = title.name
-        card.addView(frame, dp(160), dp(90))
+        card.addView(frame, dp(cardWidth - 8), dp(cardHeight))
         return card
     }
     private fun select(title: KidTitle) {
