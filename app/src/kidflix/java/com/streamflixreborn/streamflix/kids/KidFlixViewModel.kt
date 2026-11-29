@@ -16,6 +16,7 @@ import com.streamflixreborn.streamflix.utils.UserPreferences
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -98,7 +99,19 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         private set
     suspend fun awaitCatalog() { pages = preparation.await() }
 
-    private var images: Map<String, android.graphics.Bitmap> = emptyMap()
+    private val images = object : android.util.LruCache<String, android.graphics.Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 6).coerceAtMost(48L * 1024 * 1024).toInt()
+    ) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.allocationByteCount
+    }
+    private val imageLocks = Array(16) { kotlinx.coroutines.sync.Mutex() }
+    private val cardPixels get() = (context.resources.displayMetrics.widthPixels / 3.75)
+        .toInt().coerceIn(320, 780)
+    suspend fun loadImage(url: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        imageLocks[(url.hashCode() and Int.MAX_VALUE) % imageLocks.size].withLock {
+            images.get(url) ?: decode(url, cardPixels)?.also { images.put(url, it) }
+        }
+    }
     private var heroImages: Map<String, android.graphics.Bitmap> = emptyMap()
     var brandImages: Map<String, String> = emptyMap()
         private set
@@ -110,27 +123,41 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         brandImages = (prepared.channels.keys + prepared.apps.keys).mapNotNull { name ->
             logos.optString(name).takeIf { it.startsWith("/") }?.let { name to "https://image.tmdb.org/t/p/w300$it" }
         }.toMap()
-        val urls = (prepared.catalog.mapNotNull { artwork(it.key) } + brandImages.values).distinct()
-        // Bound resident pixels while retaining a shared decoded thumbnail for every browse entry.
-        val budget = minOf(Runtime.getRuntime().maxMemory() / 6, 48L * 1024 * 1024)
-        val size = kotlin.math.sqrt(budget.toDouble() / (4 * urls.size.coerceAtLeast(1))).toInt().coerceIn(32, 400)
-        val decoded = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
-        val next = java.util.concurrent.atomic.AtomicInteger()
-        kotlinx.coroutines.coroutineScope {
-            repeat(4) {
-                launch {
-                    while (true) {
-                        val url = urls.getOrNull(next.getAndIncrement()) ?: break
-                        (images[url] ?: decode(url, size))?.let { decoded[url] = it }
-                    }
-                }
-            }
-        }
-        images = decoded
+        val history = watchRows(prepared.catalog.associateBy { it.key })
+        val home = prepared.catalog.take(20) + prepared.genres.values.flatMap { it.take(20) } +
+            prepared.shelves.values.flatMap { it.take(20) } + history.first + history.second.take(20)
+        val featured = prepared.tabs.filterKeys { it.second == "Featured" }.values.flatten()
+        val priority = (home + featured).mapNotNull { artwork(it.key) }.distinct()
+        visitImages(priority) { url -> artworkFile(url) }
         heroImages = prepared.highlights.mapNotNull { title ->
             val url = artwork(title.key) ?: return@mapNotNull null
             (heroImages[title.key] ?: decode(url.replace("/w780/", "/w1280/"), 960))?.let { title.key to it }
         }.toMap()
+    }
+
+    private var backgroundImages: Job? = null
+    fun warmRemaining() {
+        val prepared = pages ?: return
+        if (backgroundImages != null) return
+        backgroundImages = viewModelScope.launch(Dispatchers.IO) {
+            val previews = prepared.tabs.values.flatMap { it.take(12) }.mapNotNull { artwork(it.key) }.distinct()
+            visitImages(previews) { loadImage(it) }
+            visitImages((brandImages.values + prepared.catalog.mapNotNull { artwork(it.key) }).distinct()) { artworkFile(it) }
+        }
+    }
+
+    private suspend fun visitImages(urls: List<String>, load: suspend (String) -> Unit) = kotlinx.coroutines.coroutineScope {
+        val next = java.util.concurrent.atomic.AtomicInteger()
+        repeat(4) {
+            launch {
+                while (true) {
+                    val url = urls.getOrNull(next.getAndIncrement()) ?: break
+                    try { load(url) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { /* Other titles can still be prepared offline. */ }
+                }
+            }
+        }
     }
 
     private suspend fun decode(url: String, width: Int): android.graphics.Bitmap? {
@@ -155,6 +182,8 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     }
     private fun invalidatePages() {
         pages = null
+        backgroundImages?.cancel()
+        backgroundImages = null
         preparation.cancel()
         preparation = preparePages()
     }
