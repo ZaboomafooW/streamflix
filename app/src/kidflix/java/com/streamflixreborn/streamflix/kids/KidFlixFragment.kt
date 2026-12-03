@@ -428,17 +428,15 @@ class KidFlixFragment : Fragment() {
             val laidOut = kotlinx.coroutines.CompletableDeferred<Unit>()
             body.doOnPreDraw { laidOut.complete(Unit) }
             laidOut.await()
+            val shelves = (listOf(catalog) + pages.genres.values + pages.shelves.values)
+                .filter { it.isNotEmpty() }.iterator()
             val visible = buildList {
                 for (i in 0 until body.childCount) {
                     val row = body.getChildAt(i) as? RecyclerView ?: continue
+                    val titles = shelves.next()
                     if (row.top >= scroll.height || row.bottom <= 0) continue
-                    val positions = (row.layoutManager as LinearLayoutManager)
-                    val first = positions.findFirstVisibleItemPosition()
-                    val last = positions.findLastVisibleItemPosition()
-                    for (position in first..last) {
-                        val title = row.findViewHolderForAdapterPosition(position)?.itemView?.tag as? KidTitle
-                        if (title != null) add(title)
-                    }
+                    val count = (row.width + dp(cardWidth) - 1) / dp(cardWidth)
+                    addAll(titles.take(count))
                 }
             }
             model.prepareCards(visible)
