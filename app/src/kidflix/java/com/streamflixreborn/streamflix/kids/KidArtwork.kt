@@ -1,34 +1,71 @@
 package com.streamflixreborn.streamflix.kids
 
 import android.content.Context
+import android.widget.ImageView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.Priority
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.security.MessageDigest
+import kotlinx.coroutines.runInterruptible
 
 internal object KidArtwork {
-    suspend fun localCopy(context: Context, url: String): File = withContext(Dispatchers.IO) {
-        val directory = File(context.noBackupFilesDir, "kidflix-artwork")
-        val key = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        val image = File(directory, key)
-        if (image.isFile && image.length() > 0) return@withContext image
-        directory.mkdirs()
-        val glide = Glide.with(context.applicationContext)
-        val download = glide.downloadOnly().load(url).submit()
-        try {
-            val source = download.get()
-            val temp = File.createTempFile("art-", ".tmp", directory)
-            try {
-                source.copyTo(temp, overwrite = true)
-                if (!temp.renameTo(image) && !image.isFile) throw java.io.IOException("Could not store artwork")
-            } finally {
-                temp.delete()
+    @Volatile private var existingFiles: Map<String, java.io.File> = emptyMap()
+
+    fun indexExistingFiles(context: Context, urls: List<String>) {
+        val directory = java.io.File(context.noBackupFilesDir, "kidflix-artwork")
+        val names = directory.list()?.toHashSet().orEmpty()
+        if (names.isEmpty()) return
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val digits = "0123456789abcdef"
+        existingFiles = urls.distinct().mapNotNull { url ->
+            val key = buildString(64) {
+                for (byte in digest.digest(url.toByteArray(Charsets.UTF_8))) {
+                    append(digits[(byte.toInt() and 255) ushr 4])
+                    append(digits[byte.toInt() and 15])
+                }
             }
+            if (key in names) url to java.io.File(directory, key) else null
+        }.toMap()
+    }
+
+    fun source(url: String?) = existingFiles[url] ?: url
+
+    private fun request(manager: com.bumptech.glide.RequestManager, context: Context, url: String?, hero: Boolean, priority: Priority) =
+        manager.asBitmap().load(source(url))
+            .diskCacheStrategy(if (url in existingFiles) DiskCacheStrategy.NONE else DiskCacheStrategy.DATA)
+            .override(if (hero) 1280 else context.resources.displayMetrics.widthPixels / 4)
+            .dontTransform().dontAnimate().priority(priority)
+
+    fun bind(view: ImageView, url: String?, hero: Boolean = false) {
+        request(Glide.with(view), view.context, url, hero, Priority.HIGH).into(view)
+    }
+
+    fun bindHero(view: ImageView, url: String?, ready: () -> Unit) {
+        request(Glide.with(view), view.context, url, true, Priority.IMMEDIATE)
+            .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
+                override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
+                    target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>, first: Boolean): Boolean {
+                    ready()
+                    return false
+                }
+
+                override fun onResourceReady(resource: android.graphics.Bitmap, model: Any,
+                    target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>?,
+                    dataSource: com.bumptech.glide.load.DataSource, first: Boolean): Boolean {
+                    ready()
+                    return false
+                }
+            }).into(view)
+    }
+
+    suspend fun prepare(context: Context, url: String, hero: Boolean = false) {
+        val target = request(Glide.with(context.applicationContext), context, url, hero, Priority.LOW).submit()
+        try {
+            runInterruptible(Dispatchers.IO) { target.get() }
+        } catch (_: java.util.concurrent.ExecutionException) {
+            // A missing image leaves the title visible.
         } finally {
-            glide.clear(download)
+            Glide.with(context.applicationContext).clear(target)
         }
-        image
     }
 }

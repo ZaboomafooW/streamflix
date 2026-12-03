@@ -30,7 +30,7 @@ internal sealed interface KidDetail {
     object Failed : KidDetail
 }
 
-internal data class SearchResults(val titles: List<KidTitle>, val limit: Int = 48)
+internal data class SearchResults(val titles: List<KidTitle>)
 
 internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private val context get() = com.streamflixreborn.streamflix.StreamFlixApp.instance
@@ -57,53 +57,47 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private val seasons = mutableMapOf<Pair<Int, Int>, List<TMDb3.Episode>>()
     val canGoBack get() = shelf != null || query.isNotBlank() || channel != null || collection != null
     data class BrowsePages(
+        val source: List<KidTitle>,
         val catalog: List<KidTitle>,
-        val tabs: Map<Pair<Boolean, String>, List<KidTitle>>,
-        val letters: Map<Boolean, Map<String, List<KidTitle>>>,
+        val tabs: Map<Pair<Boolean, String>, kotlinx.coroutines.Deferred<List<KidTitle>>>,
         val highlights: List<KidTitle>,
         val genres: Map<String, List<KidTitle>>,
         val shelves: Map<Shelf, List<KidTitle>>,
-        val channels: Map<String, List<KidTitle>>,
-        val apps: Map<String, List<KidTitle>>
+        val brands: kotlinx.coroutines.Deferred<Brands>
     )
+    data class Brands(val channels: Map<String, List<KidTitle>>, val apps: Map<String, List<KidTitle>>, val images: Map<String, String>)
     val modes = listOf("Featured", "Most Recent", "Most Popular", "Alphabetical")
     private fun preparePages() = viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
         KidCatalog.ready.await()
         val excluded = hidden.all.keys
-        val titles = KidCatalog.snapshot.orEmpty().filterNot { it.key in excluded }
+        val source = KidCatalog.snapshot.orEmpty()
+        val titles = source.filterNot { it.key in excluded }
         val tabs = listOf(false, true).flatMap { movie ->
             val items = titles.filter { it.shelf.movie == movie }
-            modes.map { mode -> (movie to mode) to sorted(items, mode) }
+            modes.map { mode -> (movie to mode) to viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) { sorted(items, mode) } }
         }.toMap()
-        val channels = linkedMapOf<String, MutableList<KidTitle>>()
-        val services = sortedMapOf<String, MutableList<KidTitle>>()
-        for (title in titles) {
-            for (brand in (title.channels.map(::channelGroup) + channelName(title.shelf)).distinct())
-                channels.getOrPut(brand) { mutableListOf() }.add(title)
-            apps(title)?.let { names ->
-                for (i in 0 until names.length()) services.getOrPut(names.getString(i)) { mutableListOf() }.add(title)
+        val brands = viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val channels = linkedMapOf<String, MutableList<KidTitle>>()
+            val services = sortedMapOf<String, MutableList<KidTitle>>()
+            for (title in titles) {
+                for (brand in (title.channels.map(::channelGroup) + channelName(title.shelf)).distinct())
+                    channels.getOrPut(brand) { mutableListOf() }.add(title)
+                apps(title)?.let { names ->
+                    for (i in 0 until names.length()) services.getOrPut(names.getString(i)) { mutableListOf() }.add(title)
+                }
             }
+            val orderedChannels = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
+                compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { channels[it]?.firstOrNull()?.releaseDate.orEmpty() }.thenBy { it })
+            Brands(orderedChannels.associateWith { channels[it].orEmpty() }, services, readLogos())
         }
-        val orderedChannels = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
-            compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { channels[it]?.firstOrNull()?.releaseDate.orEmpty() }.thenBy { it })
-        val letters = listOf(false, true).associateWith { tabs.getValue(it to "Alphabetical").groupBy(::titleInitial) }
-        fun heroCandidates(movie: Boolean): List<KidTitle> {
-            val featured = tabs.getValue(movie to "Featured")
-            if (featured.size >= 10) return featured.take(10)
-            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-            val recent = tabs.getValue(movie to "Most Recent").filter {
-                it.releaseDate.length == 10 && it.releaseDate <= today && popularity(it) > 0
-            }
-            return (featured + recent).distinctBy { it.key }.take(10)
+        val highlights = FeaturedTitles.carousel(tabs.getValue(true to "Featured").await(), tabs.getValue(false to "Featured").await())
+        withContext(Dispatchers.IO) {
+            KidArtwork.indexExistingFiles(context, titles.mapNotNull { artwork(it.key) } + highlights.mapNotNull(::heroUrl))
         }
-        val movies = heroCandidates(true)
-        val shows = heroCandidates(false)
-        val highlights = movies.take(10).zip(shows.take(10)).flatMap { (movie, show) -> listOf(movie, show) }
-        val prepared = BrowsePages(titles, tabs, letters, highlights,
+        val prepared = BrowsePages(source, titles, tabs, highlights,
             KidCatalog.homeGenres.associateWith { genre -> titles.filter { genre in it.genres } },
             KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> titles.filter { it.belongsTo(shelf) } },
-            orderedChannels.associateWith { channels[it].orEmpty() }, services)
-        prepareLogos(prepared)
+            brands)
         prepared
     }
     private var preparation = preparePages()
@@ -111,46 +105,38 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         private set
     suspend fun awaitCatalog() { pages = preparation.await() }
 
-    private val images = object : android.util.LruCache<String, android.graphics.Bitmap>(
-        (Runtime.getRuntime().maxMemory() / 6).coerceAtMost(48L * 1024 * 1024).toInt()
-    ) {
-        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.allocationByteCount
-    }
-    private val imageLocks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
-    private val cardPixels get() = (context.resources.displayMetrics.widthPixels / 3.75)
-        .toInt().coerceIn(320, 780)
-    suspend fun loadImage(url: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
-        imageLocks.getOrPut(url) { kotlinx.coroutines.sync.Mutex() }.withLock {
-            images.get(url) ?: decode(url, cardPixels)?.also { images.put(url, it) }
-        }
-    }
-    var brandImages: Map<String, String> = emptyMap()
-        private set
-    fun image(url: String?) = url?.let(images::get)
-    fun heroImage(title: KidTitle) = image(artwork(title.key)?.replace("/w780/", "/w1280/")) ?: image(artwork(title.key))
-
-    private suspend fun prepareLogos(prepared: BrowsePages) = withContext(Dispatchers.IO) {
+    private fun readLogos(): Map<String, String> {
         val logos = context.assets.open("kidflix_brand_logos.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
-        brandImages = (prepared.channels.keys + prepared.apps.keys).mapNotNull { name ->
+        return logos.keys().asSequence().mapNotNull { name ->
             logos.optString(name).takeIf { it.startsWith("/") }?.let { name to "https://image.tmdb.org/t/p/w300$it" }
         }.toMap()
     }
 
-    suspend fun loadHero(title: KidTitle): android.graphics.Bitmap? {
-        val url = artwork(title.key)?.replace("/w780/", "/w1280/") ?: return null
-        return withContext(Dispatchers.IO) {
-            images.get(url) ?: decode(url, 1280)?.also { images.put(url, it) }
-        }
+    fun heroUrl(title: KidTitle) = artwork(title.key)?.replace("/w780/", "/w1280/")
+
+    suspend fun prepareCards(titles: List<KidTitle>) {
+        visitImages(titles.mapNotNull { artwork(it.key) }.distinct()) { KidArtwork.prepare(context, it) }
     }
 
     private var backgroundImages: Job? = null
-    fun warmRemaining() {
+    fun warmRemaining(repeats: List<KidTitle>, pageSize: Int) {
         val prepared = pages ?: return
         if (backgroundImages != null) return
         backgroundImages = viewModelScope.launch(Dispatchers.IO) {
-            val previews = (prepared.tabs.filterKeys { it.second == "Featured" }.values + prepared.tabs.values).flatMap { it.take(12) }.mapNotNull { artwork(it.key) }.distinct()
-            visitImages(previews) { loadImage(it) }
-            visitImages((brandImages.values + prepared.catalog.mapNotNull { artwork(it.key) }).distinct()) { artworkFile(it) }
+            visitImages(prepared.highlights.drop(1).mapNotNull(::heroUrl)) { KidArtwork.prepare(context, it, true) }
+            val home = listOf(repeats, prepared.catalog) + prepared.genres.values + prepared.shelves.values
+            prepareCards(home.flatMap { it.take(20) }.distinctBy { it.key })
+            for (movie in listOf(false, true)) prepareCards(prepared.tabs.getValue(movie to "Featured").await().take(pageSize))
+            val brands = prepared.brands.await()
+            visitImages((brands.channels.keys.take(pageSize) + brands.apps.keys.take(pageSize))
+                .mapNotNull(brands.images::get).distinct()) { KidArtwork.prepare(context, it) }
+            for (tab in prepared.tabs.values) prepareCards(tab.await().take(pageSize))
+            visitImages((brands.images.values + prepared.catalog.mapNotNull { artwork(it.key) }).distinct()) { url ->
+                val glide = com.bumptech.glide.Glide.with(context)
+                if (KidArtwork.source(url) is java.io.File) return@visitImages
+                val target = glide.downloadOnly().load(url).priority(com.bumptech.glide.Priority.LOW).submit()
+                try { kotlinx.coroutines.runInterruptible { target.get() } } finally { glide.clear(target) }
+            }
         }
     }
 
@@ -168,27 +154,9 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         }
     }
 
-    private suspend fun decode(url: String, width: Int): android.graphics.Bitmap? {
-        return try {
-            val path = artworkFile(url).path
-            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeFile(path, options)
-            val longest = maxOf(options.outWidth, options.outHeight)
-            if (longest <= 0) return null
-            options.inJustDecodeBounds = false
-            options.inSampleSize = Integer.highestOneBit((longest / width).coerceAtLeast(1))
-            val bitmap = android.graphics.BitmapFactory.decodeFile(path, options) ?: return null
-            val ratio = width.toFloat() / maxOf(bitmap.width, bitmap.height)
-            if (ratio >= 1f) bitmap else android.graphics.Bitmap.createScaledBitmap(bitmap,
-                (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true
-            ).also { if (it !== bitmap) bitmap.recycle() }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-    }
     private fun invalidatePages() {
+        pages?.tabs?.values?.forEach { it.cancel() }
+        pages?.brands?.cancel()
         pages = null
         backgroundImages?.cancel()
         backgroundImages = null
@@ -227,6 +195,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     fun setApiKey(key: String) { UserPreferences.tmdbApiKey = key.trim() }
 
     fun navigate(entry: Destination) {
+        if (pages?.let { it.source !== KidCatalog.snapshot } == true) invalidatePages()
         closeDetail()
         channel = null
         resetBrowse()
@@ -263,10 +232,6 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             results.value = SearchResults(matches)
         }
     }
-    fun nextResults() {
-        results.value?.let { results.value = it.copy(limit = it.limit + 48) }
-    }
-
     private val metadata by lazy {
         com.streamflixreborn.streamflix.StreamFlixApp.instance.assets.open("kidflix_browse.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
     }
@@ -283,10 +248,6 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     fun rating(tv: TMDb3.Tv.Detail) = tv.contentRatings?.results.orEmpty()
             .firstOrNull { it.iso3166 == "US" && it.rating.isNotBlank() }?.rating ?: "US rating unavailable"
 
-    private val artworkFiles = java.util.concurrent.ConcurrentHashMap<String, java.io.File>()
-    fun cachedArtwork(url: String) = artworkFiles[url]
-    suspend fun artworkFile(url: String) = cachedArtwork(url)
-        ?: KidArtwork.localCopy(context, url).also { artworkFiles[url] = it }
     fun episodeImage(show: Int, episode: TMDb3.Episode) = EpisodeArtwork.image(show, episode.name)
     suspend fun episodeImages(tv: TMDb3.Tv.Detail, season: TMDb3.Season, episodes: List<TMDb3.Episode>): Map<Int, String?> {
         val images = EpisodeArtwork.lookup(tv.externalIds?.tvdbId, tv.externalIds?.imdbId)
@@ -302,8 +263,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
                 val today = format.format(calendar.time)
                 calendar.add(java.util.Calendar.MONTH, -24)
                 val start = format.format(calendar.time)
-                items.filter { it.releaseDate.length == 10 && it.releaseDate in start..today && popularity(it) > 0 }
-                    .sortedWith(popular).take(50)
+                FeaturedTitles.rank(items, start, today, ::popularity)
             }
             "Most Popular" -> items.sortedWith(popular)
             "Alphabetical" -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })

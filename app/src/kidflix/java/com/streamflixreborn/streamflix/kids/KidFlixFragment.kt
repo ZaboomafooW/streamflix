@@ -146,7 +146,6 @@ class KidFlixFragment : Fragment() {
                     if (term.equals(model.query, ignoreCase = true)) return@doAfterTextChanged
                     if (term.length >= 3) open(null, term) else {
                         job?.cancel()
-                        nextChunk = null
                         model.search(null, term)
                         body.removeAllViews()
                         status.text = "Enter at least 3 letters"
@@ -162,7 +161,6 @@ class KidFlixFragment : Fragment() {
             addView(body)
             setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int ->
                 for (i in 0 until body.childCount) (body.getChildAt(i) as? RecyclerView)?.let(::activateShelf)
-                checkScrollEnd()
             }
         }
         content.addView(scroll)
@@ -170,8 +168,8 @@ class KidFlixFragment : Fragment() {
         return FrameLayout(requireContext()).apply { addView(shell) }
     }
 
-    private data class SectionView(val views: List<View>, val sort: String, val more: (() -> Unit)?)
-    private var heroLoad: Job? = null
+    private data class SectionView(val views: List<View>, val sort: String)
+    private var heroLoad: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     private var startup: Job? = null
     private val sections = mutableMapOf<Destination, SectionView>()
     private var sectionPages: KidFlixViewModel.BrowsePages? = null
@@ -186,9 +184,9 @@ class KidFlixFragment : Fragment() {
         home()
     }
     private fun rememberSection() {
-        if (model.destination == Destination.HOME && homeExpansion?.isActive == true) return
+        if (homeExpansion?.isActive == true) return
         if (!model.canGoBack && model.destination in listOf(Destination.HOME, Destination.MOVIES, Destination.SHOWS, Destination.CHANNELS, Destination.APPS) && sectionPages === model.pages) {
-            sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt), model.sort, nextChunk)
+            sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt), model.sort)
         }
     }
     private fun focusContent() {
@@ -199,19 +197,6 @@ class KidFlixFragment : Fragment() {
     private lateinit var searchField: EditText
     private var resettingSearch = false
     private val destinations = mutableMapOf<Destination, Button>()
-    private var nextChunk: (() -> Unit)? = null
-    private fun checkScrollEnd() {
-        if (scroll.height == 0 || body.height - scroll.scrollY - scroll.height > dp(cardHeight)) return
-        val load = nextChunk ?: return
-        nextChunk = null
-        load()
-    }
-
-    private fun onScrollEnd(action: () -> Unit) {
-        nextChunk = action
-        scroll.post { if (nextChunk === action) checkScrollEnd() }
-    }
-
     private lateinit var scroll: ScrollView
 
     private var homeExpansion: Job? = null
@@ -267,7 +252,6 @@ class KidFlixFragment : Fragment() {
         }
     }
     override fun onDestroyView() {
-        nextChunk = null
         view?.viewTreeObserver?.removeOnGlobalFocusChangeListener(browseFocusListener)
         job?.cancel()
         showStatus = null
@@ -278,6 +262,7 @@ class KidFlixFragment : Fragment() {
         sectionPages = null
         super.onDestroyView()
     }
+    private var brands: KidFlixViewModel.Brands? = null
     private fun home() {
         if (model.pages == null) {
             if (startup?.isActive == true) return
@@ -297,25 +282,23 @@ class KidFlixFragment : Fragment() {
             val dismiss = Runnable {
                 if (intro.parent === frame) frame.removeView(intro)
             }
-            val deadline = android.os.SystemClock.uptimeMillis() + 3500L
-            frame.postDelayed(dismiss, 3500L)
             startup = viewLifecycleOwner.lifecycleScope.launch {
                 try {
                     model.awaitCatalog()
                     home()
-                    kotlinx.coroutines.withTimeoutOrNull((deadline - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L)) { heroLoad?.join() }
+                    homeExpansion?.join()
                     frame.doOnPreDraw {
                         dismiss.run()
+                        for (i in 0 until body.childCount) (body.getChildAt(i) as? RecyclerView)?.let(::activateShelf)
                         destinations[model.destination]?.requestFocus()
+                        model.warmRemaining(watchAgain, firstGridPageSize())
                     }
-                    model.warmRemaining()
                 } finally {
-                    if (!isActive) { frame.removeCallbacks(dismiss); dismiss.run() }
+                    if (!isActive) dismiss.run()
                 }
             }
             return
         }
-        nextChunk = null
         job?.cancel()
         model.resetBrowse()
         if (searchField.text.isNotEmpty()) {
@@ -339,7 +322,6 @@ class KidFlixFragment : Fragment() {
         sections.remove(model.destination)?.let { cached ->
             model.sort = cached.sort
             cached.views.forEach { body.addView(it) }
-            cached.more?.let { onScrollEnd(it) }
             return
         }
         when (model.destination) {
@@ -349,7 +331,9 @@ class KidFlixFragment : Fragment() {
                 val tabs = titleRow(singleStep = true)
                 val grids = FrameLayout(requireContext())
                 var activeGrid: LinearLayout? = null
-                val cachedTabs = mutableMapOf<String, Pair<LinearLayout, (() -> Unit)?>>()
+                var sortJob: Job? = null
+                val sortPositions = mutableMapOf<String, android.os.Parcelable?>()
+                var selectedLetter: String? = null
                 var alphabetAction: (() -> Unit)? = null
                 var alphabetCaption = "Choose letter"
                 val letters = button("Choose letter") { alphabetAction?.invoke() }
@@ -360,46 +344,41 @@ class KidFlixFragment : Fragment() {
                     val shown = activeGrid
                     if (shown?.tag == mode) return
                     val grid = column().apply { tag = mode }
-                    if (shown != null) cachedTabs[model.sort] = shown to nextChunk
-                    shown?.visibility = View.GONE
+                    (shown?.getChildAt(0) as? RecyclerView)?.let { sortPositions[model.sort] = it.layoutManager?.onSaveInstanceState() }
+                    sortJob?.cancel()
+                    grids.removeAllViews()
                     model.sort = mode
                     for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
-                    nextChunk = null
                     letters.visibility = if (mode == "Alphabetical") View.VISIBLE else View.GONE
                     letters.text = alphabetCaption
-                    val cached = cachedTabs.remove(mode)
-                    if (cached != null) {
-                        activeGrid = cached.first
-                        cached.first.visibility = View.VISIBLE
-                        cached.second?.let { onScrollEnd(it) }
-                        return
-                    }
                     activeGrid = grid
                     grids.addView(grid)
-                    var initial: String? = null
-                    val ordered = model.pages!!.tabs.getValue(movie to mode)
-                    fun draw() {
-                        nextChunk = null
-                        grid.removeAllViews()
-                        val items = initial?.let { model.pages!!.letters[movie]?.get(it).orEmpty() } ?: ordered
-                        browseGrid(grid, items, mode)
-                        if (initial != null && items.isEmpty()) grid.addView(label("No titles under $initial", 16f))
+                    var initial = selectedLetter.takeIf { mode == "Alphabetical" }
+                    sortJob = viewLifecycleOwner.lifecycleScope.launch {
+                        val ordered = model.pages!!.tabs.getValue(movie to mode).await()
+                        fun draw() {
+                            grid.removeAllViews()
+                            val items = initial?.let { ordered.filter { title -> model.titleInitial(title) == it } } ?: ordered
+                            browseGrid(grid, items, mode)
+                            (grid.getChildAt(0) as? RecyclerView)?.layoutManager?.onRestoreInstanceState(sortPositions.remove(mode))
+                            if (initial != null && items.isEmpty()) grid.addView(label("No titles under $initial", 16f))
+                        }
+                        if (mode == "Alphabetical") alphabetAction = {
+                            val options = listOf("All", "#") + ('A'..'Z').map(Char::toString)
+                            AlertDialog.Builder(requireContext()).setTitle("Choose letter")
+                                .setSingleChoiceItems(options.toTypedArray(), options.indexOf(initial ?: "All")) { dialog, index ->
+                                    dialog.dismiss()
+                                    initial = options[index].takeUnless { it == "All" }
+                                    selectedLetter = initial
+                                    alphabetCaption = initial ?: "Choose letter"
+                                    letters.text = alphabetCaption
+                                    scroll.scrollTo(0, 0)
+                                    draw()
+                                    grid.requestFocus(View.FOCUS_FORWARD)
+                                }.show()
+                        }
+                        draw()
                     }
-                    if (mode == "Alphabetical") alphabetAction = {
-                        val options = listOf("All", "#") + ('A'..'Z').map(Char::toString)
-                        AlertDialog.Builder(requireContext()).setTitle("Choose letter")
-                            .setSingleChoiceItems(options.toTypedArray(), options.indexOf(initial ?: "All")) { dialog, index ->
-                                dialog.dismiss()
-                                nextChunk = null
-                                initial = options[index].takeUnless { it == "All" }
-                                alphabetCaption = initial ?: "Choose letter"
-                                letters.text = alphabetCaption
-                                scroll.scrollTo(0, 0)
-                                draw()
-                                grid.requestFocus(View.FOCUS_FORWARD)
-                            }.show()
-                    }
-                    draw()
                 }
                 for (mode in model.modes) {
                     tabs.addView(button(mode) { display(mode) }.apply {
@@ -409,8 +388,12 @@ class KidFlixFragment : Fragment() {
                 }
                 display(model.sort)
             }
-            Destination.CHANNELS -> channelCards()
-            Destination.APPS -> appCards(body)
+            Destination.CHANNELS, Destination.APPS -> {
+                job = viewLifecycleOwner.lifecycleScope.launch {
+                    brands = model.pages!!.brands.await()
+                    if (model.destination == Destination.CHANNELS) channelCards() else appCards(body)
+                }
+            }
             Destination.SEARCH -> Unit
             Destination.SETTINGS -> {
                 body.addView(button("Hidden titles") { settings(0) })
@@ -419,28 +402,46 @@ class KidFlixFragment : Fragment() {
         }
     }
 
+    private var watchAgain = emptyList<KidTitle>()
+    private fun firstGridPageSize() = 4 * ((scroll.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
+
     private fun renderHome() {
         homeExpansion = viewLifecycleOwner.lifecycleScope.launch {
             val pages = model.pages ?: return@launch
             val catalog = pages.catalog
             featured(pages.highlights)
+            heroLoad?.join()
             val watching = column()
             val again = column()
             body.addView(watching)
             body.addView(again)
-            launch { continueWatching(watching, again, catalog.associateBy { it.key }) }
-            kotlinx.coroutines.android.awaitFrame()
+            continueWatching(watching, again, catalog.associateBy { it.key })
             addShelf("Newest Releases", catalog)
             for ((genre, items) in pages.genres) {
-                kotlinx.coroutines.android.awaitFrame()
                 addShelf(genre, items)
             }
             for ((section, preview) in pages.shelves) {
                 if (preview.isEmpty()) continue
-                kotlinx.coroutines.android.awaitFrame()
                 body.addView(label(section.label, 20f))
                 feedRow(preview.take(20), section)
             }
+            val laidOut = kotlinx.coroutines.CompletableDeferred<Unit>()
+            body.doOnPreDraw { laidOut.complete(Unit) }
+            laidOut.await()
+            val visible = buildList {
+                for (i in 0 until body.childCount) {
+                    val row = body.getChildAt(i) as? RecyclerView ?: continue
+                    if (row.top >= scroll.height || row.bottom <= 0) continue
+                    val positions = (row.layoutManager as LinearLayoutManager)
+                    val first = positions.findFirstVisibleItemPosition()
+                    val last = positions.findLastVisibleItemPosition()
+                    for (position in first..last) {
+                        val title = row.findViewHolderForAdapterPosition(position)?.itemView?.tag as? KidTitle
+                        if (title != null) add(title)
+                    }
+                }
+            }
+            model.prepareCards(visible)
         }
     }
 
@@ -456,7 +457,6 @@ class KidFlixFragment : Fragment() {
         }
         val image = ImageView(requireContext()).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(ink)
         }
         panel.addView(image, -1, -1)
         val fallback = label("", 32f).apply { gravity = Gravity.CENTER }
@@ -472,13 +472,16 @@ class KidFlixFragment : Fragment() {
             index = (i + items.size) % items.size
             val title = items[index]
             panel.contentDescription = title.name
-            val bitmap = model.heroImage(title)
+            val url = model.heroUrl(title)
             heroLoad?.cancel()
-            if (bitmap != null || image.drawable == null) image.setImageBitmap(bitmap)
-            heroLoad = viewLifecycleOwner.lifecycleScope.launch {
-                model.loadHero(title)?.let { image.setImageBitmap(it); fallback.text = "" }
-            }
-            fallback.text = if (bitmap == null) title.name else ""
+            Glide.with(image).clear(image)
+            image.setImageDrawable(null)
+            fallback.text = title.name
+            panel.bringChildToFront(image)
+            panel.bringChildToFront(dots)
+            val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
+            heroLoad = ready
+            KidArtwork.bindHero(image, url) { ready.complete(Unit) }
             for (position in items.indices) {
                 dots.getChildAt(position).background = tile(if (position == index) Color.WHITE else Color.GRAY)
             }
@@ -508,21 +511,15 @@ class KidFlixFragment : Fragment() {
 
     private fun collectionPage(name: String, items: List<KidTitle>) {
         rememberSection()
-        nextChunk = null
         homeExpansion?.cancel()
         model.openCollection(name, items)
         body.removeAllViews()
         status.visibility = View.VISIBLE
         status.text = name
         scroll.scrollTo(0,0)
-        pagedGrid(body, items.filterNot { model.isHidden(it.key) })
+        browseGrid(body, items.filterNot { model.isHidden(it.key) })
         browseBack.isEnabled = true
         focusContent()
-    }
-
-    private fun pagedGrid(parent: LinearLayout, items: List<KidTitle>, offset: Int = 0) {
-        titleGrid(parent, items.drop(offset).take(48))
-        if (items.size > offset + 48) onScrollEnd { pagedGrid(parent, items, offset + 48) }
     }
 
     private fun feedRow(initial: List<KidTitle>, section: Shelf? = null, parent: LinearLayout = body, moreAction: (() -> Unit)? = null) {
@@ -554,7 +551,17 @@ class KidFlixFragment : Fragment() {
         list.isNestedScrollingEnabled = false
         list.itemAnimator = null
         list.setHasFixedSize(true)
-        list.tag = { if (list.adapter == null) list.adapter = cards }
+        var savedPosition: android.os.Parcelable? = null
+        list.tag = { nearby: Boolean ->
+            if (nearby && list.adapter == null) {
+                list.adapter = cards
+                list.layoutManager?.onRestoreInstanceState(savedPosition)
+            } else if (!nearby && list.adapter != null && !list.hasFocus()) {
+                savedPosition = list.layoutManager?.onSaveInstanceState()
+                list.adapter = null
+                list.recycledViewPool.clear()
+            }
+        }
         list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> activateShelf(list) }
         list.setOnFocusChangeListener { _, focused -> if (focused && list.adapter == null) list.adapter = cards }
         if (parent !== body) list.adapter = cards
@@ -562,11 +569,11 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun activateShelf(row: RecyclerView) {
-        if (row.adapter != null || row.height == 0) return
-        val margin = maxOf(row.height, scroll.height)
-        if (row.bottom >= scroll.scrollY - margin && row.top <= scroll.scrollY + scroll.height + margin) {
-            (row.tag as? Function0<*>)?.invoke()
-        }
+        if (row.height == 0 || row.parent !== body) return
+        val margin = if (startup?.isActive == true) 0 else maxOf(row.height, scroll.height)
+        val nearby = row.bottom >= scroll.scrollY - margin && row.top <= scroll.scrollY + scroll.height + margin
+        @Suppress("UNCHECKED_CAST")
+        (row.tag as? (Boolean) -> Unit)?.invoke(nearby)
     }
 
     private fun titleRow(singleStep: Boolean = false) = object : LinearLayout(requireContext()) {
@@ -597,14 +604,13 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun channelPage(brand: String) {
-        val titles = model.pages!!.channels[brand].orEmpty()
+        val titles = brands!!.channels[brand].orEmpty()
         val tabs = titleRow(singleStep = true)
         body.addView(tabs)
         val grid = column()
         body.addView(grid)
         fun display(movies: Boolean) {
             job?.cancel()
-            nextChunk = null
             model.channelMovies = movies
             for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == movies
             val items = titles.filter { it.shelf.movie == movies }
@@ -628,12 +634,12 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun appCards(parent: LinearLayout) {
-        val groups = model.pages!!.apps
+        val groups = brands!!.apps
         parent.addView(label("US streaming availability • JustWatch via TMDb", 14f))
         brandGrid(parent, groups.keys.sorted()) { name -> collectionPage(name, groups.getValue(name)) }
     }
     private fun channelCards(parent: LinearLayout = body) {
-        val brands = model.pages!!.channels.keys.toList()
+        val brands = brands!!.channels.keys.toList()
         brandGrid(parent, brands) { brand ->
             model.channelMovies = false
             rememberSection()
@@ -657,7 +663,7 @@ class KidFlixFragment : Fragment() {
                     contentDescription = name
                     setOnClickListener { selectBrand(name) }
                 }
-                val url = model.brandImages[name]
+                val url = brands!!.images[name]
                 if (url != null) {
                     val logo = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
                     cell.addView(logo, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -674,6 +680,9 @@ class KidFlixFragment : Fragment() {
 
     private suspend fun continueWatching(section: LinearLayout, again: LinearLayout, catalog: Map<String, KidTitle>) {
         val (visible, repeats) = withContext(Dispatchers.IO) { model.watchRows(catalog) }
+        model.prepareCards(visible)
+        model.prepareCards(repeats.take(4))
+        watchAgain = repeats
         if (repeats.isNotEmpty()) {
             again.addView(label("Watch Again", 20f))
             feedRow(repeats.take(20), parent = again) { collectionPage("Watch Again", repeats) }
@@ -704,7 +713,6 @@ class KidFlixFragment : Fragment() {
     }
     private fun open(selection: Shelf?, term: String) {
         rememberSection()
-        nextChunk = null
         status.visibility = View.VISIBLE
         job?.cancel()
         homeExpansion?.cancel()
@@ -715,40 +723,11 @@ class KidFlixFragment : Fragment() {
     private fun render() {
         val focused = body.findFocus()?.tag as? KidTitle
         val results = model.searchResults.value ?: return
-        val resultLimit = results.limit
         val visible = results.titles
         status.text = (model.shelf?.label ?: "Search · ${model.query}") + if (visible.isEmpty()) " · No matching titles" else ""
-        var grid = body.getChildAt(0) as? LinearLayout
-        if (grid == null || grid.tag != "results") {
-            body.removeAllViews()
-            grid = column().apply { tag = "results" }
-            body.addView(grid)
-        }
-        while (body.childCount > 1) body.removeViewAt(body.childCount - 1)
-        val existing = mutableMapOf<String, View>()
-        for (i in 0 until grid.childCount) {
-            val row = grid.getChildAt(i) as LinearLayout
-            for (j in 0 until row.childCount) {
-                val child = row.getChildAt(j)
-                existing[(child.tag as KidTitle).key] = child
-            }
-        }
-        val width = gridCardWidth
-        visible.take(resultLimit).chunked(4).forEachIndexed { i, batch ->
-            val row = grid.getChildAt(i) as? LinearLayout ?: titleRow().also { grid.addView(it) }
-            batch.forEachIndexed { j, title ->
-                val child = existing[title.key] ?: card(title, width)
-                if (row.getChildAt(j) !== child) {
-                    (child.parent as? ViewGroup)?.removeView(child)
-                    row.addView(child, j, LinearLayout.LayoutParams(dp(width), -2))
-                }
-            }
-            while (row.childCount > batch.size) row.removeViewAt(row.childCount - 1)
-        }
-        val rows = (minOf(visible.size, resultLimit) + 3) / 4
-        while (grid.childCount > rows) grid.removeViewAt(grid.childCount - 1)
-        if (focused != null && body.findFocus()?.tag != focused) grid.findViewWithTag<View>(focused)?.requestFocus()
-        if (visible.size > resultLimit) onScrollEnd { model.nextResults() }
+        body.removeAllViews()
+        browseGrid(body, visible)
+        if (focused != null) body.post { body.findViewWithTag<View>(focused)?.requestFocus() }
     }
 
     private data class GridItem(val title: KidTitle?, val heading: String = "")
@@ -805,44 +784,8 @@ class KidFlixFragment : Fragment() {
             }
         }
     }
-    private fun titleGrid(parent: LinearLayout, visible: List<KidTitle>, mode: String = "", previous: KidTitle? = null) {
-        val columns = 4
-        val width = gridCardWidth
-        val groups = visible.groupBy { title ->
-            when (mode) {
-                "Alphabetical" -> model.titleInitial(title)
-                "Most Recent" -> title.releaseDate.take(4).ifEmpty { "Unknown year" }
-                else -> ""
-            }
-        }
-        val lastHeading = previous?.let { if (mode == "Alphabetical") model.titleInitial(it) else it.releaseDate.take(4).ifEmpty { "Unknown year" } }
-        for ((heading, items) in groups) {
-            if (heading.isNotEmpty() && heading != lastHeading) parent.addView(label(heading, 18f))
-            items.chunked(columns).forEach { batch ->
-                val row = titleRow()
-                batch.forEach { title -> row.addView(card(title, width), dp(width), -2) }
-                parent.addView(row)
-            }
-        }
-    }
-
     private fun artwork(image: ImageView, url: String?) {
-        image.tag = url
-        if (url.isNullOrBlank()) return
-        model.cachedArtwork(url)?.let { file ->
-            Glide.with(image).load(file).dontAnimate().into(image)
-            return
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            val source: Any = try {
-                model.artworkFile(url)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                url
-            }
-            if (image.tag == url) Glide.with(image).load(source).dontAnimate().into(image)
-        }
+        Glide.with(image).load(KidArtwork.source(url)).dontAnimate().into(image)
     }
 
     private fun titleCaption() = label("", 15f).apply {
@@ -856,14 +799,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun bindImage(view: ImageView, url: String?) {
-        view.tag = url
-        val cached = model.image(url)
-        view.setImageBitmap(cached)
-        if (cached != null || url == null) return
-        viewLifecycleOwner.lifecycleScope.launch {
-            val bitmap = model.loadImage(url)
-            if (view.tag == url) view.setImageBitmap(bitmap)
-        }
+        KidArtwork.bind(view, url)
     }
 
     private inner class TitleCard(width: Int) : LinearLayout(requireContext()) {
@@ -910,7 +846,7 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private fun card(title: KidTitle, width: Int = cardWidth): View = TitleCard(width).apply { bind(title) }
+
 
     private fun request(action: suspend () -> Unit) {
         job?.cancel()
@@ -1002,10 +938,13 @@ class KidFlixFragment : Fragment() {
         val panes = LinearLayout(requireContext())
         browser.addView(panes, -1, -1)
         val seasons = column()
-        val episodes = column().apply { setPadding(dp(12), 0, 0, 0) }
+        val episodes = RecyclerView(requireContext()).apply {
+            setPadding(dp(12), 0, 0, 0)
+            layoutManager = LinearLayoutManager(context)
+            itemAnimator = null
+        }
         panes.addView(ScrollView(requireContext()).apply { addView(seasons) }, dp(165), -1)
-        val episodeScroll = ScrollView(requireContext()).apply { addView(episodes) }
-        panes.addView(episodeScroll, LinearLayout.LayoutParams(0, -1, 1f))
+        panes.addView(episodes, LinearLayout.LayoutParams(0, -1, 1f))
         val series = Video.Type.Episode.TvShow(tv.id.toString(), tv.name, tv.posterPath?.w500,
             tv.backdropPath?.w500, tv.firstAirDate, tv.externalIds?.imdbId)
         fun startEpisode(season: TMDb3.Season, episode: TMDb3.Episode, restart: Boolean = false) {
@@ -1016,44 +955,56 @@ class KidFlixFragment : Fragment() {
 
         fun loadSeason(season: TMDb3.Season) {
             for (i in available.indices) (seasons.getChildAt(i) as? LinearLayout)?.getChildAt(1)?.isActivated = available[i] == season
-            if (model.seasonNumber == season.seasonNumber && episodes.childCount > 0) return
+            if (model.seasonNumber == season.seasonNumber && episodes.adapter != null) return
             model.seasonNumber = season.seasonNumber
-            episodes.removeAllViews()
-            episodeScroll.scrollTo(0, 0)
+            episodes.adapter = null
             notice.text = "${season.name} · Loading episodes…"
             request {
                 val list = model.episodesFor(tv.id, season)
                 notice.text = "${season.name} · ${list.size} episodes"
                 val stillCounts = list.mapNotNull { it.stillPath }.groupingBy { it }.eachCount()
-                val missing = mutableListOf<Pair<TMDb3.Episode, ImageView>>()
-                for (episode in list) {
-                    val row = LinearLayout(requireContext()).apply {
-                        isFocusable = true
-                        gravity = Gravity.CENTER_VERTICAL
-                        background = StateListDrawable().apply {
+                val urls = list.map { episode ->
+                    val path = episode.stillPath?.takeIf { stillCounts[it] == 1 && it != tv.backdropPath && it != tv.posterPath && it != season.posterPath }
+                    path?.w500 ?: model.episodeImage(tv.id, episode)
+                }.toMutableList()
+                class EpisodeCard(val row: LinearLayout) : RecyclerView.ViewHolder(row) {
+                    val number = label("", 17f).apply { gravity = Gravity.CENTER }
+                    val still = ImageView(row.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+                    val name = label("", 17f)
+                    val overview = label("", 14f)
+                    init {
+                        row.isFocusable = true
+                        row.gravity = Gravity.CENTER_VERTICAL
+                        row.background = StateListDrawable().apply {
                             addState(intArrayOf(android.R.attr.state_focused), tile(Color.rgb(34, 114, 109)))
                             addState(intArrayOf(), tile(ink))
                         }
-                        setPadding(dp(6), dp(4), dp(6), dp(4))
+                        row.setPadding(dp(6), dp(4), dp(6), dp(4))
+                        row.addView(FrameLayout(row.context).apply { addView(number); addView(still) }, dp(142), dp(80))
+                        row.addView(column().apply { setPadding(dp(12), 0, 0, 0); addView(name); addView(overview) })
+                        row.setOnClickListener { list.getOrNull(bindingAdapterPosition)?.let { startEpisode(season, it) } }
                     }
-                    val still = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-                    val preview = FrameLayout(requireContext())
-                    preview.addView(label("S${season.seasonNumber} · E${episode.episodeNumber}", 17f).apply { gravity = Gravity.CENTER })
-                    preview.addView(still)
-                    row.addView(preview, dp(142), dp(80))
-                    val path = episode.stillPath?.takeIf { stillCounts[it] == 1 && it != tv.backdropPath && it != tv.posterPath && it != season.posterPath }
-                    val previewUrl = path?.w500 ?: model.episodeImage(tv.id, episode)
-                    if (previewUrl == null) missing.add(episode to still) else artwork(still, previewUrl)
-                    val summary = column().apply { setPadding(dp(12), 0, 0, 0) }
-                    row.addView(summary)
-                    summary.addView(label("${episode.episodeNumber}. ${episode.name.orEmpty()}", 17f))
-                    summary.addView(label(episode.overview.orEmpty(), 14f))
-                    row.setOnClickListener { startEpisode(season, episode) }
-                    episodes.addView(row)
                 }
+                val adapter = object : RecyclerView.Adapter<EpisodeCard>() {
+                    override fun getItemCount() = list.size
+                    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+                        EpisodeCard(LinearLayout(parent.context))
+                    override fun onBindViewHolder(holder: EpisodeCard, position: Int) {
+                        val episode = list[position]
+                        holder.number.text = "S${season.seasonNumber} · E${episode.episodeNumber}"
+                        holder.name.text = "${episode.episodeNumber}. ${episode.name.orEmpty()}"
+                        holder.overview.text = episode.overview.orEmpty()
+                        artwork(holder.still, urls[position])
+                    }
+                }
+                episodes.adapter = adapter
+                val missing = list.indices.filter { urls[it] == null }
                 if (missing.isNotEmpty()) {
-                    val images = model.episodeImages(tv, season, missing.map { it.first })
-                    for ((episode, image) in missing) artwork(image, images[episode.episodeNumber])
+                    val images = model.episodeImages(tv, season, missing.map(list::get))
+                    for (position in missing) images[list[position].episodeNumber]?.let {
+                        urls[position] = it
+                        adapter.notifyItemChanged(position)
+                    }
                 }
             }
         }
@@ -1083,7 +1034,7 @@ class KidFlixFragment : Fragment() {
         fun openEpisodes() {
             if (tabs.isEmpty() || browser.visibility == View.VISIBLE) return
             job?.cancel()
-            episodes.removeAllViews()
+            episodes.adapter = null
             hero.visibility = View.GONE
             browser.visibility = View.VISIBLE
             showStatus = notice
