@@ -42,8 +42,8 @@ class KidFlixFragment : Fragment() {
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
     private var job: Job? = null
-    private val cardWidth get() = ((resources.configuration.screenWidthDp - 172) / 3.75f).toInt().coerceAtLeast(100)
-    private val gridCardWidth get() = (resources.configuration.screenWidthDp - 172) / 4
+    private val cardWidth get() = ((resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28) / 3.75f).toInt().coerceAtLeast(100)
+    private val gridCardWidth get() = (resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28) / 4
     private val cardHeight get() = (cardWidth - 8) * 9 / 16
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
     private fun column() = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
@@ -74,50 +74,27 @@ class KidFlixFragment : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
-        val shell = LinearLayout(requireContext()).apply { setBackgroundColor(Color.rgb(19, 38, 66)) }
-        val rail = column().apply {
-            setBackgroundColor(ink)
-            setPadding(dp(10), dp(18), dp(10), dp(12))
-        }
-        shell.addView(rail, dp(144), -1)
-        rail.addView(label("KidFlix", 25f).apply {
-            setTextColor(mint)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), 0, 0, dp(16))
-        })
-        destinations.clear()
-        for (entry in Destination.values()) {
-            if (entry == Destination.SETTINGS) rail.addView(View(requireContext()), LinearLayout.LayoutParams(1, 0, 1f))
-            val item = button(entry.caption) { navigate(entry); focusContent() }
-            item.setOnKeyListener { _, key, event ->
-                val entries = Destination.values()
-                when (key) {
-                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (event.action == KeyEvent.ACTION_DOWN) {
-                            val step = if (key == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1
-                            entries.getOrNull(entry.ordinal + step)?.let { destinations[it]?.requestFocus() }
+        val shell = object : FrameLayout(requireContext()) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN &&
+                    !detailOpen && !rail.hasFocus()) {
+                    val current = findFocus()
+                    if (current != null && current !== searchField && current.tag != "featured") {
+                        val next = current.focusSearch(View.FOCUS_LEFT)
+                        if (next == null || next in destinations.values) {
+                            return destinations[model.destination]?.requestFocus() == true
                         }
-                        true
                     }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (event.action == KeyEvent.ACTION_DOWN) {
-                            focusContent()
-                        }
-                        true
-                    }
-                    else -> false
                 }
+                return super.dispatchKeyEvent(event)
             }
-            item.background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), tile(mint))
-                addState(intArrayOf(android.R.attr.state_selected), tile(Color.rgb(34, 114, 109)))
-                addState(intArrayOf(), tile(ink))
-            }
-            destinations[entry] = item
-            rail.addView(item)
-        }
+        }.apply { setBackgroundColor(Color.rgb(19, 38, 66)) }
         val stage = FrameLayout(requireContext())
-        shell.addView(stage, LinearLayout.LayoutParams(0, -1, 1f))
+        stage.isFocusableInTouchMode = true
+        shell.addView(stage, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(KidNavigationRail.WIDTH) })
+        rail = KidNavigationRail(requireContext(), destinations, ::chooseDestination, ::leaveRail)
+        shell.addView(rail.scrim, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(KidNavigationRail.WIDTH) })
+        shell.addView(rail, dp(KidNavigationRail.EXPANDED_WIDTH), -1)
         val content = column().apply { setPadding(dp(14), 0, dp(14), dp(10)) }
         searchField = EditText(requireContext()).apply {
             setSingleLine()
@@ -196,7 +173,26 @@ class KidFlixFragment : Fragment() {
     }
     private lateinit var searchField: EditText
     private var resettingSearch = false
-    private val destinations = mutableMapOf<Destination, Button>()
+    private val destinations = mutableMapOf<Destination, View>()
+    private lateinit var rail: KidNavigationRail
+    private var previousContent: View? = null
+
+    private fun chooseDestination(entry: Destination) {
+        val samePage = entry == model.destination && !model.canGoBack
+        if (!samePage) {
+            previousContent = null
+            navigate(entry)
+        }
+        leaveRail()
+    }
+
+    private fun leaveRail() {
+        val previous = previousContent
+        previousContent = null
+        if (previous?.isShown == true && previous.isAttachedToWindow && previous.requestFocus()) return
+        focusContent()
+        if (rail.hasFocus()) (scroll.parent.parent as View).requestFocus()
+    }
     private lateinit var scroll: ScrollView
 
     private var homeExpansion: Job? = null
@@ -207,13 +203,18 @@ class KidFlixFragment : Fragment() {
 
     private val detailOpen get() = model.detail.value is KidDetail.Film || model.detail.value is KidDetail.Series
 
-    private val browseFocusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
-        browseBack.isEnabled = detailOpen || model.canGoBack || body.hasFocus()
+    private val browseFocusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { old, current ->
+        val inside = current != null && current in destinations.values
+        if (inside && !rail.expanded && old?.isShown == true && old !in destinations.values) previousContent = old.takeUnless { it.tag == "startup" }
+        rail.expand(inside)
+
+        browseBack.isEnabled = inside || detailOpen || model.canGoBack || body.hasFocus()
     }
 
     override fun onViewCreated(view: View, state: Bundle?) {
         browseBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
+                if (rail.expanded) { leaveRail(); return }
                 if (!detailOpen) {
                     if (model.canGoBack) navigate(model.destination)
                     else if (!body.hasFocus()) navigate(Destination.HOME)
@@ -241,7 +242,7 @@ class KidFlixFragment : Fragment() {
         val name = model.collection
         if (name != null) collectionPage(name, model.collectionItems)
         else if (model.shelf == null && model.query.length < 3) home()
-        if (!detailOpen && startup?.isActive != true) destinations[model.destination]?.requestFocus()
+        if (!detailOpen && startup?.isActive != true) focusContent()
         model.detail.observe(viewLifecycleOwner) { detail ->
             when (detail) {
                 is KidDetail.Film -> moviePage(detail.title, detail.movie)
@@ -257,6 +258,8 @@ class KidFlixFragment : Fragment() {
         showStatus = null
         browseFocus = null
         returnToHero = null
+        previousContent = null
+        rail.dispose()
         destinations.clear()
         sections.clear()
         sectionPages = null
@@ -290,7 +293,7 @@ class KidFlixFragment : Fragment() {
                     frame.doOnPreDraw {
                         dismiss.run()
                         for (i in 0 until body.childCount) (body.getChildAt(i) as? RecyclerView)?.let(::activateShelf)
-                        destinations[model.destination]?.requestFocus()
+                        focusContent()
                         model.warmRemaining(watchAgain, firstGridPageSize())
                     }
                 } finally {
@@ -495,7 +498,7 @@ class KidFlixFragment : Fragment() {
             }
         }
         panel.setOnClickListener { model.select(items[index]) }
-        row.addView(panel, -1, (dp(resources.configuration.screenWidthDp - 172) * 9 / 16))
+        row.addView(panel, -1, (dp(resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28) * 9 / 16))
         panel.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) {
                 val height = (right - left - view.paddingLeft - view.paddingRight) * 9 / 16 + view.paddingTop + view.paddingBottom
