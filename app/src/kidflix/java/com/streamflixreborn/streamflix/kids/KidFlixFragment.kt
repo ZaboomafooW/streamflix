@@ -77,7 +77,7 @@ class KidFlixFragment : Fragment() {
         val shell = object : FrameLayout(requireContext()) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN &&
-                    !detailOpen && !rail.hasFocus()) {
+                    !rail.hasFocus()) {
                     val current = findFocus()
                     if (current != null && current !== searchField && current.tag != "featured") {
                         val next = current.focusSearch(View.FOCUS_LEFT)
@@ -89,7 +89,7 @@ class KidFlixFragment : Fragment() {
                 return super.dispatchKeyEvent(event)
             }
         }.apply { setBackgroundColor(Color.rgb(19, 38, 66)) }
-        val stage = FrameLayout(requireContext())
+        stage = FrameLayout(requireContext())
         stage.isFocusableInTouchMode = true
         shell.addView(stage, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(KidNavigationRail.WIDTH) })
         rail = KidNavigationRail(requireContext(), destinations, ::chooseDestination, ::leaveRail)
@@ -174,11 +174,17 @@ class KidFlixFragment : Fragment() {
     private lateinit var searchField: EditText
     private var resettingSearch = false
     private val destinations = mutableMapOf<Destination, View>()
+    private lateinit var stage: FrameLayout
     private lateinit var rail: KidNavigationRail
     private var previousContent: View? = null
 
     private fun chooseDestination(entry: Destination) {
-        val samePage = entry == model.destination && !model.canGoBack
+        val wasDetail = detailOpen
+        if (wasDetail) {
+            closeDetailPage()
+            browseFocus = null
+        }
+        val samePage = !wasDetail && entry == model.destination && !model.canGoBack
         if (!samePage) {
             previousContent = null
             navigate(entry)
@@ -191,7 +197,7 @@ class KidFlixFragment : Fragment() {
         previousContent = null
         if (previous?.isShown == true && previous.isAttachedToWindow && previous.requestFocus()) return
         focusContent()
-        if (rail.hasFocus()) (scroll.parent.parent as View).requestFocus()
+        if (rail.hasFocus()) stage.requestFocus()
     }
     private lateinit var scroll: ScrollView
 
@@ -222,12 +228,7 @@ class KidFlixFragment : Fragment() {
                     return
                 }
                 returnToHero?.let { it(); return }
-                job?.cancel()
-                val frame = requireView() as FrameLayout
-                frame.removeViewAt(1)
-                frame.getChildAt(0).visibility = View.VISIBLE
-                model.closeDetail()
-                showStatus = null
+                closeDetailPage()
                 browseFocus?.requestFocus()
                 browseFocus = null
                 isEnabled = model.canGoBack || body.hasFocus()
@@ -862,13 +863,22 @@ class KidFlixFragment : Fragment() {
         setTextColor(Color.WHITE)
     }
 
+    private fun closeDetailPage() {
+        job?.cancel()
+        stage.findViewWithTag<View>("detailPage")?.let(stage::removeView)
+        stage.getChildAt(0).visibility = View.VISIBLE
+        returnToHero = null
+        showStatus = null
+        model.closeDetail()
+    }
+
     private fun hero(name: String, backdrop: String?): Pair<FrameLayout, LinearLayout> {
-        val frame = requireView() as FrameLayout
-        browseFocus = frame.findFocus()
-        frame.getChildAt(0).visibility = View.GONE
+        browseFocus = stage.findFocus()
+        stage.getChildAt(0).visibility = View.GONE
         browseBack.isEnabled = true
         val layer = FrameLayout(requireContext()).apply { setBackgroundColor(ink) }
-        frame.addView(layer)
+        layer.tag = "detailPage"
+        stage.addView(layer)
         val hero = FrameLayout(requireContext())
         layer.addView(hero)
         val artwork = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
