@@ -125,17 +125,25 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         backgroundImages = viewModelScope.launch(Dispatchers.IO) {
             visitImages(prepared.highlights.drop(1).mapNotNull(::heroUrl)) { KidArtwork.prepare(context, it, true) }
             val home = listOf(repeats, prepared.catalog) + prepared.genres.values + prepared.shelves.values
-            prepareCards(home.flatMap { it.take(20) }.distinctBy { it.key })
+            prepareFiles(home.flatMap { row -> row.take(20).mapNotNull { artwork(it.key) } })
             for (movie in listOf(false, true)) prepareCards(prepared.tabs.getValue(movie to "Featured").await().take(pageSize))
             val brands = prepared.brands.await()
             visitImages((brands.channels.keys.take(pageSize) + brands.apps.keys.take(pageSize))
                 .mapNotNull(brands.images::get).distinct()) { KidArtwork.prepare(context, it) }
             for (tab in prepared.tabs.values) prepareCards(tab.await().take(pageSize))
-            visitImages((brands.images.values + prepared.catalog.mapNotNull { artwork(it.key) }).distinct()) { url ->
-                val glide = com.bumptech.glide.Glide.with(context)
-                if (KidArtwork.source(url) is java.io.File) return@visitImages
-                val target = glide.downloadOnly().load(url).priority(com.bumptech.glide.Priority.LOW).submit()
-                try { kotlinx.coroutines.runInterruptible { target.get() } } finally { glide.clear(target) }
+            prepareFiles(brands.images.values + prepared.catalog.mapNotNull { artwork(it.key) })
+        }
+    }
+
+    private suspend fun prepareFiles(urls: List<String>) {
+        val glide = com.bumptech.glide.Glide.with(context)
+        visitImages(urls.distinct()) { url ->
+            if (KidArtwork.source(url) is java.io.File) return@visitImages
+            val target = glide.downloadOnly().load(url).priority(com.bumptech.glide.Priority.LOW).submit()
+            try {
+                kotlinx.coroutines.runInterruptible { target.get() }
+            } finally {
+                glide.clear(target)
             }
         }
     }
