@@ -161,7 +161,7 @@ class KidFlixFragment : Fragment() {
         home()
     }
     private fun rememberSection() {
-        if (homeExpansion?.isActive == true) return
+        if (homeExpansion?.isActive == true || body.childCount == 0) return
         if (!model.canGoBack && model.destination in listOf(Destination.HOME, Destination.MOVIES, Destination.SHOWS, Destination.CHANNELS, Destination.APPS) && sectionPages === model.pages) {
             sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt), model.sort)
         }
@@ -396,6 +396,7 @@ class KidFlixFragment : Fragment() {
                 job = viewLifecycleOwner.lifecycleScope.launch {
                     brands = model.pages!!.brands.await()
                     if (model.destination == Destination.CHANNELS) channelCards() else appCards(body)
+                    if (stage.isFocused) body.requestFocus(View.FOCUS_FORWARD)
                 }
             }
             Destination.SEARCH -> Unit
