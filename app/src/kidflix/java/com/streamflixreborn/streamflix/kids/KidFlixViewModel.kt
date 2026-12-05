@@ -96,7 +96,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         }
         val science = titles.filter { "Science & Learning" in it.genres }
         val genres = linkedMapOf(
-            "Science & Learning" to sorted(science, "Featured"),
+            "Science & Learning" to FeaturedTitles.rankShelf(science, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), ::popularity),
             "Science & Learning – Newest Releases" to sorted(science, "Most Recent")
         )
         for (genre in KidCatalog.homeGenres) if (genre !in genres) {

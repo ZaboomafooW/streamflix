@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FeaturedTitlesTest {
+    @Test fun educationalShelvesBalanceAgeAndInterestWhenEveryReleaseIsOlder() {
+        fun title(id: Int, date: String) = KidTitle(id, "Title $id", null, Shelf("Test", false, "", emptySet()), date)
+        val newest = title(1, "2022-11-01")
+        val popular = title(2, "2021-11-01")
+        val classic = title(3, "1999-01-01")
+        val upcoming = title(4, "2030-01-01")
+        val scores = mapOf(1 to 5.0, 2 to 12.0, 3 to 40.0, 4 to 100.0)
+        assertEquals(listOf(popular, newest, classic), FeaturedTitles.rankShelf(
+            listOf(classic, upcoming, newest, popular), "2026-12-04") { scores.getValue(it.id) })
+    }
+
     @Test fun carouselWrapsBothPreviewsAndKeepsTheSelectedTitleInTheMiddle() {
         val items = (1..10).map { KidTitle(it, "Title $it", null, Shelf("Test", it % 2 == 1, "", emptySet()), "2025-01-01") }
         for (index in items.indices) {
