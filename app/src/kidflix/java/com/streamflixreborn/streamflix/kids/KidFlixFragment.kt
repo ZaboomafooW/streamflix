@@ -213,12 +213,17 @@ class KidFlixFragment : Fragment() {
         if (inside && !rail.expanded && old?.isShown == true && old !in destinations.values) previousContent = old.takeUnless { it.tag == "startup" }
         rail.expand(inside)
 
-        browseBack.isEnabled = inside || detailOpen || model.canGoBack || body.hasFocus()
+        browseBack.isEnabled = busyPanel != null || inside || detailOpen || model.canGoBack || body.hasFocus()
     }
 
     override fun onViewCreated(view: View, state: Bundle?) {
         browseBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
+                if (busyPanel != null) {
+                    if (openingTitle) model.closeDetail() else job?.cancel()
+                    hideBusy()
+                    return
+                }
                 if (rail.expanded) { leaveRail(); return }
                 if (!detailOpen) {
                     if (model.canGoBack) navigate(model.destination)
@@ -244,16 +249,19 @@ class KidFlixFragment : Fragment() {
         else if (model.shelf == null && model.query.length < 3) home()
         if (!detailOpen && startup?.isActive != true) focusContent()
         model.detail.observe(viewLifecycleOwner) { detail ->
+            if (detail != null && openingTitle) hideBusy()
             when (detail) {
                 is KidDetail.Film -> moviePage(detail.title, detail.movie)
                 is KidDetail.Series -> showPage(detail.title, detail.show)
-                KidDetail.Failed -> status.text = "Couldn’t load this title. Select it to retry."
+                KidDetail.Failed -> Toast.makeText(requireContext(), "Couldn’t open this title. Select it to retry.", Toast.LENGTH_LONG).show()
                 null -> Unit
             }
         }
     }
     override fun onDestroyView() {
         view?.viewTreeObserver?.removeOnGlobalFocusChangeListener(browseFocusListener)
+        if (openingTitle) model.closeDetail()
+        hideBusy(false)
         job?.cancel()
         showStatus = null
         browseFocus = null
@@ -542,7 +550,7 @@ class KidFlixFragment : Fragment() {
                 true
             }
         }
-        panel.setOnClickListener { model.select(items[index]) }
+        panel.setOnClickListener { openTitle(items[index]) }
         body.addView(panel, -1, cardHeight + dp(22))
         show(0, false)
     }
@@ -882,7 +890,7 @@ class KidFlixFragment : Fragment() {
             frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             addView(frame, dp(width - 8), dp((width - 8) * 9 / 16))
             setOnFocusChangeListener { _, focused -> caption.visibility = if (focused) View.VISIBLE else View.GONE }
-            setOnClickListener { model.select(tag as KidTitle) }
+            setOnClickListener { openTitle(tag as KidTitle) }
             setOnLongClickListener {
                 val title = tag as KidTitle
                 job?.cancel()
@@ -1160,12 +1168,59 @@ class KidFlixFragment : Fragment() {
         openHero()
     }
 
+    private var busyPanel: FrameLayout? = null
+    private var actionFocus: View? = null
+    private var openingTitle = false
+
+    private fun showBusy(message: String) {
+        val root = requireView() as FrameLayout
+        actionFocus = root.findFocus()
+        val overlay = FrameLayout(requireContext()).apply {
+            isFocusableInTouchMode = true
+            isClickable = true
+            setBackgroundColor(Color.argb(168, 9, 20, 35))
+            contentDescription = message
+            setOnKeyListener { _, key, _ -> key != KeyEvent.KEYCODE_BACK }
+        }
+        val pill = LinearLayout(requireContext()).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = tile(ink).apply { setStroke(dp(2), mint) }
+            setPadding(dp(22), dp(14), dp(22), dp(14))
+            addView(ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(mint) }, dp(32), dp(32))
+            addView(label(message, 20f).apply { setPadding(dp(14), 0, 0, 0) })
+        }
+        overlay.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        busyPanel = overlay
+        root.addView(overlay)
+        overlay.requestFocus()
+        android.util.Log.i("KidFlix", if (openingTitle) "Title loading start" else "Source loading start")
+    }
+
+    private fun hideBusy(restoreFocus: Boolean = true) {
+        val overlay = busyPanel ?: return
+        busyPanel = null
+        android.util.Log.i("KidFlix", if (openingTitle) "Title loading end" else "Source loading end")
+        openingTitle = false
+        (overlay.parent as? ViewGroup)?.removeView(overlay)
+        if (restoreFocus) actionFocus?.takeIf { it.isShown && it.isAttachedToWindow }?.requestFocus()
+        actionFocus = null
+    }
+
+    private fun openTitle(title: KidTitle) {
+        if (busyPanel != null) return
+        openingTitle = true
+        showBusy("Opening ${title.name}…")
+        if (!model.select(title)) hideBusy()
+    }
+
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
-        if (model.isHidden(title.key)) return
+        if (busyPanel != null || model.isHidden(title.key)) return
+        showBusy("Finding a playable source…")
         request {
+            try {
             val id = if (type is Video.Type.Episode) type.id else title.id.toString()
             (showStatus ?: status).text = "Finding a playable source for ${title.name}…"
-            val server = model.preferredServer(title, type)
+            val server = kotlinx.coroutines.withTimeoutOrNull(90000L) { model.preferredServer(title, type) }
             if (server == null) {
                 (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
                 return@request
@@ -1180,6 +1235,7 @@ class KidFlixFragment : Fragment() {
                 putParcelable("videoType", type)
             }
             findNavController().navigate(R.id.player, args)
+            } finally { hideBusy() }
         }
     }
 }

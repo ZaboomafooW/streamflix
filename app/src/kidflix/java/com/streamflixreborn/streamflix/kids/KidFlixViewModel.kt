@@ -336,13 +336,13 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         val repeats = sorted(completed.filterNot { hidden.contains(it.key) }, "Most Popular")
         return visible to repeats
     }
-    fun select(title: KidTitle) {
-        if (hidden.contains(title.key) || KidDiscovery.excluded(title.key) || KidPolicy.excluded(title.name, null, emptyList())) return
+    fun select(title: KidTitle): Boolean {
+        if (hidden.contains(title.key) || KidDiscovery.excluded(title.key) || KidPolicy.excluded(title.name, null, emptyList())) return false
         selection?.cancel()
         selection = viewModelScope.launch {
             try {
                 if (title.shelf.movie) {
-                    val m = TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES))
+                    val m = kotlinx.coroutines.withTimeout(20000L) { TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES)) }
                     val db = AppDatabase.getInstance(context)
                     withContext(Dispatchers.IO) {
                         db.movieDao().save(Movie(id=m.id.toString(), title=m.title, overview=m.overview, released=m.releaseDate,
@@ -350,7 +350,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
                     }
                     selected.value = KidDetail.Film(title, m)
                 } else {
-                    val tv = TMDb3.TvSeries.details(title.id, listOf(TMDb3.Params.AppendToResponse.Tv.EXTERNAL_IDS, TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING))
+                    val tv = kotlinx.coroutines.withTimeout(20000L) { TMDb3.TvSeries.details(title.id, listOf(TMDb3.Params.AppendToResponse.Tv.EXTERNAL_IDS, TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING)) }
                     val db = AppDatabase.getInstance(context)
                     withContext(Dispatchers.IO) {
                         db.tvShowDao().save(TvShow(id=tv.id.toString(), title=tv.name, overview=tv.overview, released=tv.firstAirDate,
@@ -360,9 +360,11 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
                     seasonNumber = 0
                     selected.value = KidDetail.Series(title, tv)
                 }
-            } catch (e: CancellationException) { throw e }
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) { selected.value = KidDetail.Failed }
+            catch (e: CancellationException) { throw e }
             catch (_: Exception) { selected.value = KidDetail.Failed }
         }
+        return true
     }
     fun closeDetail() {
         selection?.cancel()
