@@ -146,7 +146,6 @@ class KidFlixFragment : Fragment() {
     }
 
     private data class SectionView(val views: List<View>, val sort: String)
-    private var heroLoad: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     private var startup: Job? = null
     private val sections = mutableMapOf<Destination, SectionView>()
     private var sectionPages: KidFlixViewModel.BrowsePages? = null
@@ -421,10 +420,11 @@ class KidFlixFragment : Fragment() {
             body.addView(watching)
             body.addView(again)
             continueWatching(watching, again, catalog.associateBy { it.key })
-            addShelf("Newest Releases", catalog)
-            for ((genre, items) in pages.genres) {
-                addShelf(genre, items)
-            }
+            val homeRows = linkedMapOf<String, List<KidTitle>>()
+            homeRows.putAll(pages.genres.filterKeys { it.startsWith("Science & Learning") })
+            homeRows["Newest Releases"] = catalog
+            homeRows.putAll(pages.genres)
+            for ((name, items) in homeRows) addShelf(name, items)
             for ((section, preview) in pages.shelves) {
                 if (preview.isEmpty()) continue
                 body.addView(label(section.label, 20f))
@@ -433,7 +433,7 @@ class KidFlixFragment : Fragment() {
             val laidOut = kotlinx.coroutines.CompletableDeferred<Unit>()
             body.doOnPreDraw { laidOut.complete(Unit) }
             kotlinx.coroutines.withTimeoutOrNull(500L) { laidOut.await() }
-            val shelves = (listOf(catalog) + pages.genres.values + pages.shelves.values)
+            val shelves = (homeRows.values + pages.shelves.values)
                 .filter { it.isNotEmpty() }.iterator()
             val visible = buildList {
                 for (i in 0 until body.childCount) {
@@ -450,44 +450,87 @@ class KidFlixFragment : Fragment() {
 
     private fun featured(items: List<KidTitle>) {
         if (items.isEmpty()) return
-        val row = column()
         val panel = FrameLayout(requireContext()).apply {
             isFocusable = true
-            background = focusBackground()
-            clipToOutline = true
-            setPadding(dp(3), dp(3), dp(3), dp(3))
             tag = "featured"
+            background = tile(ink)
+            clipToOutline = true
         }
-        val image = ImageView(requireContext()).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        val width = dp(resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28)
+        val cardHeight = minOf(dp(resources.configuration.screenHeightDp * 35 / 100), width * 9 / 32)
+        val cardWidth = cardHeight * 16 / 9
+        val gap = dp(12)
+        class Slide {
+            val frame = FrameLayout(requireContext()).apply {
+                background = tile(Color.rgb(34, 57, 77))
+                clipToOutline = true
+            }
+            val name = label("", 20f).apply { gravity = Gravity.CENTER }
+            val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            var key: String? = null
+            init {
+                frame.addView(name, -1, -1)
+                frame.addView(image, -1, -1)
+                panel.addView(frame, FrameLayout.LayoutParams(cardWidth, cardHeight, Gravity.CENTER))
+            }
         }
-        panel.addView(image, -1, -1)
-        val fallback = label("", 32f).apply { gravity = Gravity.CENTER }
-        panel.addView(fallback, -1, -1)
+        val slides = List(3) { Slide() }
+        val fades = listOf(Gravity.LEFT, Gravity.RIGHT).map { edge ->
+            View(requireContext()).apply {
+                background = GradientDrawable(if (edge == Gravity.LEFT) GradientDrawable.Orientation.LEFT_RIGHT
+                    else GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(ink, Color.TRANSPARENT))
+                panel.addView(this, FrameLayout.LayoutParams(width / 5, -1, edge))
+            }
+        }
         val dots = LinearLayout(requireContext()).apply { gravity = Gravity.CENTER }
         repeat(items.size) {
             dots.addView(View(requireContext()), LinearLayout.LayoutParams(dp(5), dp(5)).apply {
                 setMargins(dp(2), 0, dp(2), 0)
             })
         }
+        panel.addView(dots, FrameLayout.LayoutParams(-1, dp(16), Gravity.BOTTOM))
         var index = 0
-        fun show(i: Int) {
+        fun show(i: Int, animate: Boolean = true) {
             index = (i + items.size) % items.size
-            val title = items[index]
-            panel.contentDescription = title.name
-            val url = model.heroUrl(title)
-            heroLoad?.cancel()
-            Glide.with(image).clear(image)
-            image.setImageDrawable(null)
-            fallback.text = title.name
-            panel.bringChildToFront(image)
-            panel.bringChildToFront(dots)
-            val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
-            heroLoad = ready
-            KidArtwork.bindHero(image, url) { ready.complete(Unit) }
-            for (position in items.indices) {
-                dots.getChildAt(position).background = tile(if (position == index) Color.WHITE else Color.GRAY)
+            val titles = (-1..1).map { items[(index + it + items.size) % items.size] }
+            val free = slides.toMutableList()
+            val assigned = titles.map { title -> free.firstOrNull { it.key == title.key }?.also { free.remove(it) } }
+            for (position in titles.indices) {
+                val slide = assigned[position] ?: free.removeAt(0)
+                val title = titles[position]
+                val offset = position - 1
+                val center = offset == 0
+                val x = offset * (cardWidth * 0.94f + gap)
+                val scale = if (center) 1f else 0.88f
+                val alpha = if (center) 1f else 0.58f
+                slide.frame.animate().cancel()
+                val reused = slide.key == title.key
+                if (!reused) {
+                    slide.key = title.key
+                    slide.name.text = title.name
+                    KidArtwork.bindHero(slide.image, model.heroUrl(title))
+                }
+                if (animate && reused) {
+                    slide.frame.animate().translationX(x).scaleX(scale).scaleY(scale).alpha(alpha).setDuration(150).start()
+                } else {
+                    slide.frame.translationX = x
+                    slide.frame.scaleX = scale
+                    slide.frame.scaleY = scale
+                    slide.frame.alpha = alpha
+                }
+                if (center) slide.frame.bringToFront()
             }
+            fades.forEach { it.bringToFront() }
+            dots.bringToFront()
+            panel.contentDescription = items[index].name
+            for (position in items.indices) dots.getChildAt(position).background = tile(if (position == index) mint else Color.GRAY)
+        }
+        panel.setOnFocusChangeListener { _, focused ->
+            panel.foreground = if (focused) GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(2), mint)
+            } else null
         }
         panel.setOnKeyListener { _, key, event ->
             if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) false
@@ -500,16 +543,8 @@ class KidFlixFragment : Fragment() {
             }
         }
         panel.setOnClickListener { model.select(items[index]) }
-        row.addView(panel, -1, (dp(resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28) * 9 / 16))
-        panel.addOnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft) {
-                val height = (right - left - view.paddingLeft - view.paddingRight) * 9 / 16 + view.paddingTop + view.paddingBottom
-                if (height > 0 && height != view.layoutParams.height) view.layoutParams = view.layoutParams.apply { this.height = height }
-            }
-        }
-        panel.addView(dots, FrameLayout.LayoutParams(-1, dp(20), Gravity.BOTTOM))
-        body.addView(row)
-        show(0)
+        body.addView(panel, -1, cardHeight + dp(22))
+        show(0, false)
     }
 
     private fun collectionPage(name: String, items: List<KidTitle>) {

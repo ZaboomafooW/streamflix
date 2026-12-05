@@ -40,20 +40,18 @@ internal object KidArtwork {
         request(Glide.with(view), view.context, url, hero, Priority.HIGH).into(view)
     }
 
-    fun bindHero(view: ImageView, url: String?, ready: () -> Unit) {
+    fun bindHero(view: ImageView, url: String?) {
         request(Glide.with(view), view.context, url, true, Priority.IMMEDIATE)
             .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
                 override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
                     target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>, first: Boolean): Boolean {
                     android.util.Log.w("KidFlix", "Hero artwork unavailable")
-                    ready()
                     return false
                 }
 
                 override fun onResourceReady(resource: android.graphics.Bitmap, model: Any,
                     target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>?,
                     dataSource: com.bumptech.glide.load.DataSource, first: Boolean): Boolean {
-                    ready()
                     return false
                 }
             }).into(view)
