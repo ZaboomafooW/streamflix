@@ -4,6 +4,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FeaturedTitlesTest {
+    @Test fun carouselWrapsBothPreviewsAndKeepsTheSelectedTitleInTheMiddle() {
+        val items = (1..10).map { KidTitle(it, "Title $it", null, Shelf("Test", it % 2 == 1, "", emptySet()), "2025-01-01") }
+        for (index in items.indices) {
+            val visible = FeaturedTitles.neighbors(items, index)
+            assertEquals(items[index], visible[1])
+            assertEquals(items[(index + 9) % 10], visible.first())
+            assertEquals(items[(index + 1) % 10], visible.last())
+        }
+        assertEquals(emptyList<KidTitle>(), FeaturedTitles.neighbors(emptyList(), 0))
+        assertEquals(List(3) { items.first() }, FeaturedTitles.neighbors(items.take(1), 0))
+    }
+
     @Test fun pageRankingsKeepTheirSlotsWithOverlappingMovieAndShowIds() {
         fun page(movie: Boolean) = FeaturedTitles.rank((1..10).map {
             KidTitle(it, "Title $it", null, Shelf("Test", movie, "", emptySet()),

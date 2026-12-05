@@ -500,7 +500,7 @@ class KidFlixFragment : Fragment() {
         var index = 0
         fun show(i: Int, animate: Boolean = true) {
             index = (i + items.size) % items.size
-            val titles = (-1..1).map { items[(index + it + items.size) % items.size] }
+            val titles = FeaturedTitles.neighbors(items, index)
             val free = slides.toMutableList()
             val assigned = titles.map { title -> free.firstOrNull { it.key == title.key }?.also { free.remove(it) } }
             for (position in titles.indices) {
