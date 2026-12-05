@@ -143,6 +143,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             val brands = prepared.brands.await()
             visitImages((brands.channels.keys.take(pageSize) + brands.apps.keys.take(pageSize))
                 .mapNotNull(brands.images::get).distinct()) { KidArtwork.prepare(context, it) }
+            KidCatalog.refreshInBackground()
             for (tab in prepared.tabs.values) prepareCards(tab.await().take(pageSize))
             prepareFiles(brands.images.values + prepared.catalog.mapNotNull { artwork(it.key) })
         }

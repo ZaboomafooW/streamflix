@@ -113,6 +113,8 @@ internal object KidDiscovery {
         return apps
     }
 
+    private val pbsSpecials = mapOf("Arthur\u0027s Perfect Christmas" to "2000", "Wild Kratts: A Creature Christmas" to "2015", "Curious George: A Halloween Boo Fest" to "2013")
+
     private fun inspect(movie: Boolean, id: Int): JSONObject? {
         val type = if (movie) "movie" else "tv"
         val ratingsField = if (movie) "release_dates" else "content_ratings"
@@ -126,7 +128,8 @@ internal object KidDiscovery {
         val memberships = KidCatalog.shelves.filter { shelf -> shelf.movie == movie &&
             shelf.ids.any { if (shelf.field == "with_companies") companies.any { c -> c.id == it } else it in networks } }
         val apps = servicesFor(d.optJSONObject("watch/providers"))
-        val pbsMovie = movie && "PBS KIDS" in apps && d.objects("genres").any { it.optInt("id") == 10751 }
+        val verifiedSpecial = pbsSpecials[name] == d.optString("release_date").take(4)
+        val pbsMovie = movie && (verifiedSpecial || ("PBS KIDS" in apps && d.objects("genres").any { it.optInt("id") == 10751 }))
         val channels = if (pbsMovie) memberships + KidCatalog.shelves.first { it.movie && it.brand == "PBS KIDS" } else memberships
         val rachel = !movie && KidPolicy.approvedEducator(id)
         val shelf = channels.firstOrNull() ?: KidCatalog.bundledShelf("$type/$id") ?: if (rachel) KidCatalog.shelves.first { it.brand == "Family Favorites" } else return null
@@ -135,7 +138,7 @@ internal object KidDiscovery {
         val usRatings = d.optJSONObject(ratingsField)?.objects("results").orEmpty().filter { it.optString("iso_3166_1") == "US" }
         val ratings = if (movie) usRatings.flatMap { it.objects("release_dates") }.map { it.optString("certification") }
             else usRatings.map { it.optString("rating") }
-        if (!KidPolicy.allowedRatings(ratings, movie, pbs = shelf.brand == "PBS KIDS", favorite = rachel)) return null
+        if (!KidPolicy.allowedRatings(ratings, movie, pbs = pbsMovie || shelf.brand == "PBS KIDS", favorite = rachel)) return null
         
         val categories = mutableListOf<String>()
         if (rachel || keywords.any { it.optString("name") in setOf("educational","science","mathematics") }) categories.add("Science & Learning")
@@ -208,6 +211,17 @@ internal object KidDiscovery {
                 }
             }
             try {
+                if (!prefs.getBoolean("pbsSpecialsResolved", false)) {
+                    var complete = true
+                    for ((title, year) in pbsSpecials) {
+                        val match = get("search/movie", mapOf("query" to title, "primary_release_year" to year,
+                            "include_adult" to "false"))?.objects("results")?.singleOrNull {
+                            it.optString("title") == title && it.optString("release_date").startsWith("$year-")
+                        }
+                        if (match == null) complete = false else save(true, match.getInt("id"))
+                    }
+                    if (complete) prefs.edit().putBoolean("pbsSpecialsResolved", true).apply()
+                }
                 val providers = get("watch/providers/movie", mapOf("watch_region" to "US"))?.objects("results").orEmpty()
                     .filter { it.optString("provider_name").lowercase(Locale.US) in setOf("pbs kids", "pbs kids amazon channel") }
                     .joinToString("|") { it.getInt("provider_id").toString() }

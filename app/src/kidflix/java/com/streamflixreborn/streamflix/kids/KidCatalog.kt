@@ -168,11 +168,11 @@ internal object KidCatalog {
     val ready by lazy {
         scope.async {
             snapshot = readSnapshot()
-            scope.launch {
-                if (KidDiscovery.refresh()) snapshot = readSnapshot()
-            }
         }
     }
+
+    private val refreshJob by lazy { scope.launch { if (KidDiscovery.refresh()) snapshot = readSnapshot() } }
+    fun refreshInBackground() { refreshJob.start() }
 
     suspend fun expand(shelf: Shelf, append: (KidTitle) -> Unit) {
         if (shelf.movie) return
