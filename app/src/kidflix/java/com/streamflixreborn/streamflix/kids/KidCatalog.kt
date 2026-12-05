@@ -15,7 +15,7 @@ internal data class Shelf(val brand: String, val movie: Boolean, val field: Stri
 }
 
 internal data class KidTitle(val id: Int, val name: String, val poster: String?, val shelf: Shelf, val releaseDate: String, val genres: List<String> = emptyList(), val channels: List<String> = emptyList()) {
-    fun belongsTo(section: Shelf) = shelf == section || (!section.movie && section.brand in channels)
+    fun belongsTo(section: Shelf) = shelf == section || (shelf.movie == section.movie && section.brand in channels)
     val key = (if (shelf.movie) "movie" else "tv") + "/$id"
 }
 
@@ -154,7 +154,10 @@ internal object KidCatalog {
 
     val catalog: List<KidTitle> get() {
         restoreCatalog()
-        return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).distinctBy { it.key }.filterNot { KidDiscovery.artworkUrl(it.key) == null || KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
+        return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).groupBy { it.key }.values.map { matches ->
+            val first = matches.first()
+            if (matches.size == 1) first else first.copy(channels = matches.flatMap { it.channels + it.shelf.brand }.distinct())
+        }.filterNot { KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
     }
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
