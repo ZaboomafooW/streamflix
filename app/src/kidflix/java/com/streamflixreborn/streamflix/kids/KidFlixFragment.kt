@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.core.view.doOnNextLayout
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -76,15 +77,9 @@ class KidFlixFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
         val shell = object : FrameLayout(requireContext()) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN &&
-                    !rail.hasFocus()) {
+                if (event.action == KeyEvent.ACTION_DOWN && !rail.hasFocus()) {
                     val current = findFocus()
-                    if (current != null && current !== searchField && current.tag != "featured") {
-                        val next = current.focusSearch(View.FOCUS_LEFT)
-                        if (next == null || next in destinations.values) {
-                            return destinations[model.destination]?.requestFocus() == true
-                        }
-                    }
+                    if (current != null && routeDirection(current, event.keyCode)) return true
                 }
                 return super.dispatchKeyEvent(event)
             }
@@ -337,7 +332,7 @@ class KidFlixFragment : Fragment() {
             Destination.HOME -> renderHome()
             Destination.SHOWS, Destination.MOVIES -> {
                 val movie = model.destination == Destination.MOVIES
-                val tabs = titleRow(singleStep = true)
+                val tabs = titleRow(singleStep = true).apply { tag = "sortTabs" }
                 val grids = FrameLayout(requireContext())
                 var activeGrid: LinearLayout? = null
                 var sortJob: Job? = null
@@ -345,7 +340,7 @@ class KidFlixFragment : Fragment() {
                 var selectedLetter: String? = null
                 var alphabetAction: (() -> Unit)? = null
                 var alphabetCaption = "Choose letter"
-                val letters = button("Choose letter") { alphabetAction?.invoke() }
+                val letters = button("Choose letter") { alphabetAction?.invoke() }.apply { tag = "letters" }
                 body.addView(tabs)
                 body.addView(letters)
                 body.addView(grids)
@@ -643,6 +638,106 @@ class KidFlixFragment : Fragment() {
         focusContent()
     }
 
+    private fun focusItem(list: RecyclerView, index: Int, focus: (View) -> Unit = { it.requestFocus() }) {
+        if (index !in 0 until (list.adapter?.itemCount ?: 0)) return
+        val attached = list.findViewHolderForAdapterPosition(index)
+        if (attached != null) {
+            focus(attached.itemView)
+            return
+        }
+        val origin = list.rootView.findFocus()
+        list.doOnNextLayout {
+            if (list.isShown && list.rootView.findFocus() === origin)
+                list.findViewHolderForAdapterPosition(index)?.itemView?.let(focus)
+        }
+        list.scrollToPosition(index)
+    }
+
+    private fun routeDirection(current: View, key: Int): Boolean {
+        val up = key == KeyEvent.KEYCODE_DPAD_UP
+        val down = key == KeyEvent.KEYCODE_DPAD_DOWN
+        val left = key == KeyEvent.KEYCODE_DPAD_LEFT
+        val right = key == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (!up && !down && !left && !right) return false
+        val parents = generateSequence(current) { it.parent as? View }.toList()
+        fun railFocus() { destinations[model.destination]?.requestFocus() }
+        val feed = parents.firstOrNull { it.tag == "homeFeed" } as? RecyclerView
+        if (feed != null) {
+            val row = feed.findContainingViewHolder(current)?.bindingAdapterPosition ?: return false
+            val strip = parents.firstOrNull { it.tag == "shelf" } as? RecyclerView
+            val col = strip?.findContainingViewHolder(current)?.bindingAdapterPosition ?: 0
+            if (up || down) {
+                focusItem(feed, row + if (up) -1 else 1) { item ->
+                    val next = item.findViewWithTag<RecyclerView>("shelf")
+                    if (next == null) item.findViewWithTag<View>("featured")?.requestFocus()
+                    else focusItem(next, col.coerceIn(0, ((next.adapter?.itemCount ?: 1) - 1).coerceAtLeast(0)))
+                }
+                return true
+            }
+            if (strip == null) return false
+            if (left && col == 0) railFocus() else focusItem(strip, col + if (left) -1 else 1)
+            return true
+        }
+        val tabs = body.findViewWithTag<LinearLayout>("sortTabs")
+        val letters = body.findViewWithTag<View>("letters")?.takeIf { it.isShown }
+        val grid = body.findViewWithTag<RecyclerView>("titleGrid")
+        if (grid != null && (current === letters || current === searchField || tabs in parents) && down) {
+            if (tabs in parents && letters != null) letters.requestFocus()
+            else {
+                val adapter = grid.adapter ?: return true
+                (0 until adapter.itemCount).firstOrNull { adapter.getItemViewType(it) == 0 }?.let { focusItem(grid, it) }
+            }
+            return true
+        }
+        if (grid != null && grid in parents) {
+            val manager = grid.layoutManager as androidx.recyclerview.widget.GridLayoutManager
+            val adapter = grid.adapter ?: return true
+            val pos = grid.findContainingViewHolder(current)?.bindingAdapterPosition ?: return true
+            if (pos < 0) return true
+            val spans = manager.spanSizeLookup
+            val count = manager.spanCount
+            val group = spans.getSpanGroupIndex(pos, count)
+            val col = spans.getSpanIndex(pos, count)
+            if (left || right) {
+                val target = pos + if (left) -1 else 1
+                if (left && col == 0) railFocus()
+                else if (target in 0 until adapter.itemCount && adapter.getItemViewType(target) == 0 &&
+                    spans.getSpanGroupIndex(target, count) == group) focusItem(grid, target)
+            } else {
+                var p = pos
+                val step = if (up) -1 else 1
+                do { p += step } while (p in 0 until adapter.itemCount &&
+                    (adapter.getItemViewType(p) != 0 || spans.getSpanGroupIndex(p, count) == group))
+                if (p in 0 until adapter.itemCount) {
+                    val newGroup = spans.getSpanGroupIndex(p, count)
+                    val first = p - spans.getSpanIndex(p, count)
+                    var target = first
+                    while (target < first + col && target + 1 < adapter.itemCount &&
+                        spans.getSpanGroupIndex(target + 1, count) == newGroup) target++
+                    focusItem(grid, target)
+                } else if (up) {
+                    val selected = tabs?.let { row -> (0 until row.childCount).map(row::getChildAt).firstOrNull { it.isSelected } ?: row.getChildAt(0) }
+                    (letters ?: selected ?: searchField.takeIf { it.isShown })?.requestFocus()
+                }
+            }
+            return true
+        }
+        val brand = parents.firstOrNull { it.tag == "brandRow" } as? LinearLayout
+        if (brand != null && (up || down)) {
+            val container = brand.parent as ViewGroup
+            val row = container.getChildAt(container.indexOfChild(brand) + if (up) -1 else 1) as? LinearLayout
+            if (row?.tag == "brandRow") row.getChildAt(brand.indexOfChild(current).coerceIn(0, row.childCount - 1))?.requestFocus()
+            return true
+        }
+        if (current === searchField || parents.any { it.tag == "detailPage" }) return false
+        val direction = when { up -> View.FOCUS_UP; down -> View.FOCUS_DOWN; left -> View.FOCUS_LEFT; else -> View.FOCUS_RIGHT }
+        if (current.focusSearch(direction) in destinations.values) {
+            if (left) railFocus()
+            return true
+        }
+        return false
+    }
+
     private fun titleRow(singleStep: Boolean = false) = object : LinearLayout(requireContext()) {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             val step = when (event.keyCode) {
@@ -663,7 +758,7 @@ class KidFlixFragment : Fragment() {
 
     private fun channelPage(brand: String) {
         val titles = brands!!.channels[brand].orEmpty()
-        val tabs = titleRow(singleStep = true)
+        val tabs = titleRow(singleStep = true).apply { tag = "sortTabs" }
         body.addView(tabs)
         val grid = column()
         body.addView(grid)
@@ -799,7 +894,7 @@ class KidFlixFragment : Fragment() {
                 add(GridItem(title))
             }
         }
-        val grid = RecyclerView(requireContext())
+        val grid = RecyclerView(requireContext()).apply { tag = "titleGrid" }
         val manager = object : androidx.recyclerview.widget.GridLayoutManager(requireContext(), 4) {
             override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
                 extraLayoutSpace[0] = height / 2
