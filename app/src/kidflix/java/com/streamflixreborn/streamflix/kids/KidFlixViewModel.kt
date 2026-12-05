@@ -119,10 +119,13 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     }
 
     private var backgroundImages: Job? = null
-    fun warmRemaining(repeats: List<KidTitle>, pageSize: Int) {
+    fun warmRemaining(watching: List<KidTitle>, repeats: List<KidTitle>, visible: List<KidTitle>, pageSize: Int) {
         val prepared = pages ?: return
         if (backgroundImages != null) return
         backgroundImages = viewModelScope.launch(Dispatchers.IO) {
+            prepareCards(watching)
+            prepareCards(repeats.take(4))
+            prepareCards(visible)
             visitImages(prepared.highlights.drop(1).mapNotNull(::heroUrl)) { KidArtwork.prepare(context, it, true) }
             val home = listOf(repeats, prepared.catalog) + prepared.genres.values + prepared.shelves.values
             prepareFiles(home.flatMap { row -> row.take(20).mapNotNull { artwork(it.key) } })
@@ -154,13 +157,18 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             launch {
                 while (true) {
                     val url = urls.getOrNull(next.getAndIncrement()) ?: break
-                    try { load(url) }
+                    try {
+                        if (kotlinx.coroutines.withTimeoutOrNull(6000L) { load(url); true } == null)
+                            android.util.Log.w("KidFlix", "Artwork prefetch timed out")
+                    }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { /* Other titles can still be prepared offline. */ }
                 }
             }
         }
     }
+
+    fun retryCatalog() = invalidatePages()
 
     private fun invalidatePages() {
         pages?.tabs?.values?.forEach { it.cancel() }

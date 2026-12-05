@@ -45,6 +45,7 @@ internal object KidArtwork {
             .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
                 override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
                     target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>, first: Boolean): Boolean {
+                    android.util.Log.w("KidFlix", "Hero artwork unavailable")
                     ready()
                     return false
                 }

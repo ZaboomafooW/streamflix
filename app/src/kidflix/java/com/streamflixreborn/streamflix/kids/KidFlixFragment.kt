@@ -283,22 +283,22 @@ class KidFlixFragment : Fragment() {
                 frame.addView(this, -1, -1)
                 requestFocus()
             }
-            val dismiss = Runnable {
-                if (intro.parent === frame) frame.removeView(intro)
-            }
+            android.util.Log.i("KidFlix", "Startup begin")
             startup = viewLifecycleOwner.lifecycleScope.launch {
                 try {
-                    model.awaitCatalog()
+                    kotlinx.coroutines.withTimeout(8000L) { model.awaitCatalog() }
+                    android.util.Log.i("KidFlix", "Catalog ready")
                     home()
-                    homeExpansion?.join()
-                    frame.doOnPreDraw {
-                        dismiss.run()
-                        for (i in 0 until body.childCount) (body.getChildAt(i) as? RecyclerView)?.let(::activateShelf)
-                        focusContent()
-                        model.warmRemaining(watchAgain, firstGridPageSize())
-                    }
+                    android.util.Log.i("KidFlix", "Home minimally ready")
+                } catch (error: Exception) {
+                    if (error is CancellationException && !isActive) throw error
+                    android.util.Log.w("KidFlix", "Catalog unavailable", error)
+                    body.removeAllViews()
+                    body.addView(button("Retry loading KidFlix") { model.retryCatalog(); home() })
                 } finally {
-                    if (!isActive) dismiss.run()
+                    if (intro.parent === frame) frame.removeView(intro)
+                    android.util.Log.i("KidFlix", "Splash dismissed")
+                    if (isActive && view === frame) focusContent()
                 }
             }
             return
@@ -407,6 +407,7 @@ class KidFlixFragment : Fragment() {
         }
     }
 
+    private var watchingTitles = emptyList<KidTitle>()
     private var watchAgain = emptyList<KidTitle>()
     private fun firstGridPageSize() = 4 * ((scroll.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
 
@@ -415,7 +416,6 @@ class KidFlixFragment : Fragment() {
             val pages = model.pages ?: return@launch
             val catalog = pages.catalog
             featured(pages.highlights)
-            heroLoad?.join()
             val watching = column()
             val again = column()
             body.addView(watching)
@@ -432,7 +432,7 @@ class KidFlixFragment : Fragment() {
             }
             val laidOut = kotlinx.coroutines.CompletableDeferred<Unit>()
             body.doOnPreDraw { laidOut.complete(Unit) }
-            laidOut.await()
+            kotlinx.coroutines.withTimeoutOrNull(500L) { laidOut.await() }
             val shelves = (listOf(catalog) + pages.genres.values + pages.shelves.values)
                 .filter { it.isNotEmpty() }.iterator()
             val visible = buildList {
@@ -444,7 +444,7 @@ class KidFlixFragment : Fragment() {
                     addAll(titles.take(count))
                 }
             }
-            model.prepareCards(visible)
+            model.warmRemaining(watchingTitles, watchAgain, visible, firstGridPageSize())
         }
     }
 
@@ -682,9 +682,11 @@ class KidFlixFragment : Fragment() {
     }
 
     private suspend fun continueWatching(section: LinearLayout, again: LinearLayout, catalog: Map<String, KidTitle>) {
-        val (visible, repeats) = withContext(Dispatchers.IO) { model.watchRows(catalog) }
-        model.prepareCards(visible)
-        model.prepareCards(repeats.take(4))
+        val history = kotlinx.coroutines.withTimeoutOrNull(4000L) {
+            withContext(Dispatchers.IO) { model.watchRows(catalog) }
+        }
+        val (visible, repeats) = history ?: (emptyList<KidTitle>() to emptyList())
+        watchingTitles = visible
         watchAgain = repeats
         if (repeats.isNotEmpty()) {
             again.addView(label("Watch Again", 20f))
