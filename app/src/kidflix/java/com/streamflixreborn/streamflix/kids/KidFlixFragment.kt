@@ -749,8 +749,15 @@ class KidFlixFragment : Fragment() {
     }
 
     private suspend fun continueWatching(section: LinearLayout, again: LinearLayout, catalog: Map<String, KidTitle>) {
-        val history = kotlinx.coroutines.withTimeoutOrNull(4000L) {
-            withContext(Dispatchers.IO) { model.watchRows(catalog) }
+        val history = try {
+            kotlinx.coroutines.withTimeoutOrNull(4000L) {
+                withContext(Dispatchers.IO) { model.watchRows(catalog) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w("KidFlix", "Watch history unavailable", error)
+            null
         }
         val (visible, repeats) = history ?: (emptyList<KidTitle>() to emptyList())
         watchingTitles = visible
@@ -1216,26 +1223,29 @@ class KidFlixFragment : Fragment() {
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
         if (busyPanel != null || model.isHidden(title.key)) return
         showBusy("Finding a playable source…")
+        val panel = busyPanel
         request {
             try {
-            val id = if (type is Video.Type.Episode) type.id else title.id.toString()
-            (showStatus ?: status).text = "Finding a playable source for ${title.name}…"
-            val server = kotlinx.coroutines.withTimeoutOrNull(90000L) { model.preferredServer(title, type) }
-            if (server == null) {
-                (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
-                return@request
+                val id = if (type is Video.Type.Episode) type.id else title.id.toString()
+                (showStatus ?: status).text = "Finding a playable source for ${title.name}…"
+                val server = kotlinx.coroutines.withTimeoutOrNull(90000L) { model.preferredServer(title, type) }
+                if (server == null) {
+                    (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
+                    return@request
+                }
+                if (model.isHidden(title.key)) return@request
+                val args = Bundle().apply {
+                    putString("id", id)
+                    putString("title", title.name)
+                    putString("subtitle", if (type is Video.Type.Episode) "S${type.season.number} E${type.number} · ${type.title.orEmpty()}" else "")
+                    putBoolean("restartFromBeginning", restart)
+                    putString("preferredServerName", server)
+                    putParcelable("videoType", type)
+                }
+                findNavController().navigate(R.id.player, args)
+            } finally {
+                if (busyPanel === panel) hideBusy()
             }
-            if (model.isHidden(title.key)) return@request
-            val args = Bundle().apply {
-                putString("id", id)
-                putString("title", title.name)
-                putString("subtitle", if (type is Video.Type.Episode) "S${type.season.number} E${type.number} · ${type.title.orEmpty()}" else "")
-                putBoolean("restartFromBeginning", restart)
-                putString("preferredServerName", server)
-                putParcelable("videoType", type)
-            }
-            findNavController().navigate(R.id.player, args)
-            } finally { hideBusy() }
         }
     }
 }
