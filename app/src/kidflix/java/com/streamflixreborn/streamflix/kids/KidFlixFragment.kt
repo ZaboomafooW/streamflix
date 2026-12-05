@@ -136,9 +136,7 @@ class KidFlixFragment : Fragment() {
         body = column()
         scroll = ScrollView(requireContext()).apply {
             addView(body)
-            setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int ->
-                for (i in 0 until body.childCount) (body.getChildAt(i) as? RecyclerView)?.let(::activateShelf)
-            }
+
         }
         content.addView(scroll)
         stage.addView(content)
@@ -414,50 +412,123 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private var watchingTitles = emptyList<KidTitle>()
-    private var watchAgain = emptyList<KidTitle>()
+    private data class HomeShelf(val name: String, val titles: List<KidTitle>, val more: (() -> Unit)?)
     private fun firstGridPageSize() = 4 * ((scroll.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
 
     private fun renderHome() {
-        homeExpansion = viewLifecycleOwner.lifecycleScope.launch {
-            val pages = model.pages ?: return@launch
-            val catalog = pages.catalog
-            featured(pages.highlights)
-            val watching = column()
-            val again = column()
-            body.addView(watching)
-            body.addView(again)
-            continueWatching(watching, again, catalog.associateBy { it.key })
-            val homeRows = linkedMapOf<String, List<KidTitle>>()
-            homeRows.putAll(pages.genres.filterKeys { it.startsWith("Science & Learning") })
-            homeRows["Newest Releases"] = catalog
-            homeRows.putAll(pages.genres)
-            for ((name, items) in homeRows) addShelf(name, items)
-            for ((section, preview) in pages.shelves) {
-                if (preview.isEmpty()) continue
-                body.addView(label(section.label, 20f))
-                feedRow(preview.take(20), section)
-            }
-            val laidOut = kotlinx.coroutines.CompletableDeferred<Unit>()
-            body.doOnPreDraw { laidOut.complete(Unit) }
-            kotlinx.coroutines.withTimeoutOrNull(500L) { laidOut.await() }
-            val shelves = (homeRows.values + pages.shelves.values)
-                .filter { it.isNotEmpty() }.iterator()
-            val visible = buildList {
-                for (i in 0 until body.childCount) {
-                    val row = body.getChildAt(i) as? RecyclerView ?: continue
-                    val titles = shelves.next()
-                    if (row.top >= scroll.height || row.bottom <= 0) continue
-                    val count = (row.width + dp(cardWidth) - 1) / dp(cardWidth)
-                    addAll(titles.take(count))
+        val pages = model.pages ?: return
+        val rows = mutableListOf<HomeShelf>()
+        fun add(name: String, titles: List<KidTitle>, more: () -> Unit) {
+            if (titles.isNotEmpty()) rows.add(HomeShelf(name, titles.take(20), more))
+        }
+        for ((name, titles) in pages.genres.filterKeys { it.startsWith("Science & Learning") })
+            add(name, titles) { collectionPage(name, titles) }
+        add("Newest Releases", pages.catalog) { collectionPage("Newest Releases", pages.catalog) }
+        for ((name, titles) in pages.genres.filterKeys { !it.startsWith("Science & Learning") })
+            add(name, titles) { collectionPage(name, titles) }
+        for ((shelf, titles) in pages.shelves) add(shelf.label, titles) { open(shelf, "") }
+
+        val hero = featured(pages.highlights)
+        val pool = RecyclerView.RecycledViewPool()
+        val positions = mutableMapOf<String, android.os.Parcelable?>()
+        val feed = RecyclerView(requireContext()).apply {
+            tag = "homeFeed"
+            itemAnimator = null
+            layoutManager = object : LinearLayoutManager(context) {
+                override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+                    extraLayoutSpace[0] = height
+                    extraLayoutSpace[1] = height
                 }
             }
-            model.warmRemaining(watchingTitles, watchAgain, visible, firstGridPageSize())
+        }
+        class ShelfHolder(val container: LinearLayout) : RecyclerView.ViewHolder(container) {
+            val heading = label("", 20f).apply {
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, dp(12), 0, dp(6))
+            }
+            var shelf: HomeShelf? = null
+            val strip = RecyclerView(container.context).apply {
+                layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false).apply { initialPrefetchItemCount = 5 }
+                setRecycledViewPool(pool)
+                setHasFixedSize(true)
+                itemAnimator = null
+                isNestedScrollingEnabled = false
+                tag = "shelf"
+            }
+            val cards = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                override fun getItemCount() = (shelf?.titles?.size ?: 0) + if (shelf?.more != null) 1 else 0
+                override fun getItemViewType(position: Int) = if (position < (shelf?.titles?.size ?: 0)) 0 else 1
+                override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
+                    val view = if (type == 0) TitleCard(cardWidth) else button("More") {}
+                    view.layoutParams = RecyclerView.LayoutParams(dp(cardWidth), dp(cardHeight + 8))
+                    return object : RecyclerView.ViewHolder(view) {}
+                }
+                override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                    val item = shelf ?: return
+                    if (position < item.titles.size) (holder.itemView as TitleCard).bind(item.titles[position])
+                    else holder.itemView.setOnClickListener { item.more?.invoke() }
+                }
+            }
+            init {
+                strip.adapter = cards
+                container.addView(heading)
+                container.addView(strip, -1, dp(cardHeight + 8))
+            }
+            fun bind(row: HomeShelf) {
+                if (row === shelf) return
+                shelf?.let { positions[it.name] = strip.layoutManager?.onSaveInstanceState() }
+                shelf = row
+                heading.text = row.name
+                cards.notifyDataSetChanged()
+                val saved = positions[row.name]
+                if (saved == null) (strip.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+                else strip.layoutManager?.onRestoreInstanceState(saved)
+            }
+        }
+        val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = rows.size + 1
+            override fun getItemViewType(position: Int) = if (position == 0) 1 else 0
+            override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
+                if (type == 0) ShelfHolder(column()) else object : RecyclerView.ViewHolder(FrameLayout(parent.context)) {}
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                if (holder is ShelfHolder) {
+                    val start = android.os.SystemClock.elapsedRealtimeNanos()
+                    holder.bind(rows[position - 1])
+                    if (android.util.Log.isLoggable("KidFlixPerf", android.util.Log.DEBUG))
+                        android.util.Log.d("KidFlixPerf", "Shelf bind ${rows[position - 1].name}: ${(android.os.SystemClock.elapsedRealtimeNanos()-start)/1000} us")
+                } else if (hero.parent !== holder.itemView) {
+                    (hero.parent as? ViewGroup)?.removeView(hero)
+                    (holder.itemView as FrameLayout).addView(hero)
+                }
+            }
+        }
+        feed.adapter = adapter
+        body.addView(feed, -1, scroll.height.takeIf { it > 0 } ?: dp(resources.configuration.screenHeightDp - 10))
+        feed.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (scroll.height > 0 && feed.layoutParams.height != scroll.height)
+                feed.layoutParams = feed.layoutParams.apply { height = scroll.height }
+        }
+        homeExpansion = viewLifecycleOwner.lifecycleScope.launch {
+            val history = try {
+                kotlinx.coroutines.withTimeoutOrNull(4000L) {
+                    withContext(Dispatchers.IO) { model.watchRows(pages.catalog.associateBy { it.key }) }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { android.util.Log.w("KidFlix", "Watch history unavailable", error); null }
+            val (watching, repeats) = history ?: (emptyList<KidTitle>() to emptyList())
+            val historyRows = buildList {
+                if (watching.isNotEmpty()) add(HomeShelf("Continue Watching", watching, null))
+                if (repeats.isNotEmpty()) add(HomeShelf("Watch Again", repeats.take(20)) { collectionPage("Watch Again", repeats) })
+            }
+            rows.addAll(0, historyRows)
+            if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(1, historyRows.size)
+            val visibleRows = (scroll.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
+            model.warmRemaining(watching, repeats, rows.take(visibleRows).flatMap { it.titles.take(4) }, firstGridPageSize())
         }
     }
 
-    private fun featured(items: List<KidTitle>) {
-        if (items.isEmpty()) return
+    private fun featured(items: List<KidTitle>): View {
+        if (items.isEmpty()) return View(requireContext()).apply { layoutParams = FrameLayout.LayoutParams(-1, 0) }
         val panel = FrameLayout(requireContext()).apply {
             isFocusable = true
             tag = "featured"
@@ -551,8 +622,9 @@ class KidFlixFragment : Fragment() {
             }
         }
         panel.setOnClickListener { openTitle(items[index]) }
-        body.addView(panel, -1, cardHeight + dp(22))
+        panel.layoutParams = FrameLayout.LayoutParams(-1, cardHeight + dp(22))
         show(0, false)
+        return panel
     }
 
     private fun collectionPage(name: String, items: List<KidTitle>) {
@@ -566,60 +638,6 @@ class KidFlixFragment : Fragment() {
         browseGrid(body, items.filterNot { model.isHidden(it.key) })
         browseBack.isEnabled = true
         focusContent()
-    }
-
-    private fun feedRow(initial: List<KidTitle>, section: Shelf? = null, parent: LinearLayout = body, moreAction: (() -> Unit)? = null) {
-        val items = initial
-        val list = object : RecyclerView(requireContext()) {
-            override fun focusSearch(focused: View, direction: Int): View? {
-                val target = super.focusSearch(focused, direction)
-                if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
-                    if (target == null || findContainingItemView(target) == null) return if (direction == View.FOCUS_LEFT) destinations[model.destination] ?: focused else focused
-                }
-                return target
-            }
-        }
-        val cards = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun getItemCount() = items.size + if (section == null && moreAction == null) 0 else 1
-            override fun getItemViewType(position: Int) = if (position < items.size) 0 else 1
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                val view = if (viewType == 0) TitleCard(cardWidth) else button("More") {
-                    if (moreAction != null) moreAction() else open(section, "")
-                }
-                view.layoutParams = RecyclerView.LayoutParams(dp(cardWidth), dp(cardHeight + 8))
-                return object : RecyclerView.ViewHolder(view) {}
-            }
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-                items.getOrNull(position)?.let { (holder.itemView as TitleCard).bind(it) }
-            }
-        }
-        list.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
-        list.isNestedScrollingEnabled = false
-        list.itemAnimator = null
-        list.setHasFixedSize(true)
-        var savedPosition: android.os.Parcelable? = null
-        list.tag = { nearby: Boolean ->
-            if (nearby && list.adapter == null) {
-                list.adapter = cards
-                list.layoutManager?.onRestoreInstanceState(savedPosition)
-            } else if (!nearby && list.adapter != null && !list.hasFocus()) {
-                savedPosition = list.layoutManager?.onSaveInstanceState()
-                list.adapter = null
-                list.recycledViewPool.clear()
-            }
-        }
-        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> activateShelf(list) }
-        list.setOnFocusChangeListener { _, focused -> if (focused && list.adapter == null) list.adapter = cards }
-        if (parent !== body) list.adapter = cards
-        parent.addView(list, -1, dp(cardHeight + 8))
-    }
-
-    private fun activateShelf(row: RecyclerView) {
-        if (row.height == 0 || row.parent !== body) return
-        val margin = if (startup?.isActive == true) 0 else maxOf(row.height, scroll.height)
-        val nearby = row.bottom >= scroll.scrollY - margin && row.top <= scroll.scrollY + scroll.height + margin
-        @Suppress("UNCHECKED_CAST")
-        (row.tag as? (Boolean) -> Unit)?.invoke(nearby)
     }
 
     private fun titleRow(singleStep: Boolean = false) = object : LinearLayout(requireContext()) {
@@ -638,15 +656,6 @@ class KidFlixFragment : Fragment() {
             }
             return true
         }
-    }
-
-    private fun addShelf(name: String, items: List<KidTitle>) {
-        if (items.isEmpty()) return
-        body.addView(label(name, 20f).apply {
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(12), 0, dp(6))
-        })
-        feedRow(items.take(20), moreAction = { collectionPage(name, items) })
     }
 
     private fun channelPage(brand: String) {
@@ -746,30 +755,6 @@ class KidFlixFragment : Fragment() {
             }
             parent.addView(row)
         }
-    }
-
-    private suspend fun continueWatching(section: LinearLayout, again: LinearLayout, catalog: Map<String, KidTitle>) {
-        val history = try {
-            kotlinx.coroutines.withTimeoutOrNull(4000L) {
-                withContext(Dispatchers.IO) { model.watchRows(catalog) }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            android.util.Log.w("KidFlix", "Watch history unavailable", error)
-            null
-        }
-        val (visible, repeats) = history ?: (emptyList<KidTitle>() to emptyList())
-        watchingTitles = visible
-        watchAgain = repeats
-        if (repeats.isNotEmpty()) {
-            again.addView(label("Watch Again", 20f))
-            feedRow(repeats.take(20), parent = again) { collectionPage("Watch Again", repeats) }
-        }
-        if (visible.isEmpty()) return
-        section.addView(label("Continue Watching", 20f).apply { setTypeface(null, Typeface.BOLD) })
-        feedRow(visible, parent = section)
-        section.visibility = View.VISIBLE
     }
 
     private fun input(label: String, value: String, save: (String) -> Unit) {

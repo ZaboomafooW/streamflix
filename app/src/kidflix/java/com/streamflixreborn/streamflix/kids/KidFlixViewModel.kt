@@ -68,6 +68,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     data class Brands(val channels: Map<String, List<KidTitle>>, val apps: Map<String, List<KidTitle>>, val images: Map<String, String>)
     val modes = listOf("Featured", "Most Recent", "Most Popular", "Alphabetical")
     private fun preparePages() = viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        val started = android.os.SystemClock.elapsedRealtime()
         KidCatalog.ready.await()
         val excluded = hidden.all.keys
         val source = KidCatalog.snapshot.orEmpty()
@@ -106,6 +107,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             genres,
             KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> titles.filter { it.belongsTo(shelf) } },
             brands)
+        android.util.Log.i("KidFlixPerf", "Prepared ${titles.size} catalog titles in ${android.os.SystemClock.elapsedRealtime() - started} ms")
         prepared
     }
     private var preparation = preparePages()
