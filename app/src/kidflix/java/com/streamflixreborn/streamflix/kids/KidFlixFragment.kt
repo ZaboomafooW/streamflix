@@ -903,7 +903,7 @@ class KidFlixFragment : Fragment() {
         }
         manager.spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int) = if (entries[position].title == null) 4 else 1
-        }.apply { isSpanIndexCacheEnabled = true }
+        }.apply { isSpanIndexCacheEnabled = true; isSpanGroupIndexCacheEnabled = true }
         grid.layoutManager = manager
         grid.itemAnimator = null
         grid.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -1132,6 +1132,21 @@ class KidFlixFragment : Fragment() {
                     val overview = label("", 14f)
                     init {
                         row.isFocusable = true
+                        row.setOnKeyListener { _, key, event ->
+                            if (event.action != KeyEvent.ACTION_DOWN) false else when (key) {
+                                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                    val index = available.indexOfFirst { it.seasonNumber == model.seasonNumber }
+                                    (seasons.getChildAt(index) as? ViewGroup)?.getChildAt(1)?.requestFocus()
+                                    true
+                                }
+                                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                    focusItem(episodes, bindingAdapterPosition + if (key == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+                                    true
+                                }
+                                KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                                else -> false
+                            }
+                        }
                         row.gravity = Gravity.CENTER_VERTICAL
                         row.background = StateListDrawable().apply {
                             addState(intArrayOf(android.R.attr.state_focused), tile(Color.rgb(34, 114, 109)))
@@ -1236,11 +1251,16 @@ class KidFlixFragment : Fragment() {
                 true
             } else false
         }
-        tabs.firstOrNull()?.setOnKeyListener { _, key, event ->
-            if (key == android.view.KeyEvent.KEYCODE_DPAD_UP && event.action == android.view.KeyEvent.ACTION_DOWN) {
-                openHero()
-                true
-            } else false
+        tabs.forEachIndexed { index, tab ->
+            tab.setOnKeyListener { _, key, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) false else when (key) {
+                    KeyEvent.KEYCODE_DPAD_UP -> { if (index == 0) openHero() else tabs[index - 1].requestFocus(); true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { tabs.getOrNull(index + 1)?.requestFocus(); true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { focusItem(episodes, 0); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> true
+                    else -> false
+                }
+            }
         }
         openHero()
     }
