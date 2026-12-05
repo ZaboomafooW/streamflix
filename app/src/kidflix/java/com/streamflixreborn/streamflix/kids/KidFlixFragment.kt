@@ -536,8 +536,8 @@ class KidFlixFragment : Fragment() {
             clipToOutline = true
         }
         val width = dp(resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28)
-        val cardHeight = minOf(dp(resources.configuration.screenHeightDp * 35 / 100), width * 9 / 32)
-        val cardWidth = cardHeight * 16 / 9
+        val cardWidth = width * 64 / 100
+        val cardHeight = cardWidth * 9 / 16
         val gap = dp(12)
         class Slide {
             val frame = FrameLayout(requireContext()).apply {
@@ -568,6 +568,12 @@ class KidFlixFragment : Fragment() {
             })
         }
         panel.addView(dots, FrameLayout.LayoutParams(-1, dp(16), Gravity.BOTTOM))
+        val focusRing = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(2), mint)
+        }
+        var centerFrame: FrameLayout? = null
         var index = 0
         fun show(i: Int, animate: Boolean = true) {
             index = (i + items.size) % items.size
@@ -597,26 +603,23 @@ class KidFlixFragment : Fragment() {
                     slide.frame.scaleY = scale
                     slide.frame.alpha = alpha
                 }
-                if (center) slide.frame.bringToFront()
+                slide.frame.foreground = if (center && panel.isFocused) focusRing else null
+                if (center) {
+                    centerFrame = slide.frame
+                    slide.frame.bringToFront()
+                }
             }
             fades.forEach { it.bringToFront() }
             dots.bringToFront()
             panel.contentDescription = items[index].name
             for (position in items.indices) dots.getChildAt(position).background = tile(if (position == index) mint else Color.GRAY)
         }
-        panel.setOnFocusChangeListener { _, focused ->
-            panel.foreground = if (focused) GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(2), mint)
-            } else null
-        }
+        panel.setOnFocusChangeListener { _, focused -> centerFrame?.foreground = if (focused) focusRing else null }
         panel.setOnKeyListener { _, key, event ->
             if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) false
             else {
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (key == KeyEvent.KEYCODE_DPAD_LEFT && index == 0) destinations[model.destination]?.requestFocus()
-                    else show(index + if (key == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                    show(index + if (key == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
                 }
                 true
             }
@@ -705,52 +708,39 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun brandGrid(parent: LinearLayout, names: List<String>, selectBrand: (String) -> Unit) {
-        val channels = model.destination == Destination.CHANNELS
-        val columns = if (channels) 3 else 4
+        val columns = 4
         val width = (resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28) / columns
-        val groups = if (channels) brands!!.channels else brands!!.apps
         names.chunked(columns).forEach { group ->
-            val row = titleRow()
+            val row = titleRow().apply { tag = "brandRow" }
             group.forEach { name ->
-                val card = column().apply {
+                val light = name in setOf("Disney", "Cartoon Network", "Universal / DreamWorks", "Nickelodeon", "Fox Kids / 4Kids TV")
+                val color = if (light) Color.rgb(225, 235, 241) else ink
+                val card = FrameLayout(requireContext()).apply {
                     isFocusable = true
-                    isClickable = true
-                    background = StateListDrawable().apply {
-                        addState(intArrayOf(android.R.attr.state_focused), tile(Color.rgb(32, 91, 89)).apply {
-                            setStroke(dp(3), mint)
-                        })
-                        addState(intArrayOf(), tile(if (channels) Color.rgb(32, 58, 84) else Color.rgb(36, 55, 72)))
+                    clipToOutline = true
+                    background = tile(color)
+                    foreground = StateListDrawable().apply {
+                        addState(intArrayOf(android.R.attr.state_focused), tile(Color.TRANSPARENT).apply { setStroke(dp(3), mint) })
                     }
-                    setPadding(dp(12), dp(10), dp(12), dp(8))
                     contentDescription = name
                     setOnClickListener { selectBrand(name) }
                 }
-                val mark = FrameLayout(requireContext()).apply { background = tile(ink) }
-                val url = brands!!.images[name]
-                if (url == null) {
-                    mark.addView(label(name.take(2).uppercase(), 23f).apply {
-                        gravity = Gravity.CENTER
-                        setTextColor(mint)
-                    })
-                } else {
+                val fallback = label(name, 17f).apply {
+                    gravity = Gravity.CENTER
+                    setTextColor(if (light) ink else Color.WHITE)
+                    setTypeface(null, Typeface.BOLD)
+                }
+                card.addView(fallback, -1, -1)
+                brands!!.images[name]?.let { url ->
                     val logo = ImageView(requireContext()).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
-                        setPadding(dp(10), dp(6), dp(10), dp(6))
+                        setPadding(dp(8), dp(5), dp(8), dp(5))
                     }
-                    mark.addView(logo)
-                    bindImage(logo, url)
+                    card.addView(logo, -1, -1)
+                    KidArtwork.bind(logo, url) { loaded -> fallback.visibility = if (loaded) View.INVISIBLE else View.VISIBLE }
                 }
-                card.addView(mark, LinearLayout.LayoutParams(-1, 0, 1f))
-                card.addView(label(name, 16f).apply {
-                    setTypeface(null, Typeface.BOLD)
-                    setSingleLine()
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(0, dp(4), 0, 0)
-                })
-                val count = groups[name].orEmpty().size
-                card.addView(label(if (count == 1) "1 title" else "$count titles", 12f).apply { setTextColor(mint) })
-                row.addView(card, LinearLayout.LayoutParams(dp(width - 12), dp(if (channels) 130 else 116)).apply {
-                    setMargins(dp(6), dp(5), dp(6), dp(5))
+                row.addView(card, LinearLayout.LayoutParams(dp(width - 10), dp((width - 10) * 9 / 16)).apply {
+                    setMargins(dp(5), dp(5), dp(5), dp(5))
                 })
             }
             parent.addView(row)

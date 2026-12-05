@@ -36,10 +36,28 @@ internal object KidArtwork {
             .override(if (hero) 1280 else context.resources.displayMetrics.widthPixels / 4)
             .dontTransform().dontAnimate().priority(priority)
 
-    fun bind(view: ImageView, url: String?, hero: Boolean = false) {
-        request(Glide.with(view), view.context, url, hero, Priority.HIGH).into(view)
+    fun bind(view: ImageView, url: String?, hero: Boolean = false, loaded: ((Boolean) -> Unit)? = null) {
+        val builder = request(Glide.with(view), view.context, url, hero, Priority.HIGH)
+        val measure = android.util.Log.isLoggable("KidFlixPerf", android.util.Log.DEBUG)
+        if (measure || loaded != null) {
+            val start = android.os.SystemClock.elapsedRealtime()
+            builder.listener(object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
+                override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
+                    target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>, first: Boolean): Boolean {
+                    loaded?.invoke(false)
+                    return false
+                }
+                override fun onResourceReady(resource: android.graphics.Bitmap, model: Any,
+                    target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>?,
+                    dataSource: com.bumptech.glide.load.DataSource, first: Boolean): Boolean {
+                    if (measure) android.util.Log.d("KidFlixPerf", "Artwork $dataSource in ${android.os.SystemClock.elapsedRealtime() - start} ms")
+                    loaded?.invoke(true)
+                    return false
+                }
+            })
+        }
+        builder.into(view)
     }
-
     fun bindHero(view: ImageView, url: String?) {
         request(Glide.with(view), view.context, url, true, Priority.IMMEDIATE)
             .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
