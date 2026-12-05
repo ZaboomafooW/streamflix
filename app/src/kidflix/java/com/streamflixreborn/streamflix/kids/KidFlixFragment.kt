@@ -688,28 +688,52 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun brandGrid(parent: LinearLayout, names: List<String>, selectBrand: (String) -> Unit) {
-        val columns = 4
-        val width = gridCardWidth
+        val channels = model.destination == Destination.CHANNELS
+        val columns = if (channels) 3 else 4
+        val width = (resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28) / columns
+        val groups = if (channels) brands!!.channels else brands!!.apps
         names.chunked(columns).forEach { group ->
             val row = titleRow()
             group.forEach { name ->
-                val cell = column().apply {
+                val card = column().apply {
                     isFocusable = true
-                    gravity = Gravity.CENTER
-                    background = focusBackground()
-                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    isClickable = true
+                    background = StateListDrawable().apply {
+                        addState(intArrayOf(android.R.attr.state_focused), tile(Color.rgb(32, 91, 89)).apply {
+                            setStroke(dp(3), mint)
+                        })
+                        addState(intArrayOf(), tile(if (channels) Color.rgb(32, 58, 84) else Color.rgb(36, 55, 72)))
+                    }
+                    setPadding(dp(12), dp(10), dp(12), dp(8))
                     contentDescription = name
                     setOnClickListener { selectBrand(name) }
                 }
+                val mark = FrameLayout(requireContext()).apply { background = tile(ink) }
                 val url = brands!!.images[name]
-                if (url != null) {
-                    val logo = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-                    cell.addView(logo, LinearLayout.LayoutParams(-1, 0, 1f))
+                if (url == null) {
+                    mark.addView(label(name.take(2).uppercase(), 23f).apply {
+                        gravity = Gravity.CENTER
+                        setTextColor(mint)
+                    })
+                } else {
+                    val logo = ImageView(requireContext()).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setPadding(dp(10), dp(6), dp(10), dp(6))
+                    }
+                    mark.addView(logo)
                     bindImage(logo, url)
                 }
-                cell.addView(label(name, 15f).apply { gravity = Gravity.CENTER })
-                row.addView(cell, LinearLayout.LayoutParams(dp(width - 8), dp((width - 8) * 9 / 16)).apply {
-                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                card.addView(mark, LinearLayout.LayoutParams(-1, 0, 1f))
+                card.addView(label(name, 16f).apply {
+                    setTypeface(null, Typeface.BOLD)
+                    setSingleLine()
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, dp(4), 0, 0)
+                })
+                val count = groups[name].orEmpty().size
+                card.addView(label(if (count == 1) "1 title" else "$count titles", 12f).apply { setTextColor(mint) })
+                row.addView(card, LinearLayout.LayoutParams(dp(width - 12), dp(if (channels) 130 else 116)).apply {
+                    setMargins(dp(6), dp(5), dp(6), dp(5))
                 })
             }
             parent.addView(row)

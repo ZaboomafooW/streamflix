@@ -45,6 +45,13 @@ internal class KidNavigationRail(
     private fun dp(value: Int) = (resources.displayMetrics.density * value + 0.5f).toInt()
 
     init {
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                val radius = dp(18) * fraction
+                outline.setRoundRect(-radius.toInt(), 0, bounds.right, view.height, radius)
+            }
+        }
+        clipToOutline = true
         orientation = VERTICAL
         setBackgroundColor(ink)
         setPadding(dp(6), dp(18), dp(6), dp(12))
@@ -131,6 +138,7 @@ internal class KidNavigationRail(
         fraction = value
         bounds.set(0, 0, dp(WIDTH) + ((width - dp(WIDTH)) * value).toInt(), height)
         clipBounds = bounds
+        invalidateOutline()
         scrim.alpha = 0.52f * value
         if (!expanded && value == 0f) scrim.visibility = INVISIBLE
     }
