@@ -794,7 +794,7 @@ class KidFlixFragment : Fragment() {
     private fun appCards(parent: LinearLayout) {
         val groups = brands!!.apps
         parent.addView(label("US streaming availability • JustWatch via TMDb", 14f))
-        brandGrid(parent, groups.keys.sorted()) { name -> collectionPage(name, groups.getValue(name)) }
+        brandGrid(parent, groups.keys.toList()) { name -> collectionPage(name, groups.getValue(name)) }
     }
     private fun channelCards(parent: LinearLayout = body) {
         val brands = brands!!.channels.keys.toList()

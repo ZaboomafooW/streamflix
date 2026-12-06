@@ -79,17 +79,18 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         }.toMap()
         val brands = viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val channels = linkedMapOf<String, MutableList<KidTitle>>()
-            val services = sortedMapOf<String, MutableList<KidTitle>>()
+            val services = listOf("Netflix", "Prime Video", "HBO Max", "Disney+", "Peacock", "PBS KIDS")
+                .associateWith { mutableListOf<KidTitle>() }
             for (title in titles) {
                 for (brand in (title.channels.map(::channelGroup) + channelName(title.shelf)).distinct())
                     channels.getOrPut(brand) { mutableListOf() }.add(title)
                 apps(title)?.let { names ->
-                    for (i in 0 until names.length()) services.getOrPut(names.getString(i)) { mutableListOf() }.add(title)
+                    for (i in 0 until names.length()) services[names.getString(i)]?.add(title)
                 }
             }
             val orderedChannels = KidCatalog.shelves.map(::channelName).distinct().sortedWith(
                 compareByDescending<String> { it == "PBS KIDS" }.thenByDescending { channels[it]?.firstOrNull()?.releaseDate.orEmpty() }.thenBy { it })
-            Brands(orderedChannels.associateWith { channels[it].orEmpty() }, services, readLogos())
+            Brands(orderedChannels.associateWith { channels[it].orEmpty() }, services.filterValues { it.isNotEmpty() }, readLogos())
         }
         val highlights = FeaturedTitles.carousel(tabs.getValue(true to "Featured").await(), tabs.getValue(false to "Featured").await())
         withContext(Dispatchers.IO) {
