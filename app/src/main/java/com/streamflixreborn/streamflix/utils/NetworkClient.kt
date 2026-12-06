@@ -3,14 +3,12 @@ package com.streamflixreborn.streamflix.utils
 import android.util.Log
 import android.webkit.CookieManager
 import okhttp3.ConnectionSpec
-import com.streamflixreborn.streamflix.BuildConfig
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.TlsVersion
-import okhttp3.logging.HttpLoggingInterceptor
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
@@ -48,30 +46,10 @@ object NetworkClient {
         }
     }
 
-    private val loggingInterceptor by lazy {
-        HttpLoggingInterceptor { message ->
-            Log.d(TAG, "[OkHttp] $message")
-        }.apply {
-            level = HttpLoggingInterceptor.Level.HEADERS
-        }
-    }
 
     val default: OkHttpClient by lazy { buildClient(DnsResolver.doh) }
     val systemDns: OkHttpClient by lazy { buildClient(Dns.SYSTEM) }
     val noRedirects: OkHttpClient by lazy { buildClient(DnsResolver.doh) { it.followRedirects(false).followSslRedirects(false) } }
-
-    val trustAll: OkHttpClient by lazy {
-        val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
-            override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
-            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
-        })
-        val sslContext = SSLContext.getInstance("TLS").apply { init(null, trustAllCerts, SecureRandom()) }
-        buildClient(DnsResolver.doh) {
-            it.sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
-              .hostnameVerifier { _, _ -> true }
-        }
-    }
 
     private fun buildClient(dns: Dns, customizer: ((OkHttpClient.Builder) -> Unit)? = null): OkHttpClient {
         val builder = OkHttpClient.Builder()
@@ -171,9 +149,6 @@ object NetworkClient {
             }
         }
 
-        if (BuildConfig.DEBUG) {
-            builder.addInterceptor(loggingInterceptor)
-        }
         customizer?.invoke(builder)
         return builder.build()
     }
