@@ -484,7 +484,12 @@ class KidFlixFragment : Fragment() {
             override fun getItemCount() = rows.size + 1
             override fun getItemViewType(position: Int) = if (position == 0) 1 else 0
             override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
-                if (type == 0) ShelfHolder(column()) else object : RecyclerView.ViewHolder(FrameLayout(parent.context)) {}
+                if (type == 0) ShelfHolder(column()) else object : RecyclerView.ViewHolder(
+                    FrameLayout(parent.context).apply {
+                        // Match the viewport so translated previews stay inside the header.
+                        layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hero.layoutParams.height)
+                    }
+                ) {}
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 if (holder is ShelfHolder) {
                     val start = android.os.SystemClock.elapsedRealtimeNanos()
@@ -553,7 +558,7 @@ class KidFlixFragment : Fragment() {
             View(requireContext()).apply {
                 background = GradientDrawable(if (edge == Gravity.LEFT) GradientDrawable.Orientation.LEFT_RIGHT
                     else GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(ink, Color.TRANSPARENT))
-                panel.addView(this, FrameLayout.LayoutParams(width / 5, -1, edge))
+                panel.addView(this, FrameLayout.LayoutParams(width / 9, -1, edge))
             }
         }
         val dots = LinearLayout(requireContext()).apply { gravity = Gravity.CENTER }
@@ -582,7 +587,7 @@ class KidFlixFragment : Fragment() {
                 val center = offset == 0
                 val x = offset * (cardWidth * 0.94f + gap)
                 val scale = if (center) 1f else 0.88f
-                val alpha = if (center) 1f else 0.58f
+                val alpha = if (center) 1f else 0.78f
                 slide.frame.animate().cancel()
                 val reused = slide.key == title.key
                 if (!reused) {
