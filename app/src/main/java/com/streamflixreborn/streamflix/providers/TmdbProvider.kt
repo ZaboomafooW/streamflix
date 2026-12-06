@@ -742,7 +742,12 @@ class TmdbProvider(override val language: String) : Provider {
         return people
     }
 
-    override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
+    override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> =
+        discoverServers(id, videoType) {}
+
+    internal suspend fun discoverServers(
+        id: String, videoType: Video.Type, publish: suspend (List<Video.Server>) -> Unit
+    ): List<Video.Server> {
         val servers = mutableListOf<Video.Server>()
         val lang = language.lowercase().substringBefore("-")
 
@@ -868,8 +873,9 @@ class TmdbProvider(override val language: String) : Provider {
                                     Log.d("StreamFlixES", "[NO MATCH] -> ${provider.name} did not find a valid match for '$targetTitle'")
                                     emptyList()
                                 }
-                            } catch (e: Exception) { 
-                                Log.e("StreamFlixES", "[PROVIDER ERROR] -> ${provider.name}: ${e.message}")
+                            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                throw cancel
+                            } catch (e: Exception) {
                                 emptyList() 
                             }
                         }
@@ -896,21 +902,6 @@ class TmdbProvider(override val language: String) : Provider {
                         }
                     }
 
-                    val dynamicServers = coroutineScope {
-                        val vidrockDeferred = async { discover("Vidrock") { VidrockExtractor().servers(videoType) } }
-                        val primeSrcDeferred = async { discover("PrimeSrc") { PrimeSrcExtractor().servers(videoType) } }
-                        val archive = async { discover("Internet Archive") { LinkedArchive.servers(videoType) } }
-                        val moflix = async { discover("Moflix") { MoflixExtractor().servers(videoType) } }
-                        val frembed = async { discover("Frembed") {
-                            FrembedExtractor(UserPreferences.getProviderCache(FrembedProvider, UserPreferences.PROVIDER_URL)).servers(videoType)
-                        } }
-                        val afterDark = async { discover("AfterDark") {
-                            AfterDarkExtractor(UserPreferences.getProviderCache(AfterDarkProvider, UserPreferences.PROVIDER_URL)).servers(videoType)
-                        } }
-                        listOf(vidrockDeferred, primeSrcDeferred, moflix, frembed, afterDark, archive).awaitAll().flatten()
-                    }
-                    servers.addAll(dynamicServers)
-
                     servers.add(MoviesapiExtractor().server(videoType))
                     servers.add(TwoEmbedExtractor().server(videoType))
                     servers.add(VidLinkExtractor().server(videoType))
@@ -921,6 +912,25 @@ class TmdbProvider(override val language: String) : Provider {
                     VideasyExtractor().server(videoType, "de")?.let(servers::add)
                     if (videoType is Video.Type.Movie) servers.add(EinschaltenExtractor().server(videoType))
                     servers.addAll(VidzeeExtractor().servers(videoType))
+                    publish(servers.toList())
+                    val dynamicServers = coroutineScope {
+                        suspend fun batch(name: String, lookup: suspend () -> List<Video.Server>): List<Video.Server> =
+                            discover(name, lookup).also { publish(it) }
+
+                        val vidrockDeferred = async { batch("Vidrock") { VidrockExtractor().servers(videoType) } }
+                        val primeSrcDeferred = async { batch("PrimeSrc") { PrimeSrcExtractor().servers(videoType) } }
+                        val archive = async { batch("Internet Archive") { LinkedArchive.servers(videoType) } }
+                        val moflix = async { batch("Moflix") { MoflixExtractor().servers(videoType) } }
+                        val frembed = async { batch("Frembed") {
+                            FrembedExtractor(UserPreferences.getProviderCache(FrembedProvider, UserPreferences.PROVIDER_URL)).servers(videoType)
+                        } }
+                        val afterDark = async { batch("AfterDark") {
+                            AfterDarkExtractor(UserPreferences.getProviderCache(AfterDarkProvider, UserPreferences.PROVIDER_URL)).servers(videoType)
+                        } }
+                        listOf(vidrockDeferred, primeSrcDeferred, moflix, frembed, afterDark, archive).awaitAll().flatten()
+                    }
+                    servers.addAll(dynamicServers)
+
                 } else {
                     // Preserve the existing global fallback set for non-English TMDb languages.
                     servers.addAll(listOf(
@@ -972,7 +982,7 @@ class TmdbProvider(override val language: String) : Provider {
 
     override suspend fun getVideo(server: Video.Server): Video {
         val url = server.src.ifEmpty { server.id }
-        Log.i("StreamFlixES", "[SERVER] -> Using: ${server.name} (URL: $url)")
+
         
         val video = when {
             server.video != null -> server.video!!

@@ -1,6 +1,9 @@
 package com.streamflixreborn.streamflix.utils
 
 import android.os.SystemClock
+import com.streamflixreborn.streamflix.providers.TmdbProvider
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DefaultDataSource
@@ -58,45 +61,53 @@ object ServerAvailability {
         val result = MutableStateFlow(Result())
         val job = scope.launch {
             try {
-                val candidates = kotlinx.coroutines.withTimeoutOrNull(60_000L) { provider.getServers(id, videoType) }
-                    ?: throw java.io.IOException("Source discovery timed out")
-                if (provider === SerienStreamProvider && candidates.any {
-                        android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
-                    }) {
-                    // These entries start the provider's existing interactive verification.
-                    result.value = Result(candidates, finished = true)
-                    return@launch
-                }
                 coroutineScope {
-                    candidates.distinctBy { it.id to it.name }.forEach { server ->
-                        launch {
-                            val video = slots.withPermit {
-                                try {
-                                    withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                        provider.getVideo(server)
-                                    }.also {
-                                        if (it == null) Log.w(TAG, "${server.name}: extraction timed out")
+                    val seen = mutableSetOf<Pair<String, String>>()
+                    channelFlow<List<Video.Server>> {
+                        val candidates = withTimeoutOrNull(60_000L) {
+                            if (provider is TmdbProvider) {
+                                provider.discoverServers(id, videoType) { send(it) }
+                            } else provider.getServers(id, videoType)
+                        } ?: throw java.io.IOException("Source discovery timed out")
+                        send(candidates)
+                    }.collect { candidates ->
+                        if (provider === SerienStreamProvider && candidates.any {
+                                android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
+                            }) {
+                            result.value = Result(candidates, finished = true)
+                            return@collect
+                        }
+                        candidates.forEach { server ->
+                            if (!seen.add(server.id to server.name)) return@forEach
+                            launch {
+                                val video = slots.withPermit {
+                                    try {
+                                        withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
+                                            provider.getVideo(server)
+                                        }.also {
+                                            if (it == null) Log.w(TAG, "${server.name}: extraction timed out")
+                                        }
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (error: Exception) {
+                                        Log.w(TAG, "${server.name}: extraction failed (${error.javaClass.simpleName})")
+                                        null
                                     }
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (error: Exception) {
-                                    Log.w(TAG, "${server.name}: extraction failed (${error.javaClass.simpleName})")
-                                    null
+                                } ?: return@launch
+
+                                if (video.source.isBlank()) {
+                                    Log.w(TAG, "${server.name}: empty media source")
+                                    return@launch
                                 }
-                            } ?: return@launch
 
-                            if (video.source.isBlank()) {
-                                Log.w(TAG, "${server.name}: empty media source")
-                                return@launch
-                            }
-
-                            val sources = sequenceOf(video) + video.alternateSources.asSequence()
-                            val working = sources.firstOrNull { candidate ->
-                                bufferSlot.withPermit { playable(server.name, candidate) }
-                            }
-                            if (working != null) {
-                                val checked = server.copy().also { it.video = working }
-                                result.update { it.copy(servers = it.servers + checked) }
+                                val sources = sequenceOf(video) + video.alternateSources.asSequence()
+                                val working = sources.firstOrNull { candidate ->
+                                    bufferSlot.withPermit { playable(server.name, candidate) }
+                                }
+                                if (working != null) {
+                                    val checked = server.copy().also { it.video = working }
+                                    result.update { it.copy(servers = it.servers + checked) }
+                                }
                             }
                         }
                     }
@@ -118,7 +129,7 @@ object ServerAvailability {
             .setDefaultRequestProperties(mapOf("User-Agent" to userAgent) + video.headers.orEmpty())
         val data = DefaultDataSource.Factory(context, http)
         val preloadManager = DefaultPreloadManager.Builder(context) {
-            DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(3_000L)
+            DefaultPreloadManager.PreloadStatus.TRACKS_SELECTED
         }
             .setMediaSourceFactory(DefaultMediaSourceFactory(data))
             .build()
