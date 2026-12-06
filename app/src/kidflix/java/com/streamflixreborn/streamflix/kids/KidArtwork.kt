@@ -58,21 +58,40 @@ internal object KidArtwork {
         }
         builder.into(view)
     }
-    fun bindHero(view: ImageView, url: String?) {
-        request(Glide.with(view), view.context, url, true, Priority.IMMEDIATE)
-            .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
-                override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
-                    target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>, first: Boolean): Boolean {
-                    android.util.Log.w("KidFlix", "Hero artwork unavailable")
-                    return false
-                }
+    fun bindTitle(view: ImageView, urls: List<String>, hero: Boolean) {
+        val manager = Glide.with(view)
+        if (urls.isEmpty()) {
+            manager.clear(view)
+            view.setImageDrawable(null)
+            return
+        }
+        val priority = if (hero) Priority.IMMEDIATE else Priority.HIGH
+        val start = android.os.SystemClock.elapsedRealtime()
+        val listener = object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
+            override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
+                target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>, first: Boolean): Boolean {
+                android.util.Log.w("KidFlix", "Artwork failed: $model")
+                return false
+            }
 
-                override fun onResourceReady(resource: android.graphics.Bitmap, model: Any,
-                    target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>?,
-                    dataSource: com.bumptech.glide.load.DataSource, first: Boolean): Boolean {
-                    return false
-                }
-            }).into(view)
+            override fun onResourceReady(resource: android.graphics.Bitmap, model: Any,
+                target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>?,
+                dataSource: com.bumptech.glide.load.DataSource, first: Boolean): Boolean {
+                if (android.util.Log.isLoggable("KidFlixPerf", android.util.Log.DEBUG))
+                    android.util.Log.d("KidFlixPerf", "Artwork $dataSource in ${android.os.SystemClock.elapsedRealtime() - start} ms")
+                return false
+            }
+        }
+        // Glide owns the entire fallback chain, including cancellation when the card is reused.
+        var fallback: com.bumptech.glide.RequestBuilder<android.graphics.Bitmap>? = null
+        for (url in urls.asReversed()) {
+            if (source(url) is java.io.File) {
+                fallback = request(manager, view.context, url, hero, priority).load(url)
+                    .diskCacheStrategy(DiskCacheStrategy.DATA).listener(listener).error(fallback)
+            }
+            fallback = request(manager, view.context, url, hero, priority).listener(listener).error(fallback)
+        }
+        fallback?.into(view)
     }
 
     suspend fun prepare(context: Context, url: String, hero: Boolean = false) {

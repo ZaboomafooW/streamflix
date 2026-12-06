@@ -593,7 +593,7 @@ class KidFlixFragment : Fragment() {
                 if (!reused) {
                     slide.key = title.key
                     slide.name.text = title.name
-                    KidArtwork.bindHero(slide.image, model.heroUrl(title))
+                    KidArtwork.bindTitle(slide.image, model.artworkChoices(title, true), true)
                 }
                 if (animate && reused) {
                     slide.frame.animate().translationX(x).scaleX(scale).scaleY(scale).alpha(alpha).setDuration(150).start()
@@ -952,10 +952,6 @@ class KidFlixFragment : Fragment() {
         visibility = View.GONE
     }
 
-    private fun bindImage(view: ImageView, url: String?) {
-        KidArtwork.bind(view, url)
-    }
-
     private inner class TitleCard(width: Int) : LinearLayout(requireContext()) {
         private val caption = titleCaption()
         private val name = label("", 16f).apply { gravity = Gravity.CENTER }
@@ -996,7 +992,7 @@ class KidFlixFragment : Fragment() {
             name.text = title.name
             caption.text = title.name
             contentDescription = title.name
-            bindImage(art, model.artwork(title.key))
+            KidArtwork.bindTitle(art, model.artworkChoices(title, false), false)
         }
     }
 

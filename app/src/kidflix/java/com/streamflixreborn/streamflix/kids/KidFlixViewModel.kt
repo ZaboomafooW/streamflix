@@ -94,7 +94,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         }
         val highlights = FeaturedTitles.carousel(tabs.getValue(true to "Featured").await(), tabs.getValue(false to "Featured").await())
         withContext(Dispatchers.IO) {
-            KidArtwork.indexExistingFiles(context, titles.mapNotNull { artwork(it.key) } + highlights.mapNotNull(::heroUrl))
+            KidArtwork.indexExistingFiles(context, titles.mapNotNull { artwork(it) } + highlights.mapNotNull(::heroUrl))
         }
         val science = titles.filter { "Science & Learning" in it.genres }
         val genres = linkedMapOf(
@@ -124,10 +124,10 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         }.toMap()
     }
 
-    fun heroUrl(title: KidTitle) = artwork(title.key)?.replace("/w780/", "/w1280/")
+    fun heroUrl(title: KidTitle) = artwork(title)?.replace("/w780/", "/w1280/")
 
     suspend fun prepareCards(titles: List<KidTitle>) {
-        visitImages(titles.mapNotNull { artwork(it.key) }.distinct()) { KidArtwork.prepare(context, it) }
+        visitImages(titles.mapNotNull { artwork(it) }.distinct()) { KidArtwork.prepare(context, it) }
     }
 
     private var backgroundImages: Job? = null
@@ -140,14 +140,14 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             prepareCards(visible)
             visitImages(prepared.highlights.drop(1).mapNotNull(::heroUrl)) { KidArtwork.prepare(context, it, true) }
             val home = listOf(repeats, prepared.catalog) + prepared.genres.values + prepared.shelves.values
-            prepareFiles(home.flatMap { row -> row.take(20).mapNotNull { artwork(it.key) } })
+            prepareFiles(home.flatMap { row -> row.take(20).mapNotNull { artwork(it) } })
             for (movie in listOf(false, true)) prepareCards(prepared.tabs.getValue(movie to "Featured").await().take(pageSize))
             val brands = prepared.brands.await()
             visitImages((brands.channels.keys.take(pageSize) + brands.apps.keys.take(pageSize))
                 .mapNotNull(brands.images::get).distinct()) { KidArtwork.prepare(context, it) }
             KidCatalog.refreshInBackground()
             for (tab in prepared.tabs.values) prepareCards(tab.await().take(pageSize))
-            prepareFiles(brands.images.values + prepared.catalog.mapNotNull { artwork(it.key) })
+            prepareFiles(brands.images.values + prepared.catalog.mapNotNull { artwork(it) })
         }
     }
 
@@ -282,7 +282,24 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         val images = EpisodeArtwork.lookup(tv.externalIds?.tvdbId, tv.externalIds?.imdbId)
         return episodes.associate { it.episodeNumber to images["${season.seasonNumber}/${EpisodeArtwork.key(it.name)}"] }
     }
-    fun artwork(key: String) = KidDiscovery.artworkUrl(key)
+    private fun imagePath(path: String?) = path?.takeIf { it.startsWith("/") }?.let {
+        "https://image.tmdb.org/t/p/w780$it"
+    }
+
+    private fun artwork(title: KidTitle) = KidDiscovery.artworkUrl(title.key)
+        ?: imagePath(browseInfo(title)?.optString("backdrop"))
+        ?: imagePath(metadata.optJSONObject(title.key)?.optString("backdrop"))
+        ?: imagePath(title.poster)
+
+    fun artworkChoices(title: KidTitle, hero: Boolean): List<String> {
+        val paths = listOfNotNull(
+            KidDiscovery.artworkUrl(title.key),
+            imagePath(browseInfo(title)?.optString("backdrop")),
+            imagePath(metadata.optJSONObject(title.key)?.optString("backdrop")),
+            imagePath(title.poster)
+        ).distinct()
+        return if (hero) paths.map { it.replace("/w780/", "/w1280/") } else paths
+    }
     fun sorted(items: List<KidTitle>, mode: String): List<KidTitle> {
         val popular = compareByDescending<KidTitle>(::popularity).then(KidCatalog.newestFirst)
         return when (mode) {
