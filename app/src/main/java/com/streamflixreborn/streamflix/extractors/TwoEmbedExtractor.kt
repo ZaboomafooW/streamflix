@@ -91,6 +91,7 @@ class TwoEmbedExtractor : Extractor() {
         override val mainUrl: String,
     ) : StreamWishExtractor() {
         override val name = "2Embed StreamWish"
+        override val readRenderedPlayer = true
 
         suspend fun extract(link: String, referer: String): Video {
             this.referer = referer

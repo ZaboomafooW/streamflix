@@ -113,6 +113,7 @@ open class StreamWishExtractor : Extractor() {
         "https://hanerix.com"
     )
 
+    protected open val readRenderedPlayer = false
     protected var referer = ""
     val context = StreamFlixApp.instance.applicationContext
 
@@ -124,29 +125,23 @@ open class StreamWishExtractor : Extractor() {
             }
         }
         val service = Service.build(mainUrl)
-        val redirectedUrl = resolveRedirectWithWebView(context, link, mainUrl)
-        val document = service.get(redirectedUrl, referer = referer)
-
-
-        val script = document.select("script").asSequence().map { it.data() }
-            .mapNotNull { js -> if (js.trimStart().startsWith("eval(")) JsUnpacker(js).unpack() else js }
-            .firstOrNull { it.contains(".m3u8") }
-            ?: throw Exception("Can't retrieve stream playlist")
-
-        val source = Regex("""(?:["']?hls(\d*)["']?|["']?file["']?)\s*[:=]\s*["']((?:https?://|/)[^"']+\.m3u8[^"']*)["']""")
-            .findAll(script)
-            .map { (it.groupValues[1].toIntOrNull() ?: 0) to it.groupValues[2] }
-            .sortedByDescending { it.first }
-            .map { it.second }
-            .firstOrNull()
-            ?: throw Exception("Can't retrieve m3u8")
-
-        val finalSource = if (source.startsWith("/")) {
-            val uri = Uri.parse(redirectedUrl)
-            "${uri.scheme}://${uri.host}$source"
-        } else {
-            source
+        val page = resolveRedirectWithWebView(context, link, mainUrl)
+        val redirectedUrl = page.url
+        val rendered = page.script?.let { StreamWishPlaylist.find(sequenceOf(it)) }
+        val match = rendered ?: run {
+            val document = service.get(redirectedUrl, referer = referer)
+            val scripts = document.select("script").asSequence().map { it.data() }.flatMap { js ->
+                sequence {
+                    yield(js)
+                    if (js.trimStart().startsWith("eval(")) JsUnpacker(js).unpack()?.let { yield(it) }
+                }
+            }
+            StreamWishPlaylist.find(scripts) ?: throw Exception("Can't retrieve stream playlist")
         }
+        val script = match.first
+        val finalSource = java.net.URI(redirectedUrl).resolve(match.second).toString()
+        if (readRenderedPlayer) android.util.Log.d("ServerAvailability",
+            if (rendered != null) "2Embed: rendered playlist found" else "2Embed: static playlist found")
 
         val subtitles =
             Regex("file:\\s*\"(.*?)\"(?:,label:\\s*\"(.*?)\")?,kind:\\s*\"(.*?)\"").findAll(
@@ -180,12 +175,12 @@ open class StreamWishExtractor : Extractor() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    suspend fun resolveRedirectWithWebView(context: Context, url: String, mainUrl: String): String =
+    private suspend fun resolveRedirectWithWebView(context: Context, url: String, mainUrl: String): PlayerPage =
         withContext(Dispatchers.Main) {
             val webView = WebView(context)
             val result = try {
                 withTimeoutOrNull(30000) {
-                    suspendCancellableCoroutine<String> { cont ->
+                    suspendCancellableCoroutine<PlayerPage> { cont ->
                         webView.settings.javaScriptEnabled = true
                         webView.settings.domStorageEnabled = true
 
@@ -195,16 +190,27 @@ open class StreamWishExtractor : Extractor() {
                                 request: WebResourceRequest?
                             ): Boolean {
                                 val newUrl = request?.url.toString()
-                                if (newUrl.contains(mainUrl) || newUrl.contains("/e/")) {
-                                    if (cont.isActive) cont.resume(newUrl)
+                                if (!readRenderedPlayer && (newUrl.contains(mainUrl) || newUrl.contains("/e/"))) {
+                                    if (cont.isActive) cont.resume(PlayerPage(newUrl))
                                     return true
                                 }
                                 return false
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
-                                if (url != null && (url.contains(mainUrl) || url.contains("/e/") || !url.contains("about:blank"))) {
-                                    if (cont.isActive) cont.resume(url)
+                                if (!cont.isActive || url == null || url == "about:blank") return
+                                if (!readRenderedPlayer || view == null) {
+                                    cont.resume(PlayerPage(url))
+                                    return
+                                }
+                                view.evaluateJavascript(
+                                    """Array.from(document.scripts, s => s.textContent)
+                                        .filter(s => /\.m3u8/i.test(s)).join('\n').slice(0, 524288)"""
+                                ) { json ->
+                                    if (cont.isActive) {
+                                        val script = runCatching { org.json.JSONTokener(json).nextValue() as? String }.getOrNull()
+                                        cont.resume(PlayerPage(url, script))
+                                    }
                                 }
                             }
                         }
@@ -216,9 +222,11 @@ open class StreamWishExtractor : Extractor() {
                 webView.stopLoading()
                 webView.destroy()
             }
-            result ?: url // Fallback to original URL if timeout
+            result ?: PlayerPage(url)
         }
 
+
+    private data class PlayerPage(val url: String, val script: String? = null)
 
     class UqloadsXyz : StreamWishExtractor() {
         override val name = "Uqloads"
