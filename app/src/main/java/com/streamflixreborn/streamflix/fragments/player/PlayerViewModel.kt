@@ -109,9 +109,11 @@ class PlayerViewModel(
         getSubtitles(episode)
     }
 
+    private val requests = PlaybackRequestSessionGate()
     private var discoveryProvider: Provider? = null
 
     private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false) {
+        val session = requests.beginDiscovery()
         discovery?.cancel()
         videoRequest?.cancel()
         failedServers.clear()
@@ -128,15 +130,17 @@ class PlayerViewModel(
         discovery = viewModelScope.launch {
             var started = false
             ServerAvailability.prefetch(provider, id, videoType, refresh).collect { result ->
-                val available = result.servers.filterNot { it in failedServers }
-                _availableServers.value = available
-                discoveryFinished.value = result.finished
-                if (!started && available.isNotEmpty()) {
-                    started = true
-                    _state.value = State.SuccessLoadingServers(available)
-                } else if (!started && result.finished) {
-                    _state.value = result.error?.let { State.FailedLoadingServers(it) }
-                        ?: State.SuccessLoadingServers(emptyList())
+                requests.runIfCurrent(session) {
+                    val available = result.servers.filterNot { it in failedServers }
+                    _availableServers.value = available
+                    discoveryFinished.value = result.finished
+                    if (!started && available.isNotEmpty()) {
+                        started = true
+                        _state.value = State.SuccessLoadingServers(available)
+                    } else if (!started && result.finished) {
+                        _state.value = result.error?.let { State.FailedLoadingServers(it) }
+                            ?: State.SuccessLoadingServers(emptyList())
+                    }
                 }
             }
         }
@@ -165,16 +169,19 @@ class PlayerViewModel(
 
     fun getVideo(server: Video.Server) {
         val provider = discoveryProvider ?: return
+        if (_availableServers.value.none { it === server }) return
         val subtitleName = UserPreferences.subtitleName
         val disableAutoSubtitles = UserPreferences.serverAutoSubtitlesDisabled
         if (server in failedServers) return
         videoRequest?.cancel()
+        val resolution = requests.beginResolution()
         val loading = State.LoadingVideo(server)
         _state.value = loading
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
             Log.d("PlayerViewModel", "Inizio estrazione video dal server: ${server.name}")
             try {
-                val video = server.video ?: provider.getVideo(server)
+                val original = server.video ?: provider.getVideo(server)
+                val video = original.copy(subtitles = original.subtitles.map { it.copy() })
                 if (video.source.isEmpty()) throw Exception("No source found")
 
                 // LOGICA SOTTOTITOLI GLOBALE: 
@@ -193,12 +200,12 @@ class PlayerViewModel(
                 }
 
                 Log.d("PlayerViewModel", "Estrazione video completata con successo")
-                _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server))
+                requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server)) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("PlayerViewModel", "Errore estrazione video: ", e)
-                _state.compareAndSet(loading, State.FailedLoadingVideo(e, server))
+                requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.FailedLoadingVideo(e, server)) }
             }
         }
     }
