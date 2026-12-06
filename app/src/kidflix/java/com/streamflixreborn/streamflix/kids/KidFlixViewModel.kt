@@ -118,6 +118,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
 
     private fun readLogos(): Map<String, String> {
         val logos = context.assets.open("kidflix_brand_logos.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        if (!logos.has("Peacock")) logos.put("Peacock", logos.optString("Peacock Premium"))
         return logos.keys().asSequence().mapNotNull { name ->
             logos.optString(name).takeIf { it.startsWith("/") }?.let { name to "https://image.tmdb.org/t/p/w300$it" }
         }.toMap()
