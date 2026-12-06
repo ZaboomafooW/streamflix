@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.fragments.player
 
+import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.utils.ServerAvailability
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.asStateFlow
@@ -108,6 +109,8 @@ class PlayerViewModel(
         getSubtitles(episode)
     }
 
+    private var discoveryProvider: Provider? = null
+
     private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false) {
         discovery?.cancel()
         videoRequest?.cancel()
@@ -117,7 +120,8 @@ class PlayerViewModel(
         lastId = id
         _availableServers.value = emptyList()
         _state.value = State.LoadingServers
-        val provider = UserPreferences.currentProvider ?: run {
+        discoveryProvider = UserPreferences.currentProvider
+        val provider = discoveryProvider ?: run {
             _state.value = State.FailedLoadingServers(IllegalStateException("No provider selected"))
             return
         }
@@ -160,37 +164,41 @@ class PlayerViewModel(
     }
 
     fun getVideo(server: Video.Server) {
+        val provider = discoveryProvider ?: return
+        val subtitleName = UserPreferences.subtitleName
+        val disableAutoSubtitles = UserPreferences.serverAutoSubtitlesDisabled
         if (server in failedServers) return
         videoRequest?.cancel()
-        _state.value = State.LoadingVideo(server)
+        val loading = State.LoadingVideo(server)
+        _state.value = loading
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
             Log.d("PlayerViewModel", "Inizio estrazione video dal server: ${server.name}")
             try {
-                val video = server.video ?: UserPreferences.currentProvider!!.getVideo(server)
+                val video = server.video ?: provider.getVideo(server)
                 if (video.source.isEmpty()) throw Exception("No source found")
 
                 // LOGICA SOTTOTITOLI GLOBALE: 
                 // Se il provider non ha già impostato un default (es. i "forced" in spagnolo),
                 // allora proviamo ad attivare l'ultimo sottotitolo usato dall'utente.
                 // MA: se siamo su un provider spagnolo e non ci sono forced, non dobbiamo attivare nulla.
-                val currentProviderLang = UserPreferences.currentProvider?.language ?: ""
+                val currentProviderLang = provider.language ?: ""
                 val hasDefaultAlready = video.subtitles.any { it.default }
 
                 if (!hasDefaultAlready && currentProviderLang != "es") {
-                    if (!(video.useServerSubtitleSetting && UserPreferences.serverAutoSubtitlesDisabled)) {
+                    if (!(video.useServerSubtitleSetting && disableAutoSubtitles)) {
                         video.subtitles
-                            .firstOrNull { it.label.startsWith(UserPreferences.subtitleName ?: "") }
+                            .firstOrNull { it.label.startsWith(subtitleName ?: "") }
                             ?.default = true
     		}
                 }
 
                 Log.d("PlayerViewModel", "Estrazione video completata con successo")
-                _state.emit(State.SuccessLoadingVideo(video, server))
+                _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("PlayerViewModel", "Errore estrazione video: ", e)
-                _state.emit(State.FailedLoadingVideo(e, server))
+                _state.compareAndSet(loading, State.FailedLoadingVideo(e, server))
             }
         }
     }
@@ -282,7 +290,7 @@ class PlayerViewModel(
         data object LoadingServers : State()
         data class SuccessLoadingServers(val servers: List<Video.Server>) : State()
         data class FailedLoadingServers(val error: Exception) : State()
-        data class LoadingVideo(val server: Video.Server) : State()
+        class LoadingVideo(val server: Video.Server) : State()
         data class SuccessLoadingVideo(val video: Video, val server: Video.Server) : State()
         data class FailedLoadingVideo(val error: Exception, val server: Video.Server) : State()
     }
