@@ -267,6 +267,27 @@ class KidFlixFragment : Fragment() {
         super.onDestroyView()
     }
     private var brands: KidFlixViewModel.Brands? = null
+    private suspend fun awaitHeroFrame(frame: ViewGroup) {
+        val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val observer = frame.viewTreeObserver
+        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+            val panel = frame.findViewWithTag<View>("featured")
+            if (panel != null && panel.isLaidOut && (-1..1).all {
+                    panel.findViewWithTag<ImageView>("hero:$it")?.drawable != null
+                }) ready.complete(Unit)
+            true
+        }
+        observer.addOnPreDrawListener(listener)
+        try {
+            val drawn = kotlinx.coroutines.withTimeoutOrNull(1800L) { ready.await() }
+            if (drawn == null) android.util.Log.w("KidFlix", "Hero frame timed out, continuing with title fallback")
+            else android.util.Log.i("KidFlix", "Hero and previews ready")
+        } finally {
+            if (observer.isAlive) observer.removeOnPreDrawListener(listener)
+            else frame.viewTreeObserver.removeOnPreDrawListener(listener)
+        }
+    }
+
     private fun home() {
         if (model.pages == null) {
             if (startup?.isActive == true) return
@@ -290,6 +311,9 @@ class KidFlixFragment : Fragment() {
                     android.util.Log.i("KidFlix", "Catalog ready")
                     home()
                     android.util.Log.i("KidFlix", "Home minimally ready")
+                    if (model.destination == Destination.HOME && !model.pages?.highlights.isNullOrEmpty()) {
+                        awaitHeroFrame(frame)
+                    }
                 } catch (error: Exception) {
                     if (error is CancellationException && !isActive) throw error
                     android.util.Log.w("KidFlix", "Catalog unavailable", error)
@@ -553,7 +577,9 @@ class KidFlixFragment : Fragment() {
                 panel.addView(frame, FrameLayout.LayoutParams(cardWidth, cardHeight, Gravity.CENTER))
             }
         }
-        val slides = List(3) { Slide() }
+        // Rebind only beyond the clipped edges. Both incoming previews are already mounted.
+        val slides = List(5) { Slide() }
+        val offsets = listOf(0, -1, 1, -2, 2)
         val fades = listOf(Gravity.LEFT, Gravity.RIGHT).map { edge ->
             View(requireContext()).apply {
                 background = GradientDrawable(if (edge == Gravity.LEFT) GradientDrawable.Orientation.LEFT_RIGHT
@@ -577,13 +603,14 @@ class KidFlixFragment : Fragment() {
         var index = 0
         fun show(i: Int, animate: Boolean = true) {
             index = (i + items.size) % items.size
-            val titles = FeaturedTitles.neighbors(items, index)
+            val titles = offsets.map { items[Math.floorMod(index + it, items.size)] }
             val free = slides.toMutableList()
             val assigned = titles.map { title -> free.firstOrNull { it.key == title.key }?.also { free.remove(it) } }
             for (position in titles.indices) {
                 val slide = assigned[position] ?: free.removeAt(0)
                 val title = titles[position]
-                val offset = position - 1
+                val offset = offsets[position]
+                slide.image.tag = "hero:$offset"
                 val center = offset == 0
                 val x = offset * (cardWidth * 0.94f + gap)
                 val scale = if (center) 1f else 0.88f
@@ -595,7 +622,7 @@ class KidFlixFragment : Fragment() {
                     slide.name.text = title.name
                     KidArtwork.bindTitle(slide.image, model.artworkChoices(title, true), true)
                 }
-                if (animate && reused) {
+                if (animate && reused && kotlin.math.abs(slide.frame.translationX - x) < cardWidth * 2.5f) {
                     slide.frame.animate().translationX(x).scaleX(scale).scaleY(scale).alpha(alpha).setDuration(150).start()
                 } else {
                     slide.frame.translationX = x
