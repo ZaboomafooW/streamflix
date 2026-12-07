@@ -55,6 +55,11 @@ class CategoryViewHolder(
             else -> null
         }
 
+    private var releaseSwiper: (() -> Unit)? = null
+    fun recycleSwiper() {
+        releaseSwiper?.invoke()
+        releaseSwiper = null
+    }
     fun bind(
         category: Category,
         onMovieClick: ((Movie) -> Unit)? = null,
@@ -62,6 +67,7 @@ class CategoryViewHolder(
         onMovieLongClick: ((Movie) -> Unit)? = null,
         onTvShowLongClick: ((TvShow) -> Unit)? = null,
     ) {
+        recycleSwiper()
         this.category = category
 
         when (_binding) {
@@ -132,7 +138,7 @@ class CategoryViewHolder(
     ) {
         binding.tvCategoryTitle.text = category.name
         val handler = Handler(Looper.getMainLooper())
-        handler.postDelayed(8_000) {
+        if (category.list.size > 1) handler.postDelayed(8_000) {
             binding.vpCategorySwiper.currentItem += 1
         }
 
@@ -165,7 +171,7 @@ class CategoryViewHolder(
             }
         }
 
-        binding.vpCategorySwiper.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+        val callback = object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 val indicatorPosition = when (position) {
                     0 -> category.list.lastIndex
@@ -177,7 +183,7 @@ class CategoryViewHolder(
                 }
 
                 handler.removeCallbacksAndMessages(null)
-                handler.postDelayed(8_000) {
+                if (category.list.size > 1) handler.postDelayed(8_000) {
                     binding.vpCategorySwiper.currentItem += 1
                 }
             }
@@ -196,7 +202,14 @@ class CategoryViewHolder(
                     }
                 }
             }
-        })
+        }
+        if (category.list.size > 1) {
+            binding.vpCategorySwiper.registerOnPageChangeCallback(callback)
+            releaseSwiper = {
+                handler.removeCallbacksAndMessages(null)
+                binding.vpCategorySwiper.unregisterOnPageChangeCallback(callback)
+            }
+        }
     }
 
     private fun displayTvSwiper(binding: ContentCategorySwiperTvBinding) {

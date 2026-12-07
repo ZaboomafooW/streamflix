@@ -132,6 +132,7 @@ class HomeTvFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        swiperHandler.removeCallbacksAndMessages(null)
         super.onDestroyView()
         appAdapter.onSaveInstanceState(binding.vgvHome)
         _binding = null
@@ -256,6 +257,7 @@ class HomeTvFragment : Fragment() {
         swiperHandler.removeCallbacksAndMessages(null)
         swiperHandler.postDelayed(object : Runnable {
             override fun run() {
+                if (_binding == null || !isResumed) return
                 if (isBackgroundPinned) {
                     swiperHandler.postDelayed(this, 8_000)
                     return
@@ -265,6 +267,7 @@ class HomeTvFragment : Fragment() {
                     .filterIsInstance<Category>()
                     .find { it.name == Category.FEATURED }
                     ?.let { category ->
+                        if (category.list.size < 2) return
                         category.selectedIndex = (category.selectedIndex + 1) % category.list.size
                         
                         val currentItem = category.list.getOrNull(category.selectedIndex)

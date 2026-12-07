@@ -657,6 +657,7 @@ class AppAdapter(
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        if (holder is CategoryViewHolder) holder.recycleSwiper()
         super.onViewRecycled(holder)
 
         val state = when (holder) {
