@@ -1275,6 +1275,10 @@ class PlayerTvFragment : Fragment() {
                     updatePlayerScale()
                 }
 
+                override fun onRenderedFirstFrame() {
+                    viewModel.firstFrame(server)
+                }
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                 viewModel.playing(server, isPlaying)
                     binding.pvPlayer.keepScreenOn = isPlaying

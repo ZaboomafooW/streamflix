@@ -47,11 +47,6 @@ class PlayerViewModel(
     private val discoveryFinished = MutableStateFlow(false)
     private var lastVideoType: Video.Type? = null
     private var lastId: String? = null
-    init {
-        getServers(videoType, id)
-        getSubtitles(videoType)
-    }
-
     fun playEpisode(direction: Direction) {
         val hasEpisode = when (direction) {
             Direction.PREVIOUS -> EpisodeManager.hasPreviousEpisode()
@@ -109,10 +104,22 @@ class PlayerViewModel(
         getSubtitles(episode)
     }
 
+    private var discoveryStarted = 0L
+    private var rendered = false
+
+    fun firstFrame(server: Video.Server) {
+        if (rendered || (_state.value as? State.SuccessLoadingVideo)?.server !== server) return
+        rendered = true
+        if (Log.isLoggable("Playback", Log.DEBUG)) {
+            Log.d("Playback", "event=first_frame elapsedMs=${android.os.SystemClock.elapsedRealtime() - discoveryStarted}")
+        }
+    }
+
     private val requests = PlaybackRequestSessionGate()
     private var discoveryProvider: Provider? = null
 
     private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false) {
+        discoveryStarted = android.os.SystemClock.elapsedRealtime()
         val session = requests.beginDiscovery()
         discovery?.cancel()
         videoRequest?.cancel()
@@ -148,6 +155,11 @@ class PlayerViewModel(
 
     private val confirmation = PlaybackConfirmationTracker()
     private var confirmationJob: Job? = null
+
+    init {
+        getServers(videoType, id)
+        getSubtitles(videoType)
+    }
 
     fun playing(server: Video.Server, active: Boolean) {
         val current = _state.value as? State.SuccessLoadingVideo ?: return
@@ -200,6 +212,7 @@ class PlayerViewModel(
         if ((_state.value as? State.LoadingVideo)?.server === server) return
         videoRequest?.cancel()
         confirmationJob?.cancel()
+        rendered = false
         confirmation.reset()
         val resolution = requests.beginResolution()
         val loading = State.LoadingVideo(server)

@@ -1071,6 +1071,10 @@ class PlayerMobileFragment : Fragment() {
                 }
             }
 
+            override fun onRenderedFirstFrame() {
+                viewModel.firstFrame(server)
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 viewModel.playing(server, isPlaying)
                 super.onIsPlayingChanged(isPlaying)
