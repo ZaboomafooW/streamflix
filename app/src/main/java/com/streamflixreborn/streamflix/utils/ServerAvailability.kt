@@ -43,6 +43,20 @@ object ServerAvailability {
     private const val EXTRACTION_TIMEOUT_MS = 35_000L
     private const val PRELOAD_TIMEOUT_MS = 15_000L
     private const val TAG = "ServerAvailability"
+    private fun diagnose(stage: String, error: Throwable) {
+        if (!Log.isLoggable(TAG, Log.WARN)) return
+        val causes = generateSequence(error) { it.cause }.take(8).toList()
+        val status = causes.filterIsInstance<retrofit2.HttpException>().firstOrNull()?.code() ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+        val kind = when {
+            status != null -> "http"
+            causes.any { it is java.net.SocketTimeoutException } -> "timeout"
+            causes.any { it is androidx.media3.common.ParserException } -> "format"
+            causes.any { it is IllegalArgumentException } -> "metadata"
+            causes.any { it is java.io.IOException } -> "transport"
+            else -> stage
+        }
+        Log.w(TAG, "stage=$stage kind=$kind status=$status cause=${causes.last().javaClass.simpleName}")
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(3)
@@ -78,6 +92,7 @@ object ServerAvailability {
         if (sessions.size >= 4) retire(sessions.remove(sessions.keys.first())!!)
         val result = MutableStateFlow(Result())
         val job = scope.launch {
+            var attempted = false
             try {
                 coroutineScope {
                     val seen = mutableSetOf<Pair<String, String>>()
@@ -97,30 +112,31 @@ object ServerAvailability {
                         }
                         candidates.forEach { server ->
                             if (!seen.add(server.id to server.name)) return@forEach
+                            attempted = true
                             launch {
                                 val video = slots.withPermit {
                                     try {
                                         withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
                                             provider.getVideo(server)
                                         }.also {
-                                            if (it == null) Log.w(TAG, "${server.name}: extraction timed out")
+                                            if (it == null && Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, "extraction timed out")
                                         }
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (error: Exception) {
-                                        Log.w(TAG, "${server.name}: extraction failed (${error.javaClass.simpleName})")
+                                        diagnose("extraction", error)
                                         null
                                     }
                                 } ?: return@launch
 
                                 if (video.source.isBlank()) {
-                                    Log.w(TAG, "${server.name}: empty media source")
+                                    if (Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, "empty media source")
                                     return@launch
                                 }
 
                                 val sources = sequenceOf(video) + video.alternateSources.asSequence()
                                 val working = sources.firstOrNull { candidate ->
-                                    bufferSlot.withPermit { playable(server.name, candidate) }
+                                    bufferSlot.withPermit { playable(candidate) }
                                 }
                                 if (working != null) {
                                     val checked = server.copy().also { it.video = working }
@@ -130,10 +146,11 @@ object ServerAvailability {
                         }
                     }
                 }
-                result.update { it.copy(finished = true) }
+                result.update { state -> state.copy(finished = true, error = if (attempted && state.servers.isEmpty()) java.io.IOException("All playback candidates failed") else state.error) }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
+                diagnose("discovery", error)
                 result.update { it.copy(finished = true, error = error) }
             }
         }
@@ -141,7 +158,7 @@ object ServerAvailability {
         return result
     }
 
-    private suspend fun playable(name: String, video: Video): Boolean = withContext(Dispatchers.Main.immediate) {
+    private suspend fun playable(video: Video): Boolean = withContext(Dispatchers.Main.immediate) {
         val context = StreamFlixApp.instance
         val http = PlaybackHttp.factory { video }
             .setDefaultRequestProperties(mapOf("User-Agent" to userAgent) + video.headers.orEmpty())
@@ -159,7 +176,7 @@ object ServerAvailability {
                 }
 
                 override fun onError(exception: PreloadException) {
-                    Log.w(TAG, "$name: preload failed (${exception.javaClass.simpleName}; cause=${exception.cause?.javaClass?.simpleName})")
+                    diagnose("validation", exception)
                     ready.complete(false)
                 }
             })
@@ -170,13 +187,13 @@ object ServerAvailability {
             preloadManager.add(mediaItem, 0)
             preloadManager.invalidate()
             val result = withTimeoutOrNull(PRELOAD_TIMEOUT_MS) { ready.await() }
-            if (result == null) Log.w(TAG, "$name: preload timed out")
-            if (result == true) Log.d(TAG, "$name: preload passed")
+            if (result == null && Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, "preload timed out")
+            if (result == true && Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "preload passed")
             result == true
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            Log.w(TAG, "$name: validation failed (${error.javaClass.simpleName})")
+            diagnose("validation", error)
             false
         } finally {
             preloadManager.release()
