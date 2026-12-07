@@ -69,10 +69,10 @@ class SearchTvFragment : Fragment() {
     private lateinit var voiceHelper: VoiceRecognitionHelper
 
     private fun switchProviderIfNeeded(providerName: String?) {
-        val targetName = providerName?.takeIf { it.isNotBlank() } ?: return
-        if (targetName == UserPreferences.currentProvider?.name) return
-
-        val targetProvider = Provider.providers.keys.find { it.name == targetName } ?: return
+        val current = UserPreferences.currentProvider
+        val targetProvider = resolveSearchResultProvider(providerName, current, Provider.providers.keys) { it.name } ?: return
+        if (targetProvider === current) return
+        val targetName = targetProvider.name
         UserPreferences.currentProvider = targetProvider
         Toast.makeText(
             requireContext(),
