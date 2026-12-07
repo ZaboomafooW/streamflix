@@ -90,7 +90,7 @@ class KidFlixFragment : Fragment() {
         rail = KidNavigationRail(requireContext(), destinations, ::chooseDestination, ::leaveRail)
         shell.addView(rail.scrim, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(KidNavigationRail.WIDTH) })
         shell.addView(rail, dp(KidNavigationRail.EXPANDED_WIDTH), -1)
-        val content = column().apply { setPadding(dp(14), 0, dp(14), dp(10)) }
+        val content = column().apply { setPadding(dp(14), 0, 0, 0) }
         searchField = EditText(requireContext()).apply {
             setSingleLine()
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
@@ -520,24 +520,33 @@ class KidFlixFragment : Fragment() {
                 else strip.layoutManager?.onRestoreInstanceState(saved)
             }
         }
-        val adapter = object : RecyclerView.Adapter<ShelfHolder>() {
-            override fun getItemCount() = rows.size
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ShelfHolder(column())
-            override fun onBindViewHolder(holder: ShelfHolder, position: Int) {
-                val start = android.os.SystemClock.elapsedRealtimeNanos()
-                holder.bind(rows[position])
-                if (android.util.Log.isLoggable("KidFlixPerf", android.util.Log.DEBUG))
-                    android.util.Log.d("KidFlixPerf", "Shelf bind ${rows[position].name}: ${(android.os.SystemClock.elapsedRealtimeNanos()-start)/1000} us")
+        val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = rows.size + 1
+            override fun getItemViewType(position: Int) = if (position == 0) 1 else 0
+            override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder =
+                if (type == 0) ShelfHolder(column()) else object : RecyclerView.ViewHolder(
+                    FrameLayout(parent.context).apply {
+                        // Match the viewport so translated previews stay inside the header.
+                        layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hero.layoutParams.height)
+                    }
+                ) {}
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                if (holder is ShelfHolder) {
+                    val start = android.os.SystemClock.elapsedRealtimeNanos()
+                    holder.bind(rows[position - 1])
+                    if (android.util.Log.isLoggable("KidFlixPerf", android.util.Log.DEBUG))
+                        android.util.Log.d("KidFlixPerf", "Shelf bind ${rows[position - 1].name}: ${(android.os.SystemClock.elapsedRealtimeNanos()-start)/1000} us")
+                } else if (hero.parent !== holder.itemView) {
+                    (hero.parent as? ViewGroup)?.removeView(hero)
+                    (holder.itemView as FrameLayout).addView(hero)
+                }
             }
         }
         feed.adapter = adapter
-        val headerHeight = hero.layoutParams.height
-        body.addView(hero, -1, headerHeight)
-        body.addView(feed, -1, ((scroll.height.takeIf { it > 0 } ?: dp(resources.configuration.screenHeightDp - 10)) - headerHeight).coerceAtLeast(1))
+        body.addView(feed, -1, scroll.height.takeIf { it > 0 } ?: dp(resources.configuration.screenHeightDp))
         feed.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val available = scroll.height - headerHeight
-            if (available > 0 && feed.layoutParams.height != available)
-                feed.layoutParams = feed.layoutParams.apply { height = available }
+            if (scroll.height > 0 && feed.layoutParams.height != scroll.height)
+                feed.layoutParams = feed.layoutParams.apply { height = scroll.height }
         }
         homeExpansion = viewLifecycleOwner.lifecycleScope.launch {
             val history = try {
@@ -552,7 +561,7 @@ class KidFlixFragment : Fragment() {
                 if (repeats.isNotEmpty()) add(HomeShelf("Watch Again", repeats.take(20), { collectionPage("Watch Again", repeats) }))
             }
             rows.addAll(0, historyRows)
-            if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(0, historyRows.size)
+            if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(1, historyRows.size)
             val visibleRows = (scroll.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
             val count = (feed.width.coerceAtLeast(dp(cardWidth)) + dp(cardWidth) - 1) / dp(cardWidth)
             model.warmRemaining(watching, repeats.take(count), rows.take(visibleRows).flatMap { it.titles.take(count) }, firstGridPageSize())
@@ -561,7 +570,7 @@ class KidFlixFragment : Fragment() {
             brands = channels
             if (channels.channels.isNotEmpty()) {
                 rows.add(HomeShelf("Channels", emptyList(), null, channels.channels.keys.toList()))
-                adapter.notifyItemInserted(rows.lastIndex)
+                adapter.notifyItemInserted(rows.size)
             }
         }
     }
@@ -575,8 +584,8 @@ class KidFlixFragment : Fragment() {
             clipToOutline = true
         }
         val width = dp(resources.configuration.screenWidthDp - KidNavigationRail.WIDTH - 28)
-        val cardWidth = width * 36 / 100
-        val cardHeight = dp(resources.configuration.screenHeightDp / 4 - 22)
+        val cardWidth = width * 64 / 100
+        val cardHeight = cardWidth * 9 / 16
         val gap = dp(12)
         class Slide {
             val frame = FrameLayout(requireContext()).apply {
@@ -716,21 +725,10 @@ class KidFlixFragment : Fragment() {
         fun railFocus() { destinations[model.destination]?.requestFocus() }
         if (current.tag == "featured" && up) return body.findViewWithTag<View>("homeSettings")?.requestFocus() == true
         if (current.tag == "homeSettings" && (down || left)) return body.findViewWithTag<View>("featured")?.requestFocus() == true
-        if (current.tag == "featured" && down) {
-            body.findViewWithTag<RecyclerView>("homeFeed")?.let { list ->
-                if ((list.adapter?.itemCount ?: 0) > 0) focusItem(list, 0) { item ->
-                    item.findViewWithTag<RecyclerView>("shelf")?.let { focusItem(it, 0) }
-                }
-            }
-            return true
-        }
         val feed = parents.firstOrNull { it.tag == "homeFeed" } as? RecyclerView
         if (feed != null) {
             val row = feed.findContainingViewHolder(current)?.bindingAdapterPosition ?: return false
-            if (up && row == 0) {
-                body.findViewWithTag<View>("featured")?.requestFocus() ?: railFocus()
-                return true
-            }
+            if (up && row == 0) return true
             val strip = parents.firstOrNull { it.tag == "shelf" } as? RecyclerView
             val col = strip?.findContainingViewHolder(current)?.bindingAdapterPosition ?: 0
             if (up || down) {
@@ -987,18 +985,29 @@ class KidFlixFragment : Fragment() {
                 else (holder.itemView as TextView).text = entry.heading
             }
         }
-        parent.addView(grid, -1, (scroll.height - dp(52)).coerceAtLeast(dp(160)))
-        grid.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (grid.isShown) {
-                val bounds = android.graphics.Rect()
-                grid.getDrawingRect(bounds)
-                body.offsetDescendantRectToMyCoords(grid, bounds)
-                val available = scroll.height - bounds.top
-                if (available > dp(120) && available != grid.layoutParams.height) {
+        val viewport = scroll
+        val container = body
+        parent.addView(grid, -1, viewport.height.coerceAtLeast(dp(160)))
+        // Measure after ancestors have positioned the tabs and any alphabet controls.
+        val fit = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            if (grid.isShown && grid.isAttachedToWindow && grid.adapter?.itemCount != 0) {
+                val bounds = android.graphics.Rect(0, 0, grid.width, grid.height)
+                container.offsetDescendantRectToMyCoords(grid, bounds)
+                val available = viewport.height - bounds.top
+                if (available > 0 && grid.layoutParams.height != available)
                     grid.layoutParams = grid.layoutParams.apply { height = available }
-                }
             }
         }
+        grid.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.viewTreeObserver.addOnGlobalLayoutListener(fit)
+            }
+            override fun onViewDetachedFromWindow(v: View) {
+                v.viewTreeObserver.removeOnGlobalLayoutListener(fit)
+            }
+        })
+        if (grid.isAttachedToWindow) grid.viewTreeObserver.addOnGlobalLayoutListener(fit)
+        if (entries.isEmpty()) grid.visibility = View.GONE
     }
     private fun artwork(image: ImageView, url: String?) {
         Glide.with(image).load(KidArtwork.source(url)).dontAnimate().into(image)
