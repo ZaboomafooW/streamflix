@@ -2,6 +2,7 @@ package com.streamflixreborn.streamflix.fragments.player
 
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import com.streamflixreborn.streamflix.utils.TMDb3
+import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.utils.PublisherEpisodes
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -260,6 +261,9 @@ class PlayerTvFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        if (BuildConfig.FLAVOR == "kidflix") {
+            binding.pvPlayer.controller.binding.btnExoExternalPlayer.visibility = View.GONE
+        }
         binding.pvPlayer.controller.binding.btnVidsrcPlayer.apply {
             isVisible = offersVidSrc()
             setOnClickListener { openVidSrc() }
@@ -293,7 +297,7 @@ class PlayerTvFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.state.flowWithLifecycle(lifecycle, Lifecycle.State.CREATED).collect { state ->
                 when (state) {
-                    PlayerViewModel.State.LoadingServers -> {}
+                    PlayerViewModel.State.LoadingServers -> binding.playbackLoading.isVisible = true
                     is PlayerViewModel.State.SuccessLoadingServers -> {
                         servers = viewModel.availableServers.value
 
@@ -359,7 +363,7 @@ class PlayerTvFragment : Fragment() {
 
                         if (servers.isEmpty() && offerVidSrcAfterFailure()) return@collect
                         if (servers.isEmpty()) {
-                            val published = if (isTmdb) PublisherEpisodes.videoId(currentVideoTypeForUi()) else null
+                            val published = if (isTmdb && BuildConfig.FLAVOR != "kidflix") PublisherEpisodes.videoId(currentVideoTypeForUi()) else null
                             if (published != null) {
                                 androidx.appcompat.app.AlertDialog.Builder(requireContext())
                                     .setMessage("This episode is available on the publisher’s YouTube channel.")
@@ -416,16 +420,7 @@ class PlayerTvFragment : Fragment() {
                         }
 
                         is PlayerViewModel.State.LoadingVideo -> {
-                            player.setMediaItem(
-                                MediaItem.Builder()
-                                    .setUri("".toUri())
-                                    .setMediaMetadata(
-                                        MediaMetadata.Builder()
-                                            .setMediaServerId(state.server.id)
-                                            .build()
-                                    )
-                                    .build()
-                            )
+                            binding.playbackLoading.isVisible = true
                         }
 
                         is PlayerViewModel.State.SuccessLoadingVideo -> {
@@ -819,7 +814,7 @@ class PlayerTvFragment : Fragment() {
 
                     if (EpisodeManager.listIsEmpty(type)) {
                         EpisodeManager.clearEpisodes()
-                        lifecycleScope.launch(Dispatchers.IO) {
+                        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                             EpisodeManager.addEpisodesFromDb(type, database)
                             withContext(Dispatchers.Main) {
                                 EpisodeManager.setCurrentEpisode(type)
@@ -866,6 +861,7 @@ class PlayerTvFragment : Fragment() {
             updatePlayerHeader()
 
             binding.pvPlayer.controller.binding.btnExoExternalPlayer.setOnClickListener {
+                if (BuildConfig.FLAVOR == "kidflix") return@setOnClickListener
                 Toast.makeText(
                     requireContext(),
                     getString(R.string.player_external_player_error_video),
@@ -1134,6 +1130,7 @@ class PlayerTvFragment : Fragment() {
             )
 
             binding.pvPlayer.controller.binding.btnExoExternalPlayer.setOnClickListener {
+                if (BuildConfig.FLAVOR == "kidflix") return@setOnClickListener
                 val videoTitle = when (val type = args.videoType) {
                     is Video.Type.Movie -> type.title
                     is Video.Type.Episode -> "${type.tvShow.title} • S${type.season.number} E${type.number}"
@@ -1240,6 +1237,7 @@ class PlayerTvFragment : Fragment() {
                     super.onPlaybackStateChanged(playbackState)
 
                     if (playbackState == Player.STATE_READY) {
+                        _binding?.playbackLoading?.isVisible = false
                         val videoFormat = player.videoFormat
                         updatePlayerScale()
                     }
@@ -1382,7 +1380,10 @@ class PlayerTvFragment : Fragment() {
                 }
             })
 
-            if (startPositionMs != null) {
+            if (arguments?.getBoolean("restartFromBeginning") == true) {
+                arguments?.remove("restartFromBeginning")
+                player.seekTo(0L)
+            } else if (startPositionMs != null) {
                 player.seekTo(startPositionMs)
             } else if (currentPosition == 0L) {
                 val videoType = args.videoType

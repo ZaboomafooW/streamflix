@@ -1,0 +1,267 @@
+package com.streamflixreborn.streamflix.kids
+
+import android.content.Context
+import com.streamflixreborn.streamflix.BuildConfig
+import com.streamflixreborn.streamflix.StreamFlixApp
+import com.streamflixreborn.streamflix.utils.TMDb3
+import com.streamflixreborn.streamflix.utils.UserPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+/** Released family titles and their US availability are refreshed independently of playback. */
+internal object KidDiscovery {
+    private val prefs by lazy { StreamFlixApp.instance.getSharedPreferences("kidflix_discovery", Context.MODE_PRIVATE) }
+    private val records by lazy {
+        ConcurrentHashMap<String, JSONObject>().apply {
+            for ((key, value) in prefs.all) {
+                if (value is String && (key.startsWith("tv/") || key.startsWith("movie/"))) {
+                    runCatching { JSONObject(value) }.getOrNull()?.let { put(key, it) }
+                }
+            }
+        }
+    }
+    private val client = OkHttpClient()
+    private val lock = Mutex()
+    private val services = mapOf("disney plus" to "Disney+", "netflix" to "Netflix", "paramount" to "Paramount+",
+        "amazon prime video" to "Prime Video", "peacock" to "Peacock", "hbo max" to "HBO Max",
+        "pbs kids" to "PBS KIDS", "apple tv" to "Apple TV", "tubi" to "Tubi", "hulu" to "Hulu",
+        "the roku channel" to "The Roku Channel")
+    fun metadata(key: String): JSONObject? = records[key]
+    fun refreshedApps(key: String): JSONArray? = prefs.getString("providers/$key",null)?.let(::JSONArray)
+
+    private val bundledArt by lazy {
+        StreamFlixApp.instance.assets.open("kidflix_title_art.json").bufferedReader().use { JSONObject(it.readText()) }
+    }
+
+    fun artworkUrl(key: String): String? {
+        val path = bundledArt.optString(key).ifEmpty { prefs.getString("titleArt/$key", null).orEmpty() }
+        val fallback = records[key]?.let { listOf(it.optString("backdrop"), it.optString("poster")).firstOrNull { p -> p.startsWith("/") } }
+        return when {
+            path.isEmpty() && fallback != null -> "https://image.tmdb.org/t/p/w780$fallback"
+            path.startsWith("/") -> "https://image.tmdb.org/t/p/w780$path"
+            path.startsWith("https://") -> path
+            else -> null
+        }
+    }
+
+    private fun resolveArt(key: String): String? {
+        artworkUrl(key)?.let { return it }
+        val images = get("$key/images", mapOf("include_image_language" to "en")) ?: return null
+        val path = images.objects("backdrops").firstOrNull {
+            it.optString("iso_639_1") == "en" && it.optString("file_path").startsWith("/")
+        }?.optString("file_path") ?: return null
+        prefs.edit().putString("titleArt/$key", path).apply()
+        return "https://image.tmdb.org/t/p/w780$path"
+    }
+
+    suspend fun titleArt(key: String) = withContext(Dispatchers.IO) { resolveArt(key) }
+
+    private fun refreshProviders(keys: List<String>) {
+        if (keys.isEmpty()) return
+        var index = prefs.getInt("providerCursor",0) % keys.size
+        repeat(minOf(24, keys.size)) {
+            val key = keys[index]
+            val response = get("$key/watch/providers", emptyMap())
+            index = (index + 1) % keys.size
+            prefs.edit().putString("providers/$key",JSONArray(servicesFor(response)).toString())
+                .putInt("providerCursor",index).apply()
+        }
+    }
+
+    private fun JSONObject.objects(key: String): List<JSONObject> {
+        val array = optJSONArray(key) ?: return emptyList()
+        return (0 until array.length()).mapNotNull(array::optJSONObject)
+    }
+    fun titles(): List<KidTitle> = records.values.mapNotNull { row ->
+        val shelf = KidCatalog.shelves.firstOrNull { it.label == row.optString("shelf") } ?: return@mapNotNull null
+        val genres = row.optJSONArray("genres") ?: JSONArray()
+        val channels = row.optJSONArray("channels") ?: JSONArray()
+        KidTitle(row.getInt("id"), row.getString("name"), row.optString("poster").takeIf { it.startsWith("/") },
+            shelf, row.getString("date"), (0 until genres.length()).map(genres::getString),
+            (0 until channels.length()).map(channels::getString))
+    }
+
+    private fun get(path: String, params: Map<String,String>): JSONObject? {
+        val url = "https://api.themoviedb.org/3/$path".toHttpUrl().newBuilder()
+        url.addQueryParameter("api_key", UserPreferences.tmdbApiKey.ifBlank { BuildConfig.TMDB_API_KEY })
+        for ((key,value) in params) url.addQueryParameter(key,value)
+        client.newCall(Request.Builder().url(url.build()).build()).execute().use {
+            if (it.code == 404) return null
+            if (!it.isSuccessful) throw IOException("TMDb returned ${it.code}")
+            return JSONObject(it.body?.string() ?: throw IOException("Empty TMDb response"))
+        }
+    }
+
+    private fun servicesFor(providers: JSONObject?): List<String> {
+        val us = providers?.optJSONObject("results")?.optJSONObject("US")
+        val apps = listOf("flatrate","ads","free").flatMap { us?.objects(it).orEmpty() }.map { it.optString("provider_name") }
+            .map { provider -> services.entries.firstOrNull { provider.startsWith(it.key,true) }?.value ?: provider }.distinct().sorted()
+        return apps
+    }
+
+    private val pbsSpecials = mapOf("Arthur\u0027s Perfect Christmas" to "2000", "Wild Kratts: A Creature Christmas" to "2015", "Curious George: A Halloween Boo Fest" to "2013")
+
+    private fun inspect(movie: Boolean, id: Int): JSONObject? {
+        val type = if (movie) "movie" else "tv"
+        val ratingsField = if (movie) "release_dates" else "content_ratings"
+        val d = get("$type/$id", mapOf("append_to_response" to "$ratingsField,watch/providers,keywords")) ?: return null
+        val name = d.getString(if (movie) "title" else "name")
+        val companies = d.objects("production_companies").map { TMDb3.Company(it.getInt("id"), name = it.optString("name")) }
+        val keywords = d.optJSONObject("keywords")?.objects(if (movie) "keywords" else "results").orEmpty()
+        val description = d.optString("overview") + " " + keywords.joinToString(" ") { it.optString("name") }
+        if (d.optBoolean("adult") || d.optBoolean("video") || KidPolicy.excluded(name, description, companies)) return null
+        val networks = d.objects("networks").map { it.getInt("id") }
+        val memberships = KidCatalog.shelves.filter { shelf -> shelf.movie == movie &&
+            shelf.ids.any { if (shelf.field == "with_companies") companies.any { c -> c.id == it } else it in networks } }
+        val apps = servicesFor(d.optJSONObject("watch/providers"))
+        val verifiedSpecial = pbsSpecials[name] == d.optString("release_date").take(4)
+        val pbsMovie = movie && (verifiedSpecial || ("PBS KIDS" in apps && d.objects("genres").any { it.optInt("id") == 10751 }))
+        val channels = if (pbsMovie) memberships + KidCatalog.shelves.first { it.movie && it.brand == "PBS KIDS" } else memberships
+        val rachel = !movie && KidPolicy.approvedEducator(id)
+        val shelf = channels.firstOrNull() ?: KidCatalog.bundledShelf("$type/$id") ?: if (rachel) KidCatalog.shelves.first { it.brand == "Family Favorites" } else return null
+        val genres = d.objects("genres").map { it.getInt("id") }
+        if (10751 !in genres && 10762 !in genres && !rachel && shelf.brand != "PBS KIDS") return null
+        val usRatings = d.optJSONObject(ratingsField)?.objects("results").orEmpty().filter { it.optString("iso_3166_1") == "US" }
+        val ratings = if (movie) usRatings.flatMap { it.objects("release_dates") }.map { it.optString("certification") }
+            else usRatings.map { it.optString("rating") }
+        if (!KidPolicy.allowedRatings(ratings, movie, pbs = pbsMovie || shelf.brand == "PBS KIDS", favorite = rachel)) return null
+        
+        val categories = mutableListOf<String>()
+        if (rachel || keywords.any { it.optString("name") in setOf("educational","science","mathematics") }) categories.add("Science & Learning")
+        for ((genre, category) in mapOf(12 to "Adventure",10759 to "Adventure",35 to "Comedy",14 to "Fantasy",878 to "Science Fiction",10402 to "Music & Musicals",9648 to "Mysteries")) {
+            if (genre in genres) categories.add(category)
+        }
+        return JSONObject().put("id",id).put("name",name).put("date",d.optString(if (movie) "release_date" else "first_air_date"))
+            .put("poster",d.optString("poster_path")).put("shelf",shelf.label).put("channels",JSONArray(channels.map { it.brand }.distinct()))
+            .put("genres",JSONArray(categories)).put("backdrop",d.optString("backdrop_path").takeIf { it.startsWith("/") }.orEmpty())
+            .put("popularity",d.optDouble("popularity",0.0)).put("apps",JSONArray(apps))
+    }
+
+    suspend fun livePage(movie: Boolean, mode: String, page: Int): Boolean = withContext(Dispatchers.IO) {
+        val type = if (movie) "movie" else "tv"
+        val date = if (movie) "primary_release_date" else "first_air_date"
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val order = when (mode) {
+            "Most Recent" -> "$date.desc"
+            "Alphabetical" -> if (movie) "title.asc" else "name.asc"
+            else -> "popularity.desc"
+        }
+        val params = mutableMapOf("include_adult" to "false", "language" to "en",
+            "with_genres" to if (movie) "10751" else "10751|10762",
+            "$date.lte" to today, "sort_by" to order, "page" to page.toString())
+        if (mode == "Featured") {
+            val start = Calendar.getInstance().apply { add(Calendar.MONTH, -24) }
+            params["$date.gte"] = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(start.time)
+        }
+        val result = get("discover/$type", params) ?: throw IOException("Missing catalog page")
+        for (item in result.objects("results")) {
+            currentCoroutineContext().ensureActive()
+            val id = item.getInt("id")
+            val key = "$type/$id"
+            val approved = inspect(movie, id)
+            if (approved == null) {
+                records.remove(key)
+                prefs.edit().remove(key).putBoolean("excluded/$key", true).apply()
+            } else {
+                records[key] = approved
+                prefs.edit().putString(key, approved.toString()).remove("excluded/$key").apply()
+            }
+        }
+        page < minOf(500, result.optInt("total_pages"))
+    }
+
+    fun excluded(key: String) = prefs.getBoolean("excluded/$key", false)
+
+    suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong("completed",0) < 86_400_000L) return@withLock false
+            val format = SimpleDateFormat("yyyy-MM-dd",Locale.US)
+            val end = prefs.getString("end",null) ?: format.format(now)
+            val start = prefs.getString("start",null) ?: Calendar.getInstance().apply {
+                timeInMillis = prefs.getLong("completed",now)
+                add(Calendar.DAY_OF_YEAR, if (prefs.contains("completed")) -7 else -30)
+            }.let { format.format(it.time) }
+            prefs.edit().putString("start",start).putString("end",end).apply()
+            var changed = false
+            fun save(movie: Boolean, id: Int) {
+                val key = (if (movie) "movie/" else "tv/") + id
+                val entry = inspect(movie,id)
+                if (entry != null) {
+                    records[key] = entry
+                    prefs.edit().putString(key,entry.toString()).remove("excluded/$key").apply()
+                    changed = true
+                } else if (records.remove(key) != null) {
+                    prefs.edit().remove(key).apply()
+                    changed = true
+                }
+            }
+            try {
+                if (!prefs.getBoolean("pbsSpecialsResolved", false)) {
+                    var complete = true
+                    for ((title, year) in pbsSpecials) {
+                        val match = get("search/movie", mapOf("query" to title, "primary_release_year" to year,
+                            "include_adult" to "false"))?.objects("results")?.singleOrNull {
+                            it.optString("title") == title && it.optString("release_date").startsWith("$year-")
+                        }
+                        if (match == null) complete = false else save(true, match.getInt("id"))
+                    }
+                    if (complete) prefs.edit().putBoolean("pbsSpecialsResolved", true).apply()
+                }
+                val providers = get("watch/providers/movie", mapOf("watch_region" to "US"))?.objects("results").orEmpty()
+                    .filter { it.optString("provider_name").lowercase(Locale.US) in setOf("pbs kids", "pbs kids amazon channel") }
+                    .joinToString("|") { it.getInt("provider_id").toString() }
+                if (providers.isNotEmpty()) {
+                    val page = prefs.getInt("pbsMoviePage", 1)
+                    val found = get("discover/movie", mapOf("watch_region" to "US", "with_watch_providers" to providers,
+                        "with_genres" to "10751", "include_adult" to "false", "page" to page.toString(),
+                        "primary_release_date.lte" to format.format(now)))
+                    for (item in found?.objects("results").orEmpty()) {
+                        currentCoroutineContext().ensureActive()
+                        save(true, item.getInt("id"))
+                    }
+                    prefs.edit().putInt("pbsMoviePage", if (page < (found?.optInt("total_pages") ?: 0)) page + 1 else 1).apply()
+                }
+                for (id in listOf(282238,255552)) save(false,id)
+                for (movie in listOf(false,true)) {
+                    val type = if (movie) "movie" else "tv"
+                    val field = if (movie) "primary_release_date" else "first_air_date"
+                    var page = prefs.getInt("page/$type",1)
+                    while (page > 0) {
+                        currentCoroutineContext().ensureActive()
+                        val results = get("discover/$type", mapOf("with_genres" to if (movie) "10751" else "10751|10762",
+                            "$field.gte" to start,"$field.lte" to end,"sort_by" to "$field.asc",
+                            "include_adult" to "false","page" to page.toString())) ?: throw IOException("Missing discovery page")
+                        for (item in results.objects("results")) {
+                            currentCoroutineContext().ensureActive()
+                            save(movie,item.getInt("id"))
+                        }
+                        page = if (page < minOf(500,results.optInt("total_pages"))) page + 1 else 0
+                        prefs.edit().putInt("page/$type",page).apply()
+                    }
+                }
+                refreshProviders(KidCatalog.catalog.map { it.key }.distinct().sorted())
+                prefs.edit().remove("start").remove("end").remove("page/tv").remove("page/movie").putLong("completed",now).apply()
+            } catch (_: org.json.JSONException) {
+                // Retry the page if TMDb supplies an incomplete response.
+            } catch (_: IOException) {
+                // Keep the last complete page so an interrupted refresh can resume.
+            }
+            changed
+        }
+    }
+}

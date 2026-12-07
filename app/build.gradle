@@ -78,6 +78,18 @@ android {
         jvmTarget = '17'
     }
 
+    flavorDimensions 'edition'
+    productFlavors {
+        streamflix { dimension 'edition' }
+        kidflix {
+            testInstrumentationRunner "com.streamflixreborn.streamflix.kids.PlaybackTest"
+            versionCode 161
+            versionNameSuffix "-kidflix.2"
+            dimension 'edition'
+            applicationIdSuffix '.kidflix'
+        }
+    }
+
     buildTypes {
         debug {
             minifyEnabled false

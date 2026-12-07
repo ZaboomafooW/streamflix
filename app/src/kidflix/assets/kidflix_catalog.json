@@ -1,0 +1,7068 @@
+[
+  {
+    "id": 35094,
+    "name": "Wild Kratts",
+    "poster": "/7Nn1AZb6LJv0WedeK7o4yU6Aioh.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2011-01-03",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 73549,
+    "name": "Odd Squad",
+    "poster": "/yRVaHKUbUF7e97po0fulgG4yM3h.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2014-11-26",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 2153,
+    "name": "Arthur",
+    "poster": "/nYN8okmcsmhd4bGVcqifZ5OCumB.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1996-10-07",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 40050,
+    "name": "Daniel Tiger's Neighborhood",
+    "poster": "/pUbHrEFTWegyhIxFmtpOpAQsbfT.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2012-09-03",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 93548,
+    "name": "Molly of Denali",
+    "poster": "/8HdIoG6HHJJaf8M3SAVQrGgCvHp.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2019-07-15"
+  },
+  {
+    "id": 30778,
+    "name": "Dinosaur Train",
+    "poster": "/w2g5siiEMMzhZvdWl4rRk2gXLMC.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2009-09-07",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 62694,
+    "name": "Peg + Cat",
+    "poster": "/lLLoF9lYMsEq4jPBNczkrCwVjrR.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2013-10-07",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 14511,
+    "name": "WordGirl",
+    "poster": "/vDxyfOf1lHfETsol3uhrjf9tLfg.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2007-09-07"
+  },
+  {
+    "id": 2979,
+    "name": "Cyberchase",
+    "poster": "/rNBxZw1GqLkt8FB9TL9p9jSEBl8.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2002-01-21",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 68046,
+    "name": "Nature Cat",
+    "poster": "/fNjiDb37HydqazzGpriSfFaIKlv.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2015-11-25",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 124747,
+    "name": "Elinor Wonders Why",
+    "poster": "/3MEwgOMnsTfuOHcPoX8hAOKrKYn.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2020-09-07",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 206935,
+    "name": "Work It Out Wombats!",
+    "poster": "/yMZsUkomWVexAXMwee5GLtJQJwY.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2023-02-06"
+  },
+  {
+    "id": 135926,
+    "name": "Alma's Way",
+    "poster": "/nt03knfNVuw5Hqr08CLdZZiaOik.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2021-10-04",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 14766,
+    "name": "Super Why!",
+    "poster": "/lJttSVfKx56a2wN2pg2yR4IHzwy.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2007-09-03"
+  },
+  {
+    "id": 94041,
+    "name": "Ready Jet Go!",
+    "poster": "/2APkN4Qi6SqHaW6te16fBOdIlI.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2016-02-17",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 502,
+    "name": "Sesame Street",
+    "poster": "/14k9BfZ2p4rQBMeJ5crKTfUZVwD.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1969-11-10",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 7248,
+    "name": "The Magic School Bus",
+    "poster": "/3A70wxUpplD4V3IcL8WmNFBgAbV.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1994-09-10",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 7744,
+    "name": "Sid the Science Kid",
+    "poster": "/9r8Wtd0e0S87OuYUX1UNzsXs7eJ.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2008-09-01",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 104752,
+    "name": "Hero Elementary",
+    "poster": "/xLKgTnQPJ5TLN7AxBtfmLuVE790.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2020-06-01"
+  },
+  {
+    "id": 366978,
+    "name": "Arthur's Perfect Christmas",
+    "poster": "/lk2SDlixFUpiCtiKxSlHU4HrNmC.jpg",
+    "shelf": "PBS KIDS Movies",
+    "releaseDate": "2000-11-23"
+  },
+  {
+    "id": 145152,
+    "name": "The Cat in the Hat Knows a Lot About Christmas!",
+    "poster": "/jhvVMDFX8BDQlQiZE2jalMgj7Os.jpg",
+    "shelf": "PBS KIDS Movies",
+    "releaseDate": "2012-11-21"
+  },
+  {
+    "id": 82728,
+    "name": "Bluey",
+    "poster": "/9p4pNoGcuyCfHcGWKNrTopqMWtq.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2018-10-01",
+    "genres": [
+      "Comedy",
+      "Kindness & Friendship"
+    ],
+    "channels": [
+      "Disney Junior / Playhouse Disney"
+    ]
+  },
+  {
+    "id": 106009,
+    "name": "Numberblocks",
+    "poster": "/vt872bR11jYDRSzTSfLuOmb2SMt.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2017-01-23",
+    "genres": [
+      "Science & Learning"
+    ],
+    "channels": [
+      "CBeebies"
+    ]
+  },
+  {
+    "id": 70437,
+    "name": "Ask the Storybots",
+    "poster": "/6IY8bmJcUGmgcB9ERnx8hLw7Qz5.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2016-08-12",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 115577,
+    "name": "Sonic Prime",
+    "poster": "/iEBJOgEOz0y8M7pUNGsOiRtZh5v.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2022-12-15"
+  },
+  {
+    "id": 258124,
+    "name": "Danny Go!",
+    "poster": "/fB0oxr8ewSr7Cb37sRZ3LHCg970.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2019-08-21"
+  },
+  {
+    "id": 213573,
+    "name": "StoryBots: Answer Time",
+    "poster": "/ccMq0WNCvgq1GitFrBRbJ3BTzet.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2022-11-21",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 218091,
+    "name": "Colourblocks",
+    "poster": "/x2nHyPqd0Ij05V5TrnMS8r6w3db.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2022-09-12",
+    "genres": [
+      "Science & Learning"
+    ],
+    "channels": [
+      "CBeebies"
+    ]
+  },
+  {
+    "id": 32037,
+    "name": "Alphablocks",
+    "poster": "/dppvWTIEUSAKJblYoiRP5Pj59yf.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2010-01-25",
+    "genres": [
+      "Science & Learning"
+    ],
+    "channels": [
+      "CBeebies"
+    ]
+  },
+  {
+    "id": 862,
+    "name": "Toy Story",
+    "poster": "/uXDfjJbdP4ijW5hWSBrPrlKpxab.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "1995-11-22"
+  },
+  {
+    "id": 12,
+    "name": "Finding Nemo",
+    "poster": "/eHuGQ10FUzK1mdOY69wF5pGgEf5.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2003-05-30",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 10681,
+    "name": "WALL·E",
+    "poster": "/hbhFnRzzg6ZDmm8YAmxBnQpQIPh.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2008-06-26",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 585,
+    "name": "Monsters, Inc.",
+    "poster": "/wFSpyMsp7H0ttERbxY7Trlv8xry.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2001-11-01"
+  },
+  {
+    "id": 9806,
+    "name": "The Incredibles",
+    "poster": "/2LqaLgk4Z226KkgPJuiOQ58wvrm.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2004-10-27"
+  },
+  {
+    "id": 920,
+    "name": "Cars",
+    "poster": "/2Touk3m5gzsqr1VsvxypdyHY5ci.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2006-06-08"
+  },
+  {
+    "id": 14160,
+    "name": "Up",
+    "poster": "/mFvoEwSfLqbcWwFsDjQebn9bzFe.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2009-05-28",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 2062,
+    "name": "Ratatouille",
+    "poster": "/t3vaWRPSf6WjDSamIkKDs1iQWna.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2007-06-28",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 150540,
+    "name": "Inside Out",
+    "poster": "/2H1TmgdfNtsKlU9jKdeNyYL5y8T.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2015-06-17",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 354912,
+    "name": "Coco",
+    "poster": "/6Ryitt95xrO8KXuqRGm1fUuNwqF.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2017-10-27",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 114502,
+    "name": "Cars on the Road",
+    "poster": "/6QXirTPUQecr1BAEfgVSXPD1np0.jpg",
+    "shelf": "Pixar Shows",
+    "releaseDate": "2022-09-08"
+  },
+  {
+    "id": 114500,
+    "name": "Win or Lose",
+    "poster": "/rnVVkTU8noAZshs1sHdkxdGcVIP.jpg",
+    "shelf": "Pixar Shows",
+    "releaseDate": "2025-02-19"
+  },
+  {
+    "id": 114501,
+    "name": "Dug Days",
+    "poster": "/e5kT33XH2gX7xBFIK1uUJAvU5dj.jpg",
+    "shelf": "Pixar Shows",
+    "releaseDate": "2021-09-01"
+  },
+  {
+    "id": 72350,
+    "name": "DuckTales",
+    "poster": "/3klapeIKLp9IBy4uHo7szTeMTdQ.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2017-08-12",
+    "genres": [
+      "Adventure"
+    ],
+    "channels": [
+      "Disney XD"
+    ]
+  },
+  {
+    "id": 1877,
+    "name": "Phineas and Ferb",
+    "poster": "/g6TidT7be954rrzPPBTIXkSmfXj.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2007-08-17",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 40075,
+    "name": "Gravity Falls",
+    "poster": "/qwi3p6PzKfQZ4YXBzv3CP5pO2dE.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2012-06-15",
+    "genres": [
+      "Mysteries"
+    ],
+    "channels": [
+      "Disney XD"
+    ]
+  },
+  {
+    "id": 2005,
+    "name": "The New Adventures of Winnie the Pooh",
+    "poster": "/iJFbF43bN1HX5EZl4OFAVmJDl1u.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "1988-09-10"
+  },
+  {
+    "id": 277834,
+    "name": "Moana",
+    "poster": "/m5MDZOIFEFlxGiLuAzWzFSsWcye.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2016-10-13",
+    "genres": [
+      "Adventure",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 109445,
+    "name": "Frozen",
+    "poster": "/itAKcobTYGpYT8Phwjd8c9hleTo.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2013-11-20",
+    "genres": [
+      "Fantasy",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 568124,
+    "name": "Encanto",
+    "poster": "/4j0PNHkMr5ax3IA8tjtxcmPU3QT.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2021-11-24",
+    "genres": [
+      "Fantasy",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 269149,
+    "name": "Zootopia",
+    "poster": "/hlK0e0wAQ3VLuJcsfIYPvb4JVud.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2016-02-11"
+  },
+  {
+    "id": 8587,
+    "name": "The Lion King",
+    "poster": "/sKCr78MXSLixwmZ8DyJLrpMsd15.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1994-06-15",
+    "genres": [
+      "Adventure",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 10821,
+    "name": "Blue's Clues",
+    "poster": "/dSCi1cLsKiQ7713m8Lf9J8iHbRH.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "1996-09-08",
+    "genres": [
+      "Mysteries"
+    ],
+    "channels": [
+      "Nick Jr."
+    ]
+  },
+  {
+    "id": 57532,
+    "name": "PAW Patrol",
+    "poster": "/8HXkgUBO5OF8ZK9XbY69RM4S5rv.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2013-08-12",
+    "channels": [
+      "Nick Jr."
+    ]
+  },
+  {
+    "id": 387,
+    "name": "SpongeBob SquarePants",
+    "poster": "/5h0EU2lqBb03dp5vtRuUHJwqzem.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "1999-05-01",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 246,
+    "name": "Avatar: The Last Airbender",
+    "poster": "/yaGt4GIutpbXHsv48tWceWg6s56.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2005-02-21",
+    "genres": [
+      "Adventure"
+    ],
+    "channels": [
+      "Nicktoons"
+    ]
+  },
+  {
+    "id": 14444,
+    "name": "The Rugrats Movie",
+    "poster": "/uZejGKCSd6nwfMx8U0Td37U2fTc.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "1998-11-20"
+  },
+  {
+    "id": 11836,
+    "name": "The SpongeBob SquarePants Movie",
+    "poster": "/1rvzKV1d18EbDVaEd4VDzK3cgnY.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2004-11-19"
+  },
+  {
+    "id": 499701,
+    "name": "Dora and the Lost City of Gold",
+    "poster": "/xvYCZ740XvngXK0FNeSNVTJJJ5v.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2019-08-08"
+  },
+  {
+    "id": 106393,
+    "name": "Star Trek: Prodigy",
+    "poster": "/Aqub3PSzLm2F398vitkbkxjopjO.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2021-10-28",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 231394,
+    "name": "Tales of the Teenage Mutant Ninja Turtles",
+    "poster": "/o0ZlpvK0Ewd3iJYUyYPfwAAeR88.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2024-08-08"
+  },
+  {
+    "id": 454626,
+    "name": "Sonic the Hedgehog",
+    "poster": "/aQvJ5WPzZgYVDrxLX4R6cLJCEaQ.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2020-02-12"
+  },
+  {
+    "id": 675353,
+    "name": "Sonic the Hedgehog 2",
+    "poster": "/6DrHO1jr3qVrViUO6s6kFiAGM7.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2022-03-30"
+  },
+  {
+    "id": 939243,
+    "name": "Sonic the Hedgehog 3",
+    "poster": "/d8Ryb8AunYAuycVKDp5HpdWPKgC.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2024-12-19",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 808,
+    "name": "Shrek",
+    "poster": "/zscUsmzDJFZjUY8f8BQqMSWlmNQ.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2001-05-18",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9502,
+    "name": "Kung Fu Panda",
+    "poster": "/wWt4JYXTg5Wr3xBW2phBrMKgp3x.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2008-06-04"
+  },
+  {
+    "id": 10191,
+    "name": "How to Train Your Dragon",
+    "poster": "/ygGmAO60t8GyqUo9xYeYxSZAR3b.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2010-03-18"
+  },
+  {
+    "id": 629542,
+    "name": "The Bad Guys",
+    "poster": "/7qop80YfuO0BwJa1uXk1DXUUEwv.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2022-03-17"
+  },
+  {
+    "id": 1184918,
+    "name": "The Wild Robot",
+    "poster": "/wTnV3PCVW5O92JMrFvvrRcV39RU.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2024-09-12",
+    "genres": [
+      "Adventure",
+      "Science Fiction",
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 93741,
+    "name": "Jurassic World Camp Cretaceous",
+    "poster": "/pwte1p4ZySI1qAVSVdSTRKjuIAa.jpg",
+    "shelf": "DreamWorks Shows",
+    "releaseDate": "2020-09-18",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 61886,
+    "name": "The Adventures of Puss in Boots",
+    "poster": "/uHpUlyWCqXXUDY7zekQdJmf6QkP.jpg",
+    "shelf": "DreamWorks Shows",
+    "releaseDate": "2015-01-16"
+  },
+  {
+    "id": 81046,
+    "name": "The Dragon Prince",
+    "poster": "/d7PIRa6ez7ZEl9D4JUrnSsmcnVD.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2018-09-14",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 74728,
+    "name": "Carmen Sandiego",
+    "poster": "/jpis9X6awQ1X5MBm9eHRUc0N0pu.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2019-01-18",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 103786,
+    "name": "The Cuphead Show!",
+    "poster": "/l6nGUyxKCi7ODvyfc8qQShliVEd.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2022-02-18"
+  },
+  {
+    "id": 73472,
+    "name": "The Magic School Bus Rides Again",
+    "poster": "/42cJukwvrC8eZ1mShB5jBE3HLPL.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2017-09-29",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 111474,
+    "name": "Gabby's Dollhouse",
+    "poster": "/lyLvpLsC2WzBFZm2cIEn3VgKwEf.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2021-01-05"
+  },
+  {
+    "id": 195407,
+    "name": "The Creature Cases",
+    "poster": "/tFi3nx53Dfwa5YOd4J2VnIXpqBk.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2022-04-12",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 129604,
+    "name": "Ada Twist, Scientist",
+    "poster": "/zDBZxrPPrmvreG4SzQFosxcJsXQ.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2021-09-28",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 86957,
+    "name": "Green Eggs and Ham",
+    "poster": "/jkbhdhkFS6jhINuNMvGLUCTry69.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2019-11-08"
+  },
+  {
+    "id": 157221,
+    "name": "My Dad the Bounty Hunter",
+    "poster": "/cWSPHOTFFf5hs77gamKeLDhxNvm.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2023-02-09",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 95599,
+    "name": "Kipo and the Age of Wonderbeasts",
+    "poster": "/4yPluNRnnaO68VOhwDTA46wDXVN.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2020-01-14"
+  },
+  {
+    "id": 68267,
+    "name": "Trollhunters: Tales of Arcadia",
+    "poster": "/9VZmMzINVdO3ZYGsKItU39pNO2l.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2016-12-23"
+  },
+  {
+    "id": 79732,
+    "name": "She-Ra and the Princesses of Power",
+    "poster": "/y6YLtlnV5FGh3Mhs5SUc80IQSV5.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2018-11-13"
+  },
+  {
+    "id": 80805,
+    "name": "The Epic Tales of Captain Underpants",
+    "poster": "/hLaK7YPB4VofyDyBcztee8CbnHH.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2018-07-13"
+  },
+  {
+    "id": 237512,
+    "name": "Jurassic World: Chaos Theory",
+    "poster": "/c2Od0cY2IeayDj5osUxZSAD1QK.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2024-05-24",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 92684,
+    "name": "The Last Kids on Earth",
+    "poster": "/lTpGn2hgB0WGFGp6Q6ArkEWWTsk.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2019-09-17"
+  },
+  {
+    "id": 100412,
+    "name": "The Baby-Sitters Club",
+    "poster": "/afyG6cPl0jeV3SwNwyZxRG0Q9wd.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2020-07-03"
+  },
+  {
+    "id": 79431,
+    "name": "The Who Was? Show",
+    "poster": "/pX1xOMRtlsg6YguO12AJDVl4T8K.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2018-05-11"
+  },
+  {
+    "id": 75758,
+    "name": "Lost in Space",
+    "poster": "/y8NJnTXzb4rio9uvVYFVrXEMofU.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2018-04-13",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 65294,
+    "name": "A Series of Unfortunate Events",
+    "poster": "/qg7WXAatXyQq6zO3SnWnRJEayeZ.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2017-01-13"
+  },
+  {
+    "id": 93233,
+    "name": "Centaurworld",
+    "poster": "/2klp8BwNDbmV5pfBSWhNjr1MktC.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2021-07-30"
+  },
+  {
+    "id": 136752,
+    "name": "Dogs in Space",
+    "poster": "/wyrX626w311nbLfmG2JXewUjmFi.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2021-11-18",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 221301,
+    "name": "Pokémon Concierge",
+    "poster": "/2k53AsWsLrMtcbFyH0nVOqQjj2x.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2023-12-28"
+  },
+  {
+    "id": 508965,
+    "name": "Klaus",
+    "poster": "/q125RHUDgR4gjwh1QkfYuJLYkL.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2019-11-08"
+  },
+  {
+    "id": 560057,
+    "name": "The Sea Beast",
+    "poster": "/9Zfv4Ap1e8eKOYnZPtYaWhLkk0d.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2022-06-24",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 961323,
+    "name": "Nimona",
+    "poster": "/2NQljeavtfl22207D1kxLpa4LS3.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2023-06-23"
+  },
+  {
+    "id": 560050,
+    "name": "Over the Moon",
+    "poster": "/lG0TF0wj1n9p9CPy5xlIUIkF56a.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2020-10-16"
+  },
+  {
+    "id": 501929,
+    "name": "The Mitchells vs. the Machines",
+    "poster": "/mI2Di7HmskQQ34kz0iau6J1vr70.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2021-04-22",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 560044,
+    "name": "The Willoughbys",
+    "poster": "/9WrMmjdZvpxLQh1tCQ9tOd1asOb.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2020-04-22"
+  },
+  {
+    "id": 1075794,
+    "name": "Leo",
+    "poster": "/gSOVog7ydsaF1YpgAqBqnKYFGY.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2023-11-17"
+  },
+  {
+    "id": 776835,
+    "name": "The Magician's Elephant",
+    "poster": "/cAoAgzOCxSytYBqqCQulhXNR3LB.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2023-03-10",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 770254,
+    "name": "Back to the Outback",
+    "poster": "/jbAUTO7qFN8XFG2LM3bz30vzGFJ.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2021-12-03"
+  },
+  {
+    "id": 1139829,
+    "name": "Orion and the Dark",
+    "poster": "/N2ddXhBX5kqwA9flbm2yqFtX6b.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2024-02-01",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 739547,
+    "name": "Thelma the Unicorn",
+    "poster": "/yutiEZ7taGDNau2jGjKIdDwQpDw.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2024-05-17"
+  },
+  {
+    "id": 832502,
+    "name": "The Monkey King",
+    "poster": "/i6ye8ueFhVE5pXatgyRrZ83LBD8.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2023-07-30"
+  },
+  {
+    "id": 520758,
+    "name": "Chicken Run: Dawn of the Nugget",
+    "poster": "/eImY0cjbH0bll8EXSqxqEZIZcmY.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2023-12-08"
+  },
+  {
+    "id": 929204,
+    "name": "Wallace & Gromit: Vengeance Most Fowl",
+    "poster": "/jUWFSBxTOiCinPdTOh3IDUXVemZ.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2024-12-18",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 449406,
+    "name": "Vivo",
+    "poster": "/eRLlrhbdYE7XN6VtcZKy6o2BsOw.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2021-07-30",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 668482,
+    "name": "Roald Dahl's Matilda the Musical",
+    "poster": "/ga8R3OiOMMgSvZ4cOj8x7prUNYZ.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2022-11-25",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 527435,
+    "name": "The Christmas Chronicles",
+    "poster": "/5Il2EMSF2KecrUKZPuen6BZmaCP.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2018-11-22"
+  },
+  {
+    "id": 654028,
+    "name": "The Christmas Chronicles: Part Two",
+    "poster": "/6sG0kbEvAi3RRLcGGU5h8l3qAPa.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2020-11-18"
+  },
+  {
+    "id": 550205,
+    "name": "Wish Dragon",
+    "poster": "/lnPf6hzANL6pVQTxUlsNYSuhT5l.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2021-01-15",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 829402,
+    "name": "Ultraman: Rising",
+    "poster": "/j886YEkIUsiImY53px5VHKD4lRa.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2024-06-14"
+  },
+  {
+    "id": 696806,
+    "name": "The Adam Project",
+    "poster": "/wFjboE0aFZNbVOF05fzrka9Fqyx.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2022-03-11",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 497582,
+    "name": "Enola Holmes",
+    "poster": "/riYInlsq2kf1AWoGm80JQW5dLKp.jpg",
+    "shelf": "Netflix Movies",
+    "releaseDate": "2020-09-22",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 15260,
+    "name": "Adventure Time",
+    "poster": "/qk3eQ8jW4opJ48gFWYUXWaMT4l.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2010-04-05",
+    "channels": [
+      "Cartoon Network"
+    ]
+  },
+  {
+    "id": 61175,
+    "name": "Steven Universe",
+    "poster": "/8zRstOgaipruJPlsHK2diMx4lPy.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2013-11-04",
+    "channels": [
+      "Cartoon Network"
+    ]
+  },
+  {
+    "id": 37606,
+    "name": "The Amazing World of Gumball",
+    "poster": "/VYnnyA2hyxi3VUPgCA71mMtt69.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2011-05-03",
+    "genres": [
+      "Comedy"
+    ],
+    "channels": [
+      "Cartoon Network"
+    ]
+  },
+  {
+    "id": 63401,
+    "name": "We Bare Bears",
+    "poster": "/3xWzlLZ0kAD6SkVZTekFM9lxZyP.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2015-08-24",
+    "genres": [
+      "Comedy"
+    ],
+    "channels": [
+      "Cartoon Network"
+    ]
+  },
+  {
+    "id": 607,
+    "name": "The Powerpuff Girls",
+    "poster": "/468mmhMd21pY4Yx0S0woqeEcxtL.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "1998-11-18"
+  },
+  {
+    "id": 4229,
+    "name": "Dexter's Laboratory",
+    "poster": "/inJJn8lUPWdvdy2h259UnoHWVqC.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "1996-04-28",
+    "channels": [
+      "Cartoon Network"
+    ]
+  },
+  {
+    "id": 1720,
+    "name": "Foster's Home for Imaginary Friends",
+    "poster": "/aerZJVODYwji4BnyWrHFmF3JxhX.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2004-08-13"
+  },
+  {
+    "id": 4686,
+    "name": "Ben 10",
+    "poster": "/eogRp6oAPK0SEvQmCrQ78LTlSdp.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2005-12-27",
+    "genres": [
+      "Science Fiction"
+    ],
+    "channels": [
+      "Cartoon Network"
+    ]
+  },
+  {
+    "id": 604,
+    "name": "Teen Titans",
+    "poster": "/txuXDV4tb4xEkE4C6xeYMU4McT.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2003-07-19",
+    "channels": [
+      "Cartoon Network"
+    ]
+  },
+  {
+    "id": 45140,
+    "name": "Teen Titans Go!",
+    "poster": "/kPKAigYUlWRpnfo4Ptiwlz4FWXU.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2013-04-23"
+  },
+  {
+    "id": 2098,
+    "name": "Batman: The Animated Series",
+    "poster": "/lBomQFW1vlm1yUYMNSbFZ45R4Ox.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "1992-09-05",
+    "channels": [
+      "Fox Kids"
+    ]
+  },
+  {
+    "id": 1618,
+    "name": "Justice League",
+    "poster": "/caIAQIoM9NLZofT8fz8t47W1gYe.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2001-11-17"
+  },
+  {
+    "id": 652,
+    "name": "What's New, Scooby-Doo?",
+    "poster": "/qP3DZrKLSPe5WR2N066BIfB2dIq.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2002-09-14",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 18123,
+    "name": "Scooby-Doo! Mystery Incorporated",
+    "poster": "/mu8zU2jQfPbGO5bC6RHYrSypxUd.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2010-07-12",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 32605,
+    "name": "The Looney Tunes Show",
+    "poster": "/bZWdejWhkgJmXjdQ70DjiJS7v7O.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2011-05-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 102321,
+    "name": "Looney Tunes Cartoons",
+    "poster": "/2pDQfZMJq95hckoaez9ou93Hmqy.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2020-05-27",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 82,
+    "name": "Animaniacs",
+    "poster": "/c1b2UtrhbMOdHKISB2ZvINo9eyc.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "1993-09-13",
+    "channels": [
+      "Fox Kids"
+    ]
+  },
+  {
+    "id": 1996,
+    "name": "The Flintstones",
+    "poster": "/30P6ifagQ3fguTsI33KMmDLTAx6.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "1960-09-30",
+    "channels": [
+      "Boomerang"
+    ]
+  },
+  {
+    "id": 2362,
+    "name": "The Jetsons",
+    "poster": "/9e2wgxZpAu22yR77fRXzHwOtw9z.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "1962-09-23",
+    "channels": [
+      "Boomerang"
+    ]
+  },
+  {
+    "id": 155780,
+    "name": "Batwheels",
+    "poster": "/nDNUuNNoFaZFNjSwWCG5XwaOf9f.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2022-10-15",
+    "channels": [
+      "Cartoonito"
+    ]
+  },
+  {
+    "id": 203687,
+    "name": "Bugs Bunny Builders",
+    "poster": "/llYAgSgJBH1EnC17e2d5WnxgP5K.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2022-07-25",
+    "channels": [
+      "Cartoonito"
+    ]
+  },
+  {
+    "id": 280217,
+    "name": "The Lego Movie 2: The Second Part",
+    "poster": "/QTESAsBVZwjtGJNDP7utiGV37z.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2019-02-06"
+  },
+  {
+    "id": 5255,
+    "name": "The Polar Express",
+    "poster": "/eOoCzH0MqeGr2taUZO4SwG416PF.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2004-11-10"
+  },
+  {
+    "id": 65759,
+    "name": "Happy Feet Two",
+    "poster": "/2gWiQ4mn85jcXtREVePlVViupeV.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2011-11-17"
+  },
+  {
+    "id": 630,
+    "name": "The Wizard of Oz",
+    "poster": "/uCC3j4pV9eOZwzDUWp2ilbcTf1f.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1939-08-21",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 787699,
+    "name": "Wonka",
+    "poster": "/qhb1qOilapbapxWQn9jtRCMwXJF.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2023-12-06",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 10166,
+    "name": "The Witches",
+    "poster": "/mPYBjVkeHakkPGY7WaKyyNU4RWm.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1990-05-25"
+  },
+  {
+    "id": 446894,
+    "name": "Smallfoot",
+    "poster": "/zfaiO7QgpcvR8XDOMokWLRfKeTE.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2018-09-20"
+  },
+  {
+    "id": 274862,
+    "name": "The Lego Ninjago Movie",
+    "poster": "/vUo0pNXGhp2ffTJxiStWt6fHL7F.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2017-09-21"
+  },
+  {
+    "id": 385103,
+    "name": "Scoob!",
+    "poster": "/jHo2M1OiH9Re33jYtUQdfzPeUkx.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2020-07-08",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 9340,
+    "name": "The Goonies",
+    "poster": "/eBU7gCjTCj9n2LTxvCSIXXOvHkD.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1985-06-07",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 671,
+    "name": "Harry Potter and the Philosopher's Stone",
+    "poster": "/wuMc08IPKEatf9rnMNXvIDxqP4W.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2001-11-16",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 672,
+    "name": "Harry Potter and the Chamber of Secrets",
+    "poster": "/sdEOH0992YZ0QSxgXNIGLq1ToUi.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2002-11-13",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 673,
+    "name": "Harry Potter and the Prisoner of Azkaban",
+    "poster": "/aWxwnYoe8p2d2fcxOqtvAtJ72Rw.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2004-05-31",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 92685,
+    "name": "The Owl House",
+    "poster": "/cZLxKTslrf9gzRomVy8BhaYjg7n.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2020-01-10",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 92649,
+    "name": "The Ghost and Molly McGee",
+    "poster": "/u86g1KKPwsysQx6gA9LJt93xrtA.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2021-10-01"
+  },
+  {
+    "id": 60554,
+    "name": "Star Wars Rebels",
+    "poster": "/eLrScs6Bs26JMcS8hiZhf7YRROr.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2014-10-13",
+    "genres": [
+      "Science Fiction"
+    ],
+    "channels": [
+      "Disney XD"
+    ]
+  },
+  {
+    "id": 4194,
+    "name": "Star Wars: The Clone Wars",
+    "poster": "/e1nWfnnCVqxS2LeTO3dwGyAsG2V.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2008-10-03",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 202998,
+    "name": "Star Wars: Young Jedi Adventures",
+    "poster": "/bC2Mix1WPUiY6pldh77oiFl1MvI.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2023-05-04",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 3934,
+    "name": "Mickey Mouse Clubhouse",
+    "poster": "/gHtEhlAZHxMawOiPq7JoKwkmETQ.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2006-05-05",
+    "channels": [
+      "Disney Junior / Playhouse Disney"
+    ]
+  },
+  {
+    "id": 127635,
+    "name": "Spidey and His Amazing Friends",
+    "poster": "/etO5jDS5WgR4Y1lTyXhQcilJ6u2.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2021-08-06"
+  },
+  {
+    "id": 2675,
+    "name": "The Little Mermaid",
+    "poster": "/32Tb6HZc8yAWqHesMSMnMozr6pi.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "1992-09-12",
+    "genres": [
+      "Fantasy",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 4623,
+    "name": "The Emperor's New School",
+    "poster": "/g1TlTdWPcofNIklBdInaJFp7NkF.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2006-01-27"
+  },
+  {
+    "id": 45013,
+    "name": "Wander Over Yonder",
+    "poster": "/ow88KmFUXMb6S4EKOWyTBy8ta7O.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2013-09-13",
+    "channels": [
+      "Disney XD"
+    ]
+  },
+  {
+    "id": 4459,
+    "name": "The Muppet Show",
+    "poster": "/6UNPGS6RCmChcZO0ehouZRFiVRs.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "1976-09-05"
+  },
+  {
+    "id": 1719,
+    "name": "Gargoyles",
+    "poster": "/yDTZYbiRUapeWRJL6EU3ZtLUAYA.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "1994-10-24"
+  },
+  {
+    "id": 10674,
+    "name": "Mulan",
+    "poster": "/jAbexAtB0aSfP5Ay4TpWHARyVnG.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1998-06-18"
+  },
+  {
+    "id": 10693,
+    "name": "Peter Pan",
+    "poster": "/fJJOs1iyrhKfZceANxoPxPwNGF1.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1953-02-05"
+  },
+  {
+    "id": 12092,
+    "name": "Alice in Wonderland",
+    "poster": "/20cvfwfaFqNbe9Fc3VEHJuPRxmn.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1951-08-09"
+  },
+  {
+    "id": 10895,
+    "name": "Pinocchio",
+    "poster": "/bnZJrLRnoQHpzEJdka1KYfsAF3N.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1940-02-23"
+  },
+  {
+    "id": 1241982,
+    "name": "Moana 2",
+    "poster": "/aLVkiINlIeCkcZIzb7XHzPYgO6L.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2024-11-21",
+    "genres": [
+      "Adventure",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 527774,
+    "name": "Raya and the Last Dragon",
+    "poster": "/5nVhgCzxKbK47OLIKxCR1syulOn.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2021-03-03",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1267,
+    "name": "Meet the Robinsons",
+    "poster": "/naya0zF4kT401Sx15AtwB9vpcJr.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2007-03-23",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 433,
+    "name": "Mary Poppins",
+    "poster": "/o4Wsby4ydIXhWmtmfvb451D5Np1.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1964-12-17",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 11176,
+    "name": "The Muppet Movie",
+    "poster": "/8LUjnIW5ph6pHoXDE3Zg4iVi6BV.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1979-06-22",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 10193,
+    "name": "Toy Story 3",
+    "poster": "/AbbXspMOwdvwWZgVN0nabZq03Ec.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2010-06-16"
+  },
+  {
+    "id": 301528,
+    "name": "Toy Story 4",
+    "poster": "/w9kR8qbmQ01HwnvK4alvnQ2ca0L.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2019-06-19",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 127380,
+    "name": "Finding Dory",
+    "poster": "/3UVe8NL1E2ZdUZ9EDlKGJY5UzE.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2016-06-16",
+    "genres": [
+      "Adventure",
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 62211,
+    "name": "Monsters University",
+    "poster": "/y7thwJ7z5Bplv6vwl6RI0yteaDD.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2013-06-19",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 976573,
+    "name": "Elemental",
+    "poster": "/4Y1WNkd88JXmGfhtWR7dmDAo1T2.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2023-06-14"
+  },
+  {
+    "id": 260514,
+    "name": "Cars 3",
+    "poster": "/zg5RDxvIIAKsucjuU2EZJIHEIvz.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2017-06-15"
+  },
+  {
+    "id": 508439,
+    "name": "Onward",
+    "poster": "/f4aul3FyD3jv3v4bul1IrkWZvzq.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2020-02-29",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 158300,
+    "name": "Knuckles",
+    "poster": "/sK6Nr6KNUA4WlAHyNBTioz9FK87.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2024-04-26"
+  },
+  {
+    "id": 126824,
+    "name": "The Patrick Star Show",
+    "poster": "/44zbV1t35gxgcSN7sTlkUY85GC9.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2021-07-09",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 153528,
+    "name": "Big Nate",
+    "poster": "/mvo5zgYvcvH0XscuSu4MLg6UlCw.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2022-02-17"
+  },
+  {
+    "id": 124920,
+    "name": "Rugrats",
+    "poster": "/bk5bqkQVYC32lozZO6Z0ZLw32jv.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2021-05-27"
+  },
+  {
+    "id": 236234,
+    "name": "DORA",
+    "poster": "/jga8v6e4S5ZPJRpMuEwiyXbTJuf.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2024-04-12",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 204024,
+    "name": "Rock, Paper, Scissors",
+    "poster": "/2DZI8fK4eFlKqAsroe3YlPCaXEo.jpg",
+    "shelf": "Paramount Shows",
+    "releaseDate": "2024-02-12"
+  },
+  {
+    "id": 4630,
+    "name": "The Fairly OddParents",
+    "poster": "/3ryMj7tIvVtiXyI2tLvHYTjOjq4.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2001-03-30"
+  },
+  {
+    "id": 33880,
+    "name": "The Legend of Korra",
+    "poster": "/dZgYvSfuh1YHDrJuILlVQ5oA2hF.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2012-04-14",
+    "genres": [
+      "Adventure"
+    ],
+    "channels": [
+      "Nicktoons"
+    ]
+  },
+  {
+    "id": 3793,
+    "name": "Invader ZIM",
+    "poster": "/7ARG0kS9LD4Xp8eYJoHpbXcRiZp.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2001-03-30",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 2009,
+    "name": "Rocket Power",
+    "poster": "/2As5aMc84mtTurD2DfDLytNLhkh.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "1999-08-16"
+  },
+  {
+    "id": 2129,
+    "name": "The Adventures of Jimmy Neutron: Boy Genius",
+    "poster": "/iSPhSejcTf0uLNtltk7Thx8w75Z.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2002-07-20",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 51817,
+    "name": "Teenage Mutant Ninja Turtles",
+    "poster": "/n0DN6kJf0kGeuNFUYLT6eZe5ERR.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2012-09-28"
+  },
+  {
+    "id": 81026,
+    "name": "Rise of the Teenage Mutant Ninja Turtles",
+    "poster": "/4LZxcn6nWG1yWBKG0RD98HY13b4.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2018-07-20"
+  },
+  {
+    "id": 893723,
+    "name": "PAW Patrol: The Mighty Movie",
+    "poster": "/aTvePCU7exLepwg5hWySjwxojQK.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2023-09-21"
+  },
+  {
+    "id": 400160,
+    "name": "The SpongeBob Movie: Sponge on the Run",
+    "poster": "/jlJ8nDhMhCYJuzOw3f52CP1W8MW.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2020-08-14"
+  },
+  {
+    "id": 639720,
+    "name": "IF",
+    "poster": "/xbKFv4KF3sVYuWKllLlwWDmuZP7.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2024-05-08"
+  },
+  {
+    "id": 400157,
+    "name": "Wonder Park",
+    "poster": "/8KomINZhIuJeB4oB7k7tkq8tmE.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2019-03-13"
+  },
+  {
+    "id": 8204,
+    "name": "The Spiderwick Chronicles",
+    "poster": "/uN7MUMaCXfa8DbMMp61A8iXEcEG.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2008-02-14",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 44826,
+    "name": "Hugo",
+    "poster": "/1dxRq3o3l3bVWNRvvSb7rRf68qp.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2011-11-22"
+  },
+  {
+    "id": 417859,
+    "name": "Puss in Boots",
+    "poster": "/7a5Jzjr9TmffGy76y1SZhn3sCiz.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2011-10-27"
+  },
+  {
+    "id": 17578,
+    "name": "The Adventures of Tintin",
+    "poster": "/fQZ3sLR1Fi63NMsNRbjm9q5qODJ.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2011-10-24",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 324852,
+    "name": "Despicable Me 3",
+    "poster": "/e72KCMHNkbZ6USRJmABeqwmaJ5n.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2017-06-15"
+  },
+  {
+    "id": 211672,
+    "name": "Minions",
+    "poster": "/dr02BdCNAUPVU07aOodwPYv6HCf.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2015-06-17"
+  },
+  {
+    "id": 438148,
+    "name": "Minions: The Rise of Gru",
+    "poster": "/4dBDk1LPdvdhcZdjQBmdXwiVKUA.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2022-06-29"
+  },
+  {
+    "id": 328111,
+    "name": "The Secret Life of Pets",
+    "poster": "/g3Hms6AE174doeGR1gz5zX5sVsv.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2016-06-18"
+  },
+  {
+    "id": 427416,
+    "name": "Sing",
+    "poster": "/vNZsygCJam5U3P34tXMmuOVZO9n.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2016-11-06",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 502356,
+    "name": "The Super Mario Bros. Movie",
+    "poster": "/qNBAXBIQlnOThrVvA6mA2B5ggV6.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2023-04-05"
+  },
+  {
+    "id": 360920,
+    "name": "The Grinch",
+    "poster": "/Al7DMUp8bqUN4JwXVNxfJYyv5cH.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2018-11-08"
+  },
+  {
+    "id": 73723,
+    "name": "The Lorax",
+    "poster": "/tePFnZFw5JvjwjQjaKkqDPNMLPU.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2012-03-01"
+  },
+  {
+    "id": 1354334,
+    "name": "Migration",
+    "poster": "/lmbAvzkIyC595wKiCwkIqshc2jG.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2023-01-01"
+  },
+  {
+    "id": 601,
+    "name": "E.T. the Extra-Terrestrial",
+    "poster": "/an0nD6uq6byfxXCfk6lQBzdL2J1.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1982-06-11",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 3817,
+    "name": "The Land Before Time",
+    "poster": "/p4eUTWcyh5U62Y26HkALQQjdwMF.jpg",
+    "shelf": "Peacock / Universal Shows",
+    "releaseDate": "2007-03-05",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 74,
+    "name": "Fievel's American Tails",
+    "poster": "/msWEkhcsqi0gfrIIpOonKumOkkT.jpg",
+    "shelf": "Peacock / Universal Shows",
+    "releaseDate": "1992-09-12"
+  },
+  {
+    "id": 129277,
+    "name": "Archibald's Next Big Thing Is Here!",
+    "poster": "/iC5Fv1960uNPD41D7GX6JnhzA7D.jpg",
+    "shelf": "Peacock / Universal Shows",
+    "releaseDate": "2021-02-18"
+  },
+  {
+    "id": 113378,
+    "name": "Trolls: TrollsTopia",
+    "poster": "/idpD7RzSNelzJqBBMFWZbzMfjUu.jpg",
+    "shelf": "Peacock / Universal Shows",
+    "releaseDate": "2020-11-19",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 132559,
+    "name": "The Croods: Family Tree",
+    "poster": "/c0x8dGn1eurgf2TxvLHsPBrJKks.jpg",
+    "shelf": "Peacock / Universal Shows",
+    "releaseDate": "2021-09-23"
+  },
+  {
+    "id": 109330,
+    "name": "Madagascar: A Little Wild",
+    "poster": "/c9d59YbGDlg15tNOQ18oqRmf09t.jpg",
+    "shelf": "Peacock / Universal Shows",
+    "releaseDate": "2020-09-07"
+  },
+  {
+    "id": 112063,
+    "name": "The Mighty Ones",
+    "poster": "/gpzVxX8YE4LiJGoINwitxfwOCxY.jpg",
+    "shelf": "Peacock / Universal Shows",
+    "releaseDate": "2020-11-09"
+  },
+  {
+    "id": 79371,
+    "name": "The Adventures of Rocky and Bullwinkle",
+    "poster": "/7OhAk7WLtc7TulN3HD7saL5ifdS.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2018-05-10"
+  },
+  {
+    "id": 63054,
+    "name": "Lost in Oz",
+    "poster": "/bYPm31BjQed8fqbly7BFPjsOjLH.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2015-06-26"
+  },
+  {
+    "id": 72898,
+    "name": "Niko and the Sword of Light",
+    "poster": "/AsiXFOliQUKM6bOO4FfkGDAffko.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2017-07-21"
+  },
+  {
+    "id": 77345,
+    "name": "The Dangerous Book for Boys",
+    "poster": "/sU4tfnvxpqDwr4n4usyNYrjdtQ8.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2018-03-29"
+  },
+  {
+    "id": 585083,
+    "name": "Hotel Transylvania: Transformania",
+    "poster": "/teCy1egGQa0y8ULJvlrDHQKnxBL.jpg",
+    "shelf": "Prime Video Movies",
+    "releaseDate": "2022-01-31"
+  },
+  {
+    "id": 593910,
+    "name": "Cinderella",
+    "poster": "/clDFqATL4zcE7LzUwkrVj3zHvk7.jpg",
+    "shelf": "Prime Video Movies",
+    "releaseDate": "2021-09-03",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 672647,
+    "name": "The Map of Tiny Perfect Things",
+    "poster": "/6y3ev0rJFbHA1hU22UPmmfzBjrG.jpg",
+    "shelf": "Prime Video Movies",
+    "releaseDate": "2021-02-12"
+  },
+  {
+    "id": 104002,
+    "name": "Fraggle Rock: Back to the Rock",
+    "poster": "/p8gN7DQMUTRXj9tnkhoCpOXu7vH.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2022-01-20"
+  },
+  {
+    "id": 111834,
+    "name": "Stillwater",
+    "poster": "/t6tcFn0LiyKRqR76XwNfErK81cw.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2020-12-04",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 204087,
+    "name": "Duck & Goose",
+    "poster": "/mvRBeORln0UAJ5sTMUVGyAqhPo9.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2022-07-07"
+  },
+  {
+    "id": 136300,
+    "name": "Harriet the Spy",
+    "poster": "/wlH2YAt8JxOoKgkF3HlDGt9d734.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2021-11-18",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 209131,
+    "name": "Interrupting Chicken",
+    "poster": "/Av52YtR9fvE0aqPrso1fbkM1fDC.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2022-11-17"
+  },
+  {
+    "id": 133106,
+    "name": "Wolfboy and the Everything Factory",
+    "poster": "/gdEXA8G4Bynu4vCzMkqwudGglMe.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2021-09-23"
+  },
+  {
+    "id": 441130,
+    "name": "Wolfwalkers",
+    "poster": "/vqGiNbdc2sDwsnivMMYzwAoSSu6.jpg",
+    "shelf": "Apple TV Movies",
+    "releaseDate": "2020-10-26",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 1186957,
+    "name": "The Velveteen Rabbit",
+    "poster": "/aM0ViG6LVkN1PQGe9Bon1gQXpc7.jpg",
+    "shelf": "Apple TV Movies",
+    "releaseDate": "2023-11-21",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 541572,
+    "name": "The Elephant Queen",
+    "poster": "/26hkYwRR6VsdjoelsOLpB5Cx1HD.jpg",
+    "shelf": "Apple TV Movies",
+    "releaseDate": "2019-10-18"
+  },
+  {
+    "id": 107124,
+    "name": "Animaniacs",
+    "poster": "/wmPZzLov9OhiknK4jW4qE6mgvHf.jpg",
+    "shelf": "Hulu Shows",
+    "releaseDate": "2020-11-20"
+  },
+  {
+    "id": 89221,
+    "name": "Holly Hobbie",
+    "poster": "/xqN1haLzynIyZHs0GmgRGQELA5m.jpg",
+    "shelf": "Hulu Shows",
+    "releaseDate": "2018-11-16"
+  },
+  {
+    "id": 227973,
+    "name": "The Peanuts Movie",
+    "poster": "/aiwdwnl7RFs1vcBanOKr13ye3wE.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2015-11-05",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 950,
+    "name": "Ice Age: The Meltdown",
+    "poster": "/zDduhCHasKQ9YOTvlOreHem7Wbi.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2006-03-29"
+  },
+  {
+    "id": 46195,
+    "name": "Rio",
+    "poster": "/4nJxhUknKV8Gqdhov8pU1YWDYfb.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2011-04-03"
+  },
+  {
+    "id": 172385,
+    "name": "Rio 2",
+    "poster": "/gVNTBrjxh2YRmQFjlaqrNbHVvrd.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2014-03-19"
+  },
+  {
+    "id": 9928,
+    "name": "Robots",
+    "poster": "/fnKCh67l2DDG9NxxIlk9IpsXQ99.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2005-03-10",
+    "genres": [
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 228326,
+    "name": "The Book of Life",
+    "poster": "/aotTZos5KswgCryEzx2rlOjFsm1.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2014-10-01"
+  },
+  {
+    "id": 809,
+    "name": "Shrek 2",
+    "poster": "/2yYP0PQjG8zVqturh1BAqu2Tixl.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2004-05-19"
+  },
+  {
+    "id": 810,
+    "name": "Shrek the Third",
+    "poster": "/n4SexGGQzI26E269tfpa80MZaGV.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2007-05-17"
+  },
+  {
+    "id": 953,
+    "name": "Madagascar",
+    "poster": "/zMpJY5CJKUufG9OTw0In4eAFqPX.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2005-05-25"
+  },
+  {
+    "id": 38055,
+    "name": "Megamind",
+    "poster": "/uZ9ytt3sPTx62XTfN56ILSuYWRe.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2010-10-28"
+  },
+  {
+    "id": 140300,
+    "name": "Kung Fu Panda 3",
+    "poster": "/oajNi4Su39WAByHI6EONu8G8HYn.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2016-01-23"
+  },
+  {
+    "id": 49519,
+    "name": "The Croods",
+    "poster": "/27zvjVOtOi5ped1HSlJKNsKXkFH.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2013-03-15"
+  },
+  {
+    "id": 136799,
+    "name": "Trolls",
+    "poster": "/9VlK2j0THZWzhQPq0W3Oc0IIdBB.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2016-10-13",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 446893,
+    "name": "Trolls World Tour",
+    "poster": "/7W0G3YECgDAfnuiHG91r8WqgIOe.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2020-03-11",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 11619,
+    "name": "Flushed Away",
+    "poster": "/ahVxu86XwxMp8RkartqY4B3mK9l.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2006-10-22"
+  },
+  {
+    "id": 81188,
+    "name": "Rise of the Guardians",
+    "poster": "/yfzmfWGjcmyugH6FZ13WcsUGiNj.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2012-11-21"
+  },
+  {
+    "id": 431580,
+    "name": "Abominable",
+    "poster": "/20djTLqppfBx5WYA67Y300S6aPD.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2019-09-19"
+  },
+  {
+    "id": 656,
+    "name": "Curious George",
+    "poster": "/1FsihcjjTrzkmD9i8hRPzE6GhZf.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2006-09-04"
+  },
+  {
+    "id": 4665,
+    "name": "The Berenstain Bears",
+    "poster": "/cRA1KVomv7d9avL7UpdPBJmASrv.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2003-01-06",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 4302,
+    "name": "Between the Lions",
+    "poster": "/3MIfUYQvR58F99QFnSiwCo7fTnF.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2000-04-03"
+  },
+  {
+    "id": 211185,
+    "name": "Rosie's Rules",
+    "poster": "/a3v9hYlgEmYWvpH6auoPcKPwdUI.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2022-10-03",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 77379,
+    "name": "Pinkalicious & Peterrific",
+    "poster": "/2Px2hChVZT2tPu1jDhfIs5W2tFt.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2018-02-19"
+  },
+  {
+    "id": 96504,
+    "name": "Xavier Riddle and the Secret Museum",
+    "poster": "/b7g6VuOEb2KCY2NVoXmO7S6vqls.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2019-11-11",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 125605,
+    "name": "Donkey Hodie",
+    "poster": "/aGpTCYYsRDYOPAUZLe2aOLRNnbf.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2021-05-03"
+  },
+  {
+    "id": 232434,
+    "name": "Lyla in the Loop",
+    "poster": "/86t3DbL1nIZGqQJfzHiYuVPZFgH.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2024-02-05"
+  },
+  {
+    "id": 1615,
+    "name": "Chip 'n' Dale Rescue Rangers",
+    "poster": "/44VE1LaaZq4bZhMDo6Yi29NO4H.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "1989-03-04",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 3319,
+    "name": "Darkwing Duck",
+    "poster": "/1gJMSXS0gwM8gDJnzVSITcxbQc.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "1991-09-06"
+  },
+  {
+    "id": 2345,
+    "name": "Kim Possible",
+    "poster": "/qsDNX8DPwWydDn9oUIhe1WcTuUH.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2002-06-07"
+  },
+  {
+    "id": 543,
+    "name": "The Proud Family",
+    "poster": "/wcfbfActZ9VZ3anFqe3YYNWOHsG.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2001-09-15"
+  },
+  {
+    "id": 85349,
+    "name": "Amphibia",
+    "poster": "/bFCgv9iWZECWSDxNQYc9soqvwjx.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2019-06-14"
+  },
+  {
+    "id": 46928,
+    "name": "Sofia the First",
+    "poster": "/eZHmUO1OQRpVkAOdj9VwYCCyQew.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2012-11-18",
+    "channels": [
+      "Disney Junior / Playhouse Disney"
+    ]
+  },
+  {
+    "id": 46262,
+    "name": "Doc McStuffins",
+    "poster": "/eeGWJaFkxX0vvOFFpNFXrh9QVxl.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2012-03-23",
+    "channels": [
+      "Disney Junior / Playhouse Disney"
+    ]
+  },
+  {
+    "id": 1878,
+    "name": "The Backyardigans",
+    "poster": "/dIB32UlWZ81M2HDtQVp72LGq8v8.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2004-10-11",
+    "channels": [
+      "Nick Jr.",
+      "Treehouse TV"
+    ]
+  },
+  {
+    "id": 31623,
+    "name": "Team Umizoomi",
+    "poster": "/y090DrGOIK5LyrCq3GeA8TZZ4lY.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2010-01-25",
+    "genres": [
+      "Science & Learning"
+    ],
+    "channels": [
+      "Nick Jr."
+    ]
+  },
+  {
+    "id": 1647,
+    "name": "Go, Diego, Go!",
+    "poster": "/p7Y6IPzPRkZ4oHU0D8DOIIis70a.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2005-09-06"
+  },
+  {
+    "id": 537,
+    "name": "Hey Arnold!",
+    "poster": "/c1Yv042okfvMdT1Ulwlat9Tj70B.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "1996-10-07"
+  },
+  {
+    "id": 3022,
+    "name": "Rugrats",
+    "poster": "/wmsINbZuEBLNP2Z26Xffx5NHJpW.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "1991-08-11"
+  },
+  {
+    "id": 2408,
+    "name": "The Wild Thornberrys",
+    "poster": "/6SHAvvwmOFJwFhbkAqa6MjsiO7P.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "1998-09-01"
+  },
+  {
+    "id": 39898,
+    "name": "Kung Fu Panda: Legends of Awesomeness",
+    "poster": "/rkq5Jt7boR5v65bDbELHz3DW7sv.jpg",
+    "shelf": "DreamWorks Shows",
+    "releaseDate": "2011-09-19"
+  },
+  {
+    "id": 63350,
+    "name": "Dinotrux",
+    "poster": "/grFWAAeKAzJv0ofYNt8g2TcLwey.jpg",
+    "shelf": "DreamWorks Shows",
+    "releaseDate": "2015-08-14"
+  },
+  {
+    "id": 71680,
+    "name": "Spirit: Riding Free",
+    "poster": "/jRJYUWTH1qyTL0us4dix6wasN0A.jpg",
+    "shelf": "DreamWorks Shows",
+    "releaseDate": "2017-09-09"
+  },
+  {
+    "id": 37472,
+    "name": "Octonauts",
+    "poster": "/iYUhUSKWKpSBahaWLUQIPckAy8p.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2010-10-05",
+    "genres": [
+      "Science & Learning"
+    ],
+    "channels": [
+      "CBeebies"
+    ]
+  },
+  {
+    "id": 82456,
+    "name": "Hilda",
+    "poster": "/giWufGBC7uxrmK9ZESdk9D1cyGm.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2018-09-21",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 69926,
+    "name": "Puffin Rock",
+    "poster": "/8ZYTNkpubnG8epqlJLjaWbbO30R.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2021-07-06",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 65047,
+    "name": "Tumble Leaf",
+    "poster": "/8MbsSjulW9HZHfLecV2S2dyzk77.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2013-04-19"
+  },
+  {
+    "id": 46866,
+    "name": "Sarah & Duck",
+    "poster": "/u4SwnXjUFDiyRPPBc4st9TGQefm.jpg",
+    "shelf": "Family Favorites Shows",
+    "releaseDate": "2013-02-01",
+    "genres": [
+      "Kindness & Friendship"
+    ],
+    "channels": [
+      "CBeebies"
+    ]
+  },
+  {
+    "id": 10386,
+    "name": "The Iron Giant",
+    "poster": "/k1Cv5CHJvqGWK1xJDUJz8DojFEy.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1999-08-06",
+    "genres": [
+      "Science Fiction",
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 137106,
+    "name": "The Lego Movie",
+    "poster": "/lbctonEnewCYZ4FYoTZhs8cidAl.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2014-02-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 324849,
+    "name": "The Lego Batman Movie",
+    "poster": "/e1TliRWOdXQ73pRunbpFiGst6Kd.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2017-02-10",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 2300,
+    "name": "Space Jam",
+    "poster": "/4RN5El3Pj2W4gpwgiAGLVfSJv2g.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1996-11-15"
+  },
+  {
+    "id": 9836,
+    "name": "Happy Feet",
+    "poster": "/zP4CK9O70P8GDilfTkPm4lrmaks.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2006-11-17",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 252,
+    "name": "Willy Wonka & the Chocolate Factory",
+    "poster": "/vmpsZkrs4Uvkp9r1atL8B3frA63.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1971-06-30"
+  },
+  {
+    "id": 10144,
+    "name": "The Little Mermaid",
+    "poster": "/plcZXvI310FkbwIptvd6rqk63LP.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1989-11-15",
+    "genres": [
+      "Fantasy",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 10198,
+    "name": "The Princess and the Frog",
+    "poster": "/yprv5PbnEksoVj2v6XEnDBg9joR.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2009-12-11",
+    "genres": [
+      "Fantasy",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 10020,
+    "name": "Beauty and the Beast",
+    "poster": "/hUJ0UvQ5tgE2Z9WpfuduVSdiCiU.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1991-11-22",
+    "genres": [
+      "Fantasy",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 812,
+    "name": "Aladdin",
+    "poster": "/eLFfl7vS8dkeG1hKp5mwbm37V83.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1992-11-25"
+  },
+  {
+    "id": 11224,
+    "name": "Cinderella",
+    "poster": "/4nssBcQUBadCTBjrAkX46mVEKts.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1950-03-04",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 10882,
+    "name": "Sleeping Beauty",
+    "poster": "/pO9YMLSmj3essVSWSGygjGxX6Kw.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1959-01-29"
+  },
+  {
+    "id": 3170,
+    "name": "Bambi",
+    "poster": "/wV9e2y4myJ4KMFsyFfWYcUOawyK.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1942-08-21"
+  },
+  {
+    "id": 11360,
+    "name": "Dumbo",
+    "poster": "/hKDdllslMtsU9JixAv5HR9biXlp.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1941-10-31"
+  },
+  {
+    "id": 329996,
+    "name": "Dumbo",
+    "poster": "/A7XkpLfNH0El2yyDLc4b0KLAKvE.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2019-03-29"
+  },
+  {
+    "id": 330457,
+    "name": "Frozen II",
+    "poster": "/mINJaa34MtknCYl5AjtNJzWj8cD.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2019-11-22",
+    "genres": [
+      "Fantasy",
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 38757,
+    "name": "Tangled",
+    "poster": "/ym7Kst6a4uodryxqbGOxmewF235.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2010-11-24"
+  },
+  {
+    "id": 11970,
+    "name": "Hercules",
+    "poster": "/dK9rNoC97tgX3xXg5zdxFisdfcp.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1997-06-27"
+  },
+  {
+    "id": 37135,
+    "name": "Tarzan",
+    "poster": "/bTvHlcqiOjGa3lFtbrTLTM3zasY.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1999-06-18",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 11886,
+    "name": "Robin Hood",
+    "poster": "/x9AvkYek0bGdxQSZ8W3lAjGrREm.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1973-12-21"
+  },
+  {
+    "id": 9325,
+    "name": "The Jungle Book",
+    "poster": "/yN1kuupnPTLUprgfvC5WapgrxG4.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1967-10-18"
+  },
+  {
+    "id": 9994,
+    "name": "The Great Mouse Detective",
+    "poster": "/9uDr7vfjCFr39KGCcqrk44Cg7fQ.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1986-07-02",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 10340,
+    "name": "Lady and the Tramp",
+    "poster": "/340NcWz9SQXWQyf4oicMxjbrLOb.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1955-06-22"
+  },
+  {
+    "id": 12230,
+    "name": "One Hundred and One Dalmatians",
+    "poster": "/kSlYq6FrBUviGSEh8v4L9nrSnBT.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1961-01-25"
+  },
+  {
+    "id": 863,
+    "name": "Toy Story 2",
+    "poster": "/4rbcp3ng8n1MKHjpeqW0L7Fnpzz.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "1999-11-24"
+  },
+  {
+    "id": 260513,
+    "name": "Incredibles 2",
+    "poster": "/9lFKBtaVIhP7E2Pk0IY1CwTKTMZ.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2018-06-15"
+  },
+  {
+    "id": 62177,
+    "name": "Brave",
+    "poster": "/1XAuDtMWpL0sYSFK0R6EZate2Ux.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2012-06-22"
+  },
+  {
+    "id": 508943,
+    "name": "Luca",
+    "poster": "/9x4i9uKGXt8IiiIF5Ey0DIoY738.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2021-06-18",
+    "genres": [
+      "Kindness & Friendship"
+    ]
+  },
+  {
+    "id": 508442,
+    "name": "Soul",
+    "poster": "/hm58Jw4Lw8OIeECIq5qyPYhAeRJ.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2020-12-25"
+  },
+  {
+    "id": 1022789,
+    "name": "Inside Out 2",
+    "poster": "/vpnVM9B6NMmQpWeZvzLvDESb2QY.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2024-06-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9487,
+    "name": "A Bug's Life",
+    "poster": "/Ah3J9OJVc2CNCuH2zMydXy9fmIC.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "1998-11-25"
+  },
+  {
+    "id": 49013,
+    "name": "Cars 2",
+    "poster": "/okIz1HyxeVOMzYwwHUjH2pHi74I.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2011-06-24"
+  },
+  {
+    "id": 105864,
+    "name": "The Good Dinosaur",
+    "poster": "/8RSkxOO80btfKjyiC5ZiTaCHIT8.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2015-11-25"
+  },
+  {
+    "id": 44896,
+    "name": "Rango",
+    "poster": "/A5MP1guV8pbruieG0tnpPIbaJtt.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2011-03-04"
+  },
+  {
+    "id": 675445,
+    "name": "PAW Patrol: The Movie",
+    "poster": "/jXavWyam2VPR6bOhLwwuP3K2Hw4.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2021-08-20"
+  },
+  {
+    "id": 614930,
+    "name": "Teenage Mutant Ninja Turtles: Mutant Mayhem",
+    "poster": "/gyh0eECE2IqrW8GWl3KoHBfc45j.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2023-08-02"
+  },
+  {
+    "id": 585245,
+    "name": "Clifford the Big Red Dog",
+    "poster": "/30ULVKdjBcQTsj2aOSThXXZNSxF.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2021-11-10"
+  },
+  {
+    "id": 10192,
+    "name": "Shrek Forever After",
+    "poster": "/6HrfPZtKcGmX2tUWW3cnciZTaSD.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2010-05-21"
+  },
+  {
+    "id": 315162,
+    "name": "Puss in Boots: The Last Wish",
+    "poster": "/kuf6dutpsT0vSVehic3EZIqkOBt.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2022-12-21",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10527,
+    "name": "Madagascar: Escape 2 Africa",
+    "poster": "/agRbLOHgN46TQO4YdKR462iR7To.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2008-11-07"
+  },
+  {
+    "id": 82702,
+    "name": "How to Train Your Dragon 2",
+    "poster": "/d13Uj86LdbDLrfDoHR5aDOFYyJC.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2014-06-13"
+  },
+  {
+    "id": 166428,
+    "name": "How to Train Your Dragon: The Hidden World",
+    "poster": "/xvx4Yhf0DVH8G4LzNISpMfFBDy2.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2019-02-22"
+  },
+  {
+    "id": 49444,
+    "name": "Kung Fu Panda 2",
+    "poster": "/mtqqD00vB4PGRt20gWtGqFhrkd0.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2011-05-26"
+  },
+  {
+    "id": 1011985,
+    "name": "Kung Fu Panda 4",
+    "poster": "/kDp1vUBnMpe8ak4rjgl3cLELqjU.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2024-03-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 20352,
+    "name": "Despicable Me",
+    "poster": "/b1BT309QWjtFUlJPLmXmrcHOWEL.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2010-07-09"
+  },
+  {
+    "id": 93456,
+    "name": "Despicable Me 2",
+    "poster": "/5Fh4NdoEnCjCK9wLjdJ9DJNFl2b.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2013-07-03"
+  },
+  {
+    "id": 519182,
+    "name": "Despicable Me 4",
+    "poster": "/wWba3TaojhK7NdycRhoQpsG0FaH.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2024-07-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 412117,
+    "name": "The Secret Life of Pets 2",
+    "poster": "/s9xg4V5EDKiphgIksVJ9gewBM11.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2019-06-07"
+  },
+  {
+    "id": 335797,
+    "name": "Sing",
+    "poster": "/rwopfpHqPCYBSgBuZwkaXXqHp14.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2016-12-21",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 438695,
+    "name": "Sing 2",
+    "poster": "/aWeKITRFbbwY8txG5uCj4rMCfSP.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2021-12-22",
+    "genres": [
+      "Music & Musicals"
+    ]
+  },
+  {
+    "id": 940551,
+    "name": "Migration",
+    "poster": "/ldfCF9RhR40mppkzmftxapaHeTo.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2023-12-22"
+  },
+  {
+    "id": 4217,
+    "name": "Zoboomafoo",
+    "poster": "/5JMgrHBaspcU9KIfC7nTfPFNL9x.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1999-01-25",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 933,
+    "name": "Kratts' Creatures",
+    "poster": "/6FSDfMgrCH1zYSoFppJ0OZVGpBU.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1996-06-03",
+    "genres": [
+      "Science & Learning"
+    ]
+  },
+  {
+    "id": 2284,
+    "name": "Teenage Mutant Ninja Turtles",
+    "shelf": "4Kids TV / FoxBox Shows",
+    "releaseDate": "2003-02-08",
+    "poster": "/sEb6sTxyGoguCX4fK1G0hyzyLcv.jpg"
+  },
+  {
+    "id": 10926,
+    "name": "Sonic X",
+    "shelf": "4Kids TV / FoxBox Shows",
+    "releaseDate": "2003-04-06",
+    "poster": "/1EFqCQv0td8LMogXCpNEAW3uxgL.jpg",
+    "channels": [
+      "The CW4Kids / Toonzai"
+    ]
+  },
+  {
+    "id": 1291,
+    "name": "Viva Piñata",
+    "shelf": "4Kids TV / FoxBox Shows",
+    "releaseDate": "2006-08-26",
+    "poster": "/7s9EW3RGzPukoTi83m0jyyndpLX.jpg"
+  },
+  {
+    "id": 21409,
+    "name": "Dinosaur King",
+    "shelf": "The CW4Kids / Toonzai Shows",
+    "releaseDate": "2007-02-04",
+    "poster": "/gD29ZcDxvtlptdXKKSCEIOHrE5z.jpg"
+  },
+  {
+    "id": 3787,
+    "name": "Chaotic",
+    "shelf": "The CW4Kids / Toonzai Shows",
+    "releaseDate": "2006-10-07",
+    "poster": "/mUCUpVv6igtmh3ohxByu2OlG5AG.jpg"
+  },
+  {
+    "id": 3428,
+    "name": "Super Robot Monkey Team Hyperforce Go!",
+    "shelf": "Jetix Shows",
+    "releaseDate": "2004-09-18",
+    "poster": "/gcTY3iHLC1wm9wB4pKn2vvCxCfK.jpg"
+  },
+  {
+    "id": 3441,
+    "name": "Get Ed",
+    "shelf": "Jetix Shows",
+    "releaseDate": "2005-09-19",
+    "poster": "/lwqgRR7UNdMZ22ycjllcGihnoT1.jpg"
+  },
+  {
+    "id": 3809,
+    "name": "Yin Yang Yo!",
+    "shelf": "Jetix Shows",
+    "releaseDate": "2006-08-26",
+    "poster": "/qb8gxfpjQ2smnnDIEiEsFmK1lqE.jpg"
+  },
+  {
+    "id": 6782,
+    "name": "Pucca",
+    "shelf": "Jetix Shows",
+    "releaseDate": "2006-09-18",
+    "poster": "/xQjSUOEQTrCqDoBiEYIrNlajCD.jpg"
+  },
+  {
+    "id": 1546,
+    "name": "Recess",
+    "shelf": "ABC Kids / One Saturday Morning Shows",
+    "releaseDate": "1997-09-13",
+    "poster": "/nRKCxiZROeNaC5H80hVqSqWMYZr.jpg"
+  },
+  {
+    "id": 4568,
+    "name": "Pepper Ann",
+    "shelf": "ABC Kids / One Saturday Morning Shows",
+    "releaseDate": "1997-09-13",
+    "poster": "/605jNVI63jueuJTKg032F7U7xEj.jpg"
+  },
+  {
+    "id": 3288,
+    "name": "The Weekenders",
+    "shelf": "ABC Kids / One Saturday Morning Shows",
+    "releaseDate": "2000-02-26",
+    "poster": "/aqpaC32hWrf9jdPkLiS3u73OcyZ.jpg"
+  },
+  {
+    "id": 3745,
+    "name": "Teacher's Pet",
+    "shelf": "ABC Kids / One Saturday Morning Shows",
+    "releaseDate": "2000-09-09",
+    "poster": "/8IOx9VFLgSkrAmHInca6LZ1dCeR.jpg"
+  },
+  {
+    "id": 79,
+    "name": "Dora the Explorer",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2000-08-14",
+    "poster": "/iaJNOSpEQgU4yePsbcC6yxneRNF.jpg"
+  },
+  {
+    "id": 2309,
+    "name": "Danny Phantom",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2004-04-03",
+    "poster": "/pBUOFBmZLaIxzjDjQP7d3QZrd4w.jpg"
+  },
+  {
+    "id": 5687,
+    "name": "The Smurfs",
+    "shelf": "Boomerang Shows",
+    "releaseDate": "1981-09-12",
+    "poster": "/cezQyM5cO454vUdLiLOkv78K64D.jpg"
+  },
+  {
+    "id": 985,
+    "name": "Wacky Races",
+    "shelf": "Boomerang Shows",
+    "releaseDate": "1968-09-14",
+    "poster": "/yHeolC3qvELoeq8poh7BsMpBKd9.jpg"
+  },
+  {
+    "id": 33765,
+    "name": "My Little Pony: Friendship Is Magic",
+    "shelf": "Discovery Kids / The Hub Shows",
+    "releaseDate": "2010-10-10",
+    "poster": "/uvCchgn7uUUE2MJfhzg39M4RaZW.jpg"
+  },
+  {
+    "id": 38881,
+    "name": "Transformers: Rescue Bots",
+    "shelf": "Discovery Kids / The Hub Shows",
+    "releaseDate": "2012-02-18",
+    "poster": "/wtugHPxksnORftAs7EOGK3Oy0I5.jpg"
+  },
+  {
+    "id": 38,
+    "name": "Time Warp Trio",
+    "shelf": "Discovery Kids / The Hub Shows",
+    "releaseDate": "2005-07-09",
+    "poster": "/dnPnZyHHAjJg72g9VsHqM409aNa.jpg"
+  },
+  {
+    "id": 2099,
+    "name": "Kenny the Shark",
+    "shelf": "Discovery Kids / The Hub Shows",
+    "releaseDate": "2003-11-01",
+    "poster": "/yTQ7uYgQYaGU2XVipI25jb1pDva.jpg"
+  },
+  {
+    "id": 81348,
+    "name": "Nina's World",
+    "shelf": "Sprout / Universal Kids Shows",
+    "releaseDate": "2015-09-09",
+    "poster": "/6Wo0XnUHQmAkVLh0ytJve4GApvt.jpg"
+  },
+  {
+    "id": 59532,
+    "name": "The Chica Show",
+    "shelf": "Sprout / Universal Kids Shows",
+    "releaseDate": "2012-11-24",
+    "poster": "/cvLsFtHXmg3uzdzAMjYRbDMC57u.jpg"
+  },
+  {
+    "id": 82279,
+    "name": "Floogals",
+    "shelf": "Sprout / Universal Kids Shows",
+    "releaseDate": "2016-01-18",
+    "poster": "/62UkqpMjjhLD83K4rnMwCIsGd8R.jpg"
+  },
+  {
+    "id": 1232,
+    "name": "Babar",
+    "shelf": "Qubo Shows",
+    "releaseDate": "1989-01-03",
+    "poster": "/ZHUj7Doria6U1ckYgGWdd5EENl.jpg",
+    "channels": [
+      "YTV"
+    ]
+  },
+  {
+    "id": 15546,
+    "name": "The Zula Patrol",
+    "shelf": "Qubo Shows",
+    "releaseDate": "2005-09-04",
+    "poster": "/1bOV2zGspGUiCyxeUXTByWAPHVz.jpg"
+  },
+  {
+    "id": 13350,
+    "name": "Jacob Two-Two",
+    "shelf": "Qubo Shows",
+    "releaseDate": "2003-09-07",
+    "poster": "/sh0RNDedpE4sgo5JEromOPlF2ax.jpg"
+  },
+  {
+    "id": 32419,
+    "name": "Horrible Histories",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2009-04-16",
+    "poster": "/fwj7zkWHtveXUaB9cwrQIMvmgeQ.jpg"
+  },
+  {
+    "id": 69581,
+    "name": "The Worst Witch",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2017-01-11",
+    "poster": "/fLhJKgPKeBsQaSe0i7VOnRQl37r.jpg"
+  },
+  {
+    "id": 64092,
+    "name": "Danger Mouse",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2015-09-28",
+    "poster": "/cnWr5XFOPaiIwJfx2MCj3MEQtsL.jpg"
+  },
+  {
+    "id": 3902,
+    "name": "Shaun the Sheep",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2007-03-05",
+    "poster": "/z2gPfTQd3I0JLWOAEdKYMQRLoun.jpg"
+  },
+  {
+    "id": 2030,
+    "name": "Atomic Betty",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2004-09-17",
+    "poster": "/2yhMWAmzKcCTgTSh1UkdFxTMLke.jpg"
+  },
+  {
+    "id": 2121,
+    "name": "ReBoot",
+    "shelf": "YTV Shows",
+    "releaseDate": "1994-09-10",
+    "poster": "/5C2ZVZEZJdQLkaeO9cCw7rJ0EUM.jpg"
+  },
+  {
+    "id": 958,
+    "name": "Beast Wars: Transformers",
+    "shelf": "YTV Shows",
+    "releaseDate": "1996-04-22",
+    "poster": "/v0tGICAWwtXawt3YQpp8SOdtspb.jpg"
+  },
+  {
+    "id": 46358,
+    "name": "Franklin and Friends",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2011-02-14",
+    "poster": "/leSMFU3eAXlDmE2kjciJALnl2gO.jpg"
+  },
+  {
+    "id": 12971,
+    "name": "Dragon Ball Z",
+    "shelf": "Toonami Shows",
+    "releaseDate": "1989-04-26",
+    "poster": "/oQ5CnVj3TRifXl2bIOri6H6rfNe.jpg"
+  },
+  {
+    "id": 2723,
+    "name": "Samurai Jack",
+    "shelf": "Toonami Shows",
+    "releaseDate": "2001-08-10",
+    "poster": "/ddZ7Q2WZ0xAHkVXYvcEgNGFgVkw.jpg"
+  },
+  {
+    "id": 1988,
+    "name": "ThunderCats",
+    "shelf": "Toonami Shows",
+    "releaseDate": "1985-01-23",
+    "poster": "/6TO2Ma9S6lhlZaXRNH7OVuPwh0U.jpg"
+  },
+  {
+    "id": 4574,
+    "name": "X-Men",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1992-10-31",
+    "poster": "/2OFwsFhAobczgJWnVdwd9oZAF2N.jpg"
+  },
+  {
+    "id": 888,
+    "name": "Spider-Man",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1994-11-19",
+    "poster": "/1BX1HZZqDoLDx9Ry4oET6dA9293.jpg"
+  },
+  {
+    "id": 1767,
+    "name": "Bobby's World",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1990-09-08",
+    "poster": "/zrcPIkzTim0ICyc6h81LfmBSQgB.jpg"
+  },
+  {
+    "id": 14540,
+    "name": "The Tick",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1994-09-10",
+    "poster": "/rRme2aeGyDwel0e9NSPx9FzIPq9.jpg"
+  },
+  {
+    "id": 5835,
+    "name": "Goosebumps",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1995-10-27",
+    "poster": "/km7uuxaU4mzp49Hpt5hxnLx7p6F.jpg"
+  },
+  {
+    "id": 79061,
+    "name": "Craig of the Creek",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2018-03-30",
+    "poster": "/u4LaONJSBi0khRe2L8nqBk81dlc.jpg"
+  },
+  {
+    "id": 9907,
+    "name": "Chowder",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2007-11-02",
+    "poster": "/4H5diUE5bKp9dxcisJ3wbZzvAg7.jpg"
+  },
+  {
+    "id": 2228,
+    "name": "Pinky and the Brain",
+    "shelf": "Kids' WB Shows",
+    "releaseDate": "1995-09-09",
+    "poster": "/69Hrbgi2qcy8xjcwad94VNHpXLI.jpg"
+  },
+  {
+    "id": 4334,
+    "name": "Freakazoid!",
+    "shelf": "Kids' WB Shows",
+    "releaseDate": "1995-09-09",
+    "poster": "/ig0pc2AhY5d3GEghcxEWwo9AUtg.jpg"
+  },
+  {
+    "id": 240,
+    "name": "Jackie Chan Adventures",
+    "shelf": "Kids' WB Shows",
+    "releaseDate": "2000-09-09",
+    "poster": "/by2GTFpd2BQ5uJxWPlfcmfrNrfB.jpg"
+  },
+  {
+    "id": 1487,
+    "name": "Static Shock",
+    "shelf": "Kids' WB Shows",
+    "releaseDate": "2000-09-23",
+    "poster": "/c4bMyE2SZv9B6rS0Anvlwej14R1.jpg"
+  },
+  {
+    "id": 513,
+    "name": "Batman Beyond",
+    "shelf": "Kids' WB Shows",
+    "releaseDate": "1999-01-10",
+    "poster": "/qAcF9tpWip7BGNad0NtUdt2ZWAz.jpg"
+  },
+  {
+    "id": 35,
+    "name": "The Simpsons Movie",
+    "poster": "/s3b8TZWwmkYc2KoJ5zk77qB6PzY.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2007-07-25",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 118,
+    "name": "Charlie and the Chocolate Factory",
+    "poster": "/iKP6wg3c6COUe8gYutoGG7qcPnO.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2005-07-13",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 411,
+    "name": "The Chronicles of Narnia: The Lion, the Witch and the Wardrobe",
+    "poster": "/iREd0rNCjYdf5Ar0vfaW32yrkm.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2005-12-07",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 425,
+    "name": "Ice Age",
+    "poster": "/gLhHHZUzeseRXShoDyC4VqLgsNv.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2002-03-14",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 533,
+    "name": "Wallace & Gromit: The Curse of the Were-Rabbit",
+    "poster": "/cMQ2lNd7sBe6PCf6zF5QxrKzbRG.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2005-09-15",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 771,
+    "name": "Home Alone",
+    "poster": "/onTSipZ8R3bliBdKfPtsDuHTdlL.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1990-11-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 772,
+    "name": "Home Alone 2: Lost in New York",
+    "poster": "/uuitWHpJwxD1wruFl2nZHIb4UGN.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1992-11-15",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 788,
+    "name": "Mrs. Doubtfire",
+    "poster": "/ualFkVe5zYDphGuJv37byW2Suim.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1993-11-24",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 888,
+    "name": "The Flintstones",
+    "poster": "/qbojLbbpSaNSerWa2moIrt0C8hy.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1994-05-27",
+    "genres": [
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1268,
+    "name": "Mr. Bean's Holiday",
+    "poster": "/bSSx9Sq6irWwN9NTQmoT9KE8kXn.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2007-03-22",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1584,
+    "name": "The School of Rock",
+    "poster": "/zXLXaepIBvFVLU25DH3wv4IPSbe.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2003-10-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1593,
+    "name": "Night at the Museum",
+    "poster": "/pDsAAYf6Zn0yiAGJ6lYGs6hoZ4E.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2006-12-20",
+    "genres": [
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1634,
+    "name": "Free Willy",
+    "poster": "/9iBgd9gi9ztWiVcYSG6zl8wDFBN.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1993-07-16",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 2270,
+    "name": "Stardust",
+    "poster": "/le1gPiqeWrCj5FkjBtcF9clFmdX.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2007-08-10",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 2486,
+    "name": "Eragon",
+    "poster": "/mNu6QLUnKqPIjRA3pgEb5dkJye6.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2006-12-14",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 2698,
+    "name": "Evan Almighty",
+    "poster": "/blI1ioXbgJWOJ3PbcBuSV65Ebwu.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2007-06-09",
+    "genres": [
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 2758,
+    "name": "Addams Family Values",
+    "poster": "/sdxT2VjVSx9DRicwnuECUdBHeE7.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "1993-11-19",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 3050,
+    "name": "Doctor Dolittle",
+    "poster": "/tLrchGMIkdo1KamQJA6fwvDQEy0.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1998-06-26",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 3604,
+    "name": "Flash Gordon",
+    "poster": "/eTdEaRjtVnFbd5KVhxLRfbYW46e.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1980-12-05",
+    "genres": [
+      "Science Fiction",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 4978,
+    "name": "An American Tail",
+    "poster": "/51pLurrIQDhXZab4cv8lHP32UiR.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1986-11-21",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 5123,
+    "name": "August Rush",
+    "poster": "/oA6ZeICPINiS6YtD5WZeBaGVmuT.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2007-11-21",
+    "genres": []
+  },
+  {
+    "id": 5559,
+    "name": "Bee Movie",
+    "poster": "/tX2mgKFUkzFMZingSVD4vioZNz2.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2007-10-28",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 5683,
+    "name": "Pee-wee's Big Adventure",
+    "poster": "/414IUXc54mrhX88ZUQiRDLXn01i.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1985-07-26",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 6477,
+    "name": "Alvin and the Chipmunks",
+    "poster": "/3s3WvpKPXXeKAPketDDqiQTi20S.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2007-12-13",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 7443,
+    "name": "Chicken Run",
+    "poster": "/8XgmIsbpVamdhwcNVsYzohFZTtT.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2000-06-23",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 7450,
+    "name": "Titan A.E.",
+    "poster": "/el2iHk3LTJWfEnwrvcRkvWY501G.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2000-06-16",
+    "genres": [
+      "Science Fiction",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 7459,
+    "name": "Speed Racer",
+    "poster": "/rVNpkV6ksY1hqjkun1WCTxqyK9v.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2008-05-07",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 8355,
+    "name": "Ice Age: Dawn of the Dinosaurs",
+    "poster": "/cXOLaxcNjNAYmEx1trZxOTKhK3Q.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2009-06-26",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 8839,
+    "name": "Casper",
+    "poster": "/2ah8fNJFZVU3vcXhU5xfAYi2eym.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1995-05-26",
+    "genres": [
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 8871,
+    "name": "How the Grinch Stole Christmas",
+    "poster": "/1WZbbPApEivA421gCOluuzMMKCk.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2000-11-17",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 8920,
+    "name": "Garfield",
+    "poster": "/vqwTSWNLyH55g8kBT61s2DgNYEp.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2004-06-10",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9016,
+    "name": "Treasure Planet",
+    "poster": "/kNhZkR3UNbXfvESQo7mJpOi4tGd.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2002-11-26",
+    "genres": [
+      "Science Fiction",
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 9023,
+    "name": "Spirit: Stallion of the Cimarron",
+    "poster": "/bBEkKDQFianNYwGWR7gJfPVakmG.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2002-05-24",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 9066,
+    "name": "The Brady Bunch Movie",
+    "poster": "/kbJfBJh5vEf5356Jlm6P37H48hD.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "1995-02-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9073,
+    "name": "Free Willy 2: The Adventure Home",
+    "poster": "/3wpug3W5rYBdqeAnhc1UeXLE5ZF.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1995-07-19",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9279,
+    "name": "Jingle All the Way",
+    "poster": "/vhdLrQ3P2JxlxsTREUsr2nbtnjS.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1996-11-21",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9353,
+    "name": "Nacho Libre",
+    "poster": "/kh7B91bMl2lZ0mH9WhPfaNUIEQH.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2006-06-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9444,
+    "name": "Anastasia",
+    "poster": "/bppGWGA8zq1sRvTdDJnUzVW9GcH.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1997-11-20",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 9513,
+    "name": "Garfield: A Tail of Two Kitties",
+    "poster": "/O2j1bwErQ6bbBVZM5Vxg3Tsoir.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2006-06-15",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 9598,
+    "name": "Babe",
+    "poster": "/zKuQMtnbVTz9DsOnOJmlW71v4qH.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1995-07-18",
+    "genres": [
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9641,
+    "name": "Cheaper by the Dozen 2",
+    "poster": "/wD68dEtcKuboxd8bhbqiTTxn6cX.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2005-12-21",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 9714,
+    "name": "Home Alone 3",
+    "poster": "/6uOadrCfle0n2LOOxHbgWEdnrm2.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1997-12-12",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9745,
+    "name": "Jack Frost",
+    "poster": "/tdSyQJe7vEDcH9kEVqzVcr0O9lS.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1998-11-15",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 9820,
+    "name": "The Parent Trap",
+    "poster": "/p4dGmi8u9W0HHyVXcgWPoiFfKTF.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "1998-07-28",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9837,
+    "name": "The Prince of Egypt",
+    "poster": "/2xUjYwL6Ol7TLJPPKs7sYW5PWLX.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "1998-12-16",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 9906,
+    "name": "The Ant Bully",
+    "poster": "/oFuqX0inTvbA1XAFv2x3CQnI65m.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2006-07-28",
+    "genres": [
+      "Fantasy",
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9907,
+    "name": "Barnyard",
+    "poster": "/qB9jFInwUEb2VLhMeKQX17Vdrnp.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2006-08-04",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9975,
+    "name": "Curious George",
+    "poster": "/7SpokDLiRHON9H36GdlF7vWKOm6.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2006-02-10",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 9986,
+    "name": "Charlotte's Web",
+    "poster": "/fU0IR5HF8KxQbZijuWKPTrY81Qv.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2006-12-07",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 10380,
+    "name": "An American Tail: Fievel Goes West",
+    "poster": "/k4aLupAkHWwHiEDwvqsZFAnUYF.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1991-11-21",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10438,
+    "name": "Beethoven's 2nd",
+    "poster": "/biH5hW1BRfEr13oCizuAzpdBf2l.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1993-12-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10501,
+    "name": "The Road to El Dorado",
+    "poster": "/tQuqhUBACMcGqCvliHxpJreBfXC.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2000-03-31",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 10510,
+    "name": "Miracle on 34th Street",
+    "poster": "/l2xKK3BIS1N3U2PYApm8ohO1uK0.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1994-11-18",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 10555,
+    "name": "Shark Tale",
+    "poster": "/r08DpyPyhXcJTfNZAICNGMzcQ8l.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2004-09-20",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10588,
+    "name": "The Cat in the Hat",
+    "poster": "/uYYLz67e5xEQMsY858VSSCDsLU6.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2003-11-21",
+    "genres": [
+      "Fantasy",
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10601,
+    "name": "Peter Pan",
+    "poster": "/6QdU3TZZrIvXFzoHOwafZAynFjB.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2003-12-18",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 10715,
+    "name": "Looney Tunes: Back in Action",
+    "poster": "/q0kntpdsHA0QdYjpQdNBqrVTdQq.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2003-11-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10735,
+    "name": "What a Girl Wants",
+    "poster": "/gGpMruX59KWNuAXgHpiAm8hiChw.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2003-03-27",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10808,
+    "name": "Dr. Dolittle 2",
+    "poster": "/asYjHXBoD44B6mLOcZtMfMV3hm1.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2001-06-22",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 10897,
+    "name": "The Little Rascals",
+    "poster": "/qI7PKX2JSw4yD2iQm3pyHvKir28.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1994-08-05",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10992,
+    "name": "Cats & Dogs",
+    "poster": "/wUWoat7L4vvQburQ8pVEJhRG9L5.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2001-07-04",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 11007,
+    "name": "Cheaper by the Dozen",
+    "poster": "/afclGGoQslTYFTnyW1LRMtJMiBp.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2003-12-24",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 11011,
+    "name": "Ri¢hie Ri¢h",
+    "poster": "/qgGh5d0IHAZRlHIdFS3XWVygumR.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1994-12-19",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 11212,
+    "name": "Baby's Day Out",
+    "poster": "/21U2jwl36hoTHsXB3fDuIQkcchu.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1994-07-01",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 11236,
+    "name": "The Secret Garden",
+    "poster": "/zf6h5dJ7wVG7LqMO9dhHGHVejzj.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1993-08-13",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 11247,
+    "name": "A Cinderella Story",
+    "poster": "/ukwP7gDPWxj1R1dW5iN3mnxkL3D.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2004-07-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 11260,
+    "name": "Meet Dave",
+    "poster": "/3Qfav5aVRcZmq854olMjJ795JJ2.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2008-07-08",
+    "genres": [
+      "Comedy",
+      "Science Fiction",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 11335,
+    "name": "Popeye",
+    "poster": "/hCCp4pESgYY6uTFARYf4UYV1BdU.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "1980-12-12",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 11359,
+    "name": "The Indian in the Cupboard",
+    "poster": "/ozQAmW85tTJu2dhRe3evzyY03Nb.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "1995-07-14",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 11528,
+    "name": "The Sandlot",
+    "poster": "/7PYqz0viEuW8qTvuGinUMjDWMnj.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1993-04-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 11544,
+    "name": "Lilo & Stitch",
+    "poster": "/cFuLvQJPoZpuruAtN3rVnMmLIH8.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2002-06-21",
+    "genres": [
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 11571,
+    "name": "Journey to the Center of the Earth",
+    "poster": "/nWn9MRFkC1M13hVf17mT0BfYKbg.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1959-12-15",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 11688,
+    "name": "The Emperor's New Groove",
+    "poster": "/wwbgkXQBEKtnyIJapk6gUgWkVw8.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2000-12-15",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 11774,
+    "name": "Lemony Snicket's A Series of Unfortunate Events",
+    "poster": "/r7S57FpBsCljWc9fBUo2Iy5XGew.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2004-12-16",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 11806,
+    "name": "Beethoven",
+    "poster": "/aSZYXOmQ9SW27gLdHU02PJQGBMH.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1992-04-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 12144,
+    "name": "The Land Before Time",
+    "poster": "/7phV1ETZnQrLsEeuk4hNeceEl25.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1988-11-18",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 12155,
+    "name": "Alice in Wonderland",
+    "poster": "/o0kre9wRCZz3jjSjaru7QU0UtFz.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2010-03-03",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 12589,
+    "name": "Jimmy Neutron: Boy Genius",
+    "poster": "/pUwdquA6Bf3Gq8yT5iQL1Yq0jkl.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2001-12-14",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 12610,
+    "name": "Osmosis Jones",
+    "poster": "/foZpSG88IQUCEBJE3unc5QzO6bQ.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2001-08-10",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 12689,
+    "name": "Angus, Thongs and Perfect Snogging",
+    "poster": "/3WLMr49X84qGiFn1pkCyhS5SEBZ.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2008-07-25",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13061,
+    "name": "Your Friend the Rat",
+    "poster": "/sgjkYw2LLdsMzCuhKDZBYbhe7QB.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2007-11-06",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13490,
+    "name": "Welcome Home Roscoe Jenkins",
+    "poster": "/1VzS2bkQHVcIxSeBJifOx65oxHK.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2008-02-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13499,
+    "name": "Yours, Mine & Ours",
+    "poster": "/1SfsoUYXRRrfL31br8q4DlTYvKK.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2005-11-23",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13644,
+    "name": "All I Want For Christmas",
+    "poster": "/3Fcyjwyg7Qjp0qUKo4HfoC7JIf.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "1991-11-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13929,
+    "name": "Geri's Game",
+    "poster": "/8PdCk3T9EkcKniUviDogWFCXx28.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "1997-11-24",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13934,
+    "name": "Mater and the Ghostlight",
+    "poster": "/thZHluscCvT3SCzVckmFszOVVtM.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2006-07-27",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13971,
+    "name": "Wild Child",
+    "poster": "/xwbFEPubG4wroLDZdmTWRGNnnWf.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2008-08-15",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 14317,
+    "name": "The Wild Thornberrys Movie",
+    "poster": "/nmWpcUQtWHC4kjVCygiFEDR1wCY.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2002-12-20",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 14817,
+    "name": "Good Burger",
+    "poster": "/imFLUF2TYkm13GpFYTKYF7T27sP.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "1997-07-25",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 15028,
+    "name": "Clockstoppers",
+    "poster": "/6XZJ58gStdLZV8uJyTRcA5bGNyi.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2002-03-29",
+    "genres": [
+      "Adventure",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 15121,
+    "name": "The Sound of Music",
+    "poster": "/5qQTu2iGTiQ2UvyGp0beQAZ2rKx.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1965-03-29",
+    "genres": []
+  },
+  {
+    "id": 15139,
+    "name": "The Pagemaster",
+    "poster": "/iIWUuCjN8VND7BDugvf45LveA6p.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "1994-11-23",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 15189,
+    "name": "Hotel for Dogs",
+    "poster": "/xD2AssTeySNCamlGueai4yAZZfX.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2009-01-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 15489,
+    "name": "Snow Day",
+    "poster": "/myTnHKy178rrd1oUG3GkEvc641G.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2000-02-11",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 15512,
+    "name": "Monsters vs Aliens",
+    "poster": "/hpHarddVj34j53T7NsoUGdKj4mP.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2009-03-19",
+    "genres": [
+      "Adventure",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 15648,
+    "name": "The Perfect Man",
+    "poster": "/sT4sCDXcqQBjAqyDaofkRmP0er5.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2005-06-17",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 16340,
+    "name": "Rugrats in Paris: The Movie",
+    "poster": "/grIL8mvfLznaWsv7EEEPhCpkH81.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2000-11-17",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 17710,
+    "name": "Hey Arnold! The Movie",
+    "poster": "/etxcq4qiFNi5p0q71APw8MNzPPT.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2002-06-28",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 17979,
+    "name": "A Christmas Carol",
+    "poster": "/xNwlAIdx1Ln28GRiQttUP9Gojy2.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2009-11-04",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 18360,
+    "name": "Night at the Museum: Battle of the Smithsonian",
+    "poster": "/l9yAQn6TyrA3gv5xZZkiMMoZsiw.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2009-05-20",
+    "genres": [
+      "Adventure",
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 19101,
+    "name": "A Little Princess",
+    "poster": "/9V4bAVEskSNbEqjVI0YmeuB0n8I.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "1995-05-10",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 19724,
+    "name": "Imagine That",
+    "poster": "/lyCTP5C3raH46hJNS9WfBSnWHsG.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2009-06-19",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 20694,
+    "name": "Rugrats Go Wild",
+    "poster": "/hpVpXRNY2IsU0xvfXtYOxu0QDwc.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2003-06-13",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 21032,
+    "name": "Balto",
+    "poster": "/dCVcdb5oxDizqFLz0F7TE60NoC9.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "1995-12-22",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 23398,
+    "name": "Alvin and the Chipmunks: The Squeakquel",
+    "poster": "/A2tgUeWadVJs1g6zOCZgKRs8uWC.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2009-12-21",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 24589,
+    "name": "Dug's Special Mission",
+    "poster": "/o0ydUDS80j9YTQ3JbUmD3CRPitd.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2009-11-10",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 38745,
+    "name": "Gulliver's Travels",
+    "poster": "/6NoEtuTwZ04luk5H2DpT5ivW7Mg.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2010-12-23",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 39691,
+    "name": "Cats & Dogs: The Revenge of Kitty Galore",
+    "poster": "/syV2naEnz7wbakOOk7XanPX8MjL.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2010-07-29",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 41216,
+    "name": "Legend of the Guardians: The Owls of Ga'Hoole",
+    "poster": "/qweKCtPdnIP2uGp1PgWZyCV7gzj.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2010-07-10",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 41515,
+    "name": "Yogi Bear",
+    "poster": "/5u6kGhqKVorNwcvz6zETWUPRmus.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2010-12-17",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 42246,
+    "name": "Tom and Jerry: The Fast and the Furry",
+    "poster": "/4pQhh5bU1KcUeXqPOteWsCkNZPK.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2005-09-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 45752,
+    "name": "Scooby-Doo! Camp Scare",
+    "poster": "/zurVOCpOLwLTBknYlgcXHWE0xvu.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2010-09-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 50359,
+    "name": "Hop",
+    "poster": "/2FrDmwXWjRE1zpNP288YncRt5RF.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2011-03-30",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 55301,
+    "name": "Alvin and the Chipmunks: Chipwrecked",
+    "poster": "/npOXWVoZyl8UrF2wtByHtfmsWSX.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2011-12-14",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 57800,
+    "name": "Ice Age: Continental Drift",
+    "poster": "/dfp1BZF7FxbBUyzHvMOI9t8NWDD.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2012-06-27",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 58224,
+    "name": "Mr. Popper's Penguins",
+    "poster": "/jGwZ1QI5DaL7mHQ2ZsMV1p8xvPS.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2011-06-17",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 59387,
+    "name": "The Powerpuff Girls Movie",
+    "poster": "/yAFalW8UtdJg1z1gPjXx8C1sXZq.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2002-07-03",
+    "genres": []
+  },
+  {
+    "id": 74465,
+    "name": "We Bought a Zoo",
+    "poster": "/dcOvIqdsojUdAtWt1nPT9xS76Su.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2011-11-26",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 77887,
+    "name": "Hawaiian Vacation",
+    "poster": "/iLFYR0HRLmPfXzQdvGvlJhfwtH1.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2011-06-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 77950,
+    "name": "Turbo",
+    "poster": "/inTKQni4YW8syrfgnXHwzmNeSo4.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2013-07-11",
+    "genres": []
+  },
+  {
+    "id": 80321,
+    "name": "Madagascar 3: Europe's Most Wanted",
+    "poster": "/ekraj4ksvIKeuvQVEevEJkuybZd.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2012-06-06",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 82690,
+    "name": "Wreck-It Ralph",
+    "poster": "/zWoIgZ7mgmPkaZjG0102BSKFIqQ.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2012-11-01",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 102651,
+    "name": "Maleficent",
+    "poster": "/ik8PugpL41s137RAWEGTAWu0dPo.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2014-05-28",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 150689,
+    "name": "Cinderella",
+    "poster": "/j91LJmcWo16CArFOoapsz84bwxb.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2015-03-06",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 158852,
+    "name": "Tomorrowland",
+    "poster": "/kziYpr5Nfw60P0My8aj1sgCEqed.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2015-05-19",
+    "genres": [
+      "Adventure",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 177572,
+    "name": "Big Hero 6",
+    "poster": "/2mxS4wUimwlLmI1xp6QW6NSU361.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2014-10-24",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 181533,
+    "name": "Night at the Museum: Secret of the Tomb",
+    "poster": "/xwgy305K6qDs3D20xUO4OZu1HPY.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2014-12-17",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 228161,
+    "name": "Home",
+    "poster": "/usFenYnk6mr8C62dB1MoAfSWMGR.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2015-03-18",
+    "genres": [
+      "Fantasy",
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 228165,
+    "name": "The SpongeBob Movie: Sponge Out of Water",
+    "poster": "/2WDmjUlSAPlA27i2OwEC7sRTFw3.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2015-01-28",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 241259,
+    "name": "Alice Through the Looking Glass",
+    "poster": "/kbGamUkYfgKIYIrU8kW5oc0NatZ.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2016-05-25",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 256835,
+    "name": "Toy Story That Time Forgot",
+    "poster": "/kVOaFo8RaYQceHfTqbZGmV9R80q.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2014-12-02",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 266647,
+    "name": "Pan",
+    "poster": "/w8i0mZR7MEL7c3bXSsuYg7VJsew.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2015-09-24",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 268531,
+    "name": "Captain Underpants: The First Epic Movie",
+    "poster": "/vKSmaPct5OEeMoD8ue30RisHlKD.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2017-06-01",
+    "genres": [
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 270946,
+    "name": "Penguins of Madagascar",
+    "poster": "/dXbpNrPDZDMEbujFoOxmMNQVMHa.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2014-11-22",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 278154,
+    "name": "Ice Age: Collision Course",
+    "poster": "/tFzUkdhPOForVrEfvxydXfPLrZR.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2016-06-23",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 278927,
+    "name": "The Jungle Book",
+    "poster": "/2Epx7F9X7DrFptn4seqn4mzBVks.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2016-04-07",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 308531,
+    "name": "Teenage Mutant Ninja Turtles: Out of the Shadows",
+    "poster": "/euVaCiCWz3AALcQXHT6aUqdGUo6.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2016-05-30",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 321612,
+    "name": "Beauty and the Beast",
+    "poster": "/hKegSKIDep2ewJWPUQD7u0KqFIp.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2017-03-16",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 332210,
+    "name": "Storks",
+    "poster": "/pwGolX8JmGJhhcUjO5SJt38Uk0m.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2016-09-22",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 370567,
+    "name": "Sherlock Gnomes",
+    "poster": "/wqnzpJR3PwS4doVkAkt9seSEpoX.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2018-03-15",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 379686,
+    "name": "Space Jam: A New Legacy",
+    "poster": "/5bFK5d3mVTAvBCXi5NPWH0tYjKl.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2021-07-08",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 399106,
+    "name": "Piper",
+    "poster": "/5fu2d809jepLwEpES7wggiECLoQ.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2016-06-16",
+    "genres": []
+  },
+  {
+    "id": 400650,
+    "name": "Mary Poppins Returns",
+    "poster": "/uTVGku4LibMGyKgQvjBtv3OYfAX.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2018-12-13",
+    "genres": [
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 404368,
+    "name": "Ralph Breaks the Internet",
+    "poster": "/iVCrhBcpDaHGvv7CLYbK6PuXZo1.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2018-11-20",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 410113,
+    "name": "The Loud House Movie",
+    "poster": "/mab5wPeGVjbMyYMzyzfdKKnG9cl.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2021-08-20",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 420809,
+    "name": "Maleficent: Mistress of Evil",
+    "poster": "/vloNTScJ3w7jwNwtNGoG8DbTThv.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2019-10-16",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 420817,
+    "name": "Aladdin",
+    "poster": "/ykUEbfpkf8d0w49pHh0AD2KrT52.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2019-05-22",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 420818,
+    "name": "The Lion King",
+    "poster": "/dzBtMocZuJbjLOXvrl4zGYigDzh.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2019-07-12",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 427561,
+    "name": "An American Girl Story: Maryellen 1955 - Extraordinary Christmas",
+    "poster": "/57NImulVLzvxOTLsON6gtnBof9v.jpg",
+    "shelf": "Prime Video Movies",
+    "releaseDate": "2016-11-25",
+    "genres": []
+  },
+  {
+    "id": 427564,
+    "name": "Scooby-Doo! Shaggy's Showdown",
+    "poster": "/rqw4Cis6dliACGzaejR5icXjA52.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2017-02-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 447273,
+    "name": "Snow White",
+    "poster": "/oLxWocqheC8XbXbxqJ3x422j9PW.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2025-03-19",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 448119,
+    "name": "Dolittle",
+    "poster": "/3Nt3v1uzUgfSuVARD1AnI9g9Zl9.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2020-01-02",
+    "genres": [
+      "Comedy",
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 454294,
+    "name": "The Kid Who Would Be King",
+    "poster": "/kBuvLX6zynQP0sjyqbXV4jNaZ4E.jpg",
+    "shelf": "Hulu / 20th Century Movies",
+    "releaseDate": "2019-01-16",
+    "genres": [
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 495504,
+    "name": "A History of Radness",
+    "poster": "/355ZMOeRNNHyjVVbBF4MN53rqta.jpg",
+    "shelf": "Prime Video Movies",
+    "releaseDate": "2015-06-26",
+    "genres": []
+  },
+  {
+    "id": 508947,
+    "name": "Turning Red",
+    "poster": "/qsdjk9oAKSQMWs0Vt5Pyfh6O4GZ.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2022-03-10",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 525946,
+    "name": "Troop Zero",
+    "poster": "/yr1RzTrVIfS5n9zvClUfAtZDyUn.jpg",
+    "shelf": "Prime Video Movies",
+    "releaseDate": "2019-02-01",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 529203,
+    "name": "The Croods: A New Age",
+    "poster": "/tbVZ3Sq88dZaCANlUcewQuHQOaE.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2020-11-25",
+    "genres": [
+      "Adventure",
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 531219,
+    "name": "Roald Dahl's The Witches",
+    "poster": "/betExZlgK0l7CZ9CsCBVcwO1OjL.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2020-10-26",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 552524,
+    "name": "Lilo & Stitch",
+    "poster": "/ckQzKpQJO4ZQDCN5evdpKcfm7Ys.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2025-05-17",
+    "genres": [
+      "Science Fiction",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 554241,
+    "name": "Playing with Fire",
+    "poster": "/nBLPIpReSatt1zcgVzSVzq5e581.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2019-11-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 587807,
+    "name": "Tom & Jerry",
+    "poster": "/8XZI9QZ7Pm3fVkigWJPbrXCMzjq.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2021-02-10",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 598331,
+    "name": "Rumble",
+    "poster": "/3eZRgjfFWTpejRvRKyKe1EKgt9s.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2021-02-12",
+    "genres": [
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 598387,
+    "name": "The Tiger's Apprentice",
+    "poster": "/64ZktFMmTzsm47wdsaMOID0DzcY.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2024-02-16",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 670328,
+    "name": "Dino Dana: The Movie",
+    "poster": "/ovrVAIXOuES7ZM90uFhrM9xoRW4.jpg",
+    "shelf": "Prime Video Movies",
+    "releaseDate": "2020-03-21",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 718789,
+    "name": "Lightyear",
+    "poster": "/ox4goZd956BxqJH6iLwhWPL9ct4.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2022-06-15",
+    "genres": [
+      "Science Fiction",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 762509,
+    "name": "Mufasa: The Lion King",
+    "poster": "/jbOSUAWMGzGL1L4EaUF8K6zYFo7.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2024-12-18",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 774370,
+    "name": "Dog Man",
+    "poster": "/89wNiexZdvLQ41OQWIsQy4O6jAQ.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2025-01-24",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 791155,
+    "name": "Secret Headquarters",
+    "poster": "/v6mvk0YC4o0PUdq82IbNRjIEEv3.jpg",
+    "shelf": "Paramount Movies",
+    "releaseDate": "2022-08-12",
+    "genres": [
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 831815,
+    "name": "Saving Bikini Bottom: The Sandy Cheeks Movie",
+    "poster": "/30YnfZdMNIV7noWLdvmcJS0cbnQ.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2024-10-01",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 870360,
+    "name": "The Day the Earth Blew Up: A Looney Tunes Movie",
+    "poster": "/s2lB1kaYCdGSnZX5meQCiOR6HfX.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2024-08-01",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 901362,
+    "name": "Trolls Band Together",
+    "poster": "/bkpPTZUdq31UGDovmszsg2CchiI.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2023-10-12",
+    "genres": [
+      "Fantasy",
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 926670,
+    "name": "Henry Danger: The Movie",
+    "poster": "/dFWj2rOGsqSIX1PHFghbCBgpMnk.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2025-01-17",
+    "genres": [
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 950387,
+    "name": "A Minecraft Movie",
+    "poster": "/yFHHfHcUgGAxziP1C3lLt0q2T4s.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2025-03-31",
+    "genres": [
+      "Fantasy",
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 991494,
+    "name": "The SpongeBob Movie: Search for SquarePants",
+    "poster": "/xJnOMMsFASxNiFnG7v3TNIQ3ife.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2025-12-16",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 1022787,
+    "name": "Elio",
+    "poster": "/7z8jDiTZZco9moIKpTUImFtTy7o.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2025-06-18",
+    "genres": [
+      "Adventure",
+      "Science Fiction",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1076364,
+    "name": "Carl's Date",
+    "poster": "/wakoF2UgsEE3fGs5KpuwMWsaNr2.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2023-06-15",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1084242,
+    "name": "Zootopia 2",
+    "poster": "/oJ7g2CifqpStmoYQyaLQgEU32qO.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2025-11-26",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1084244,
+    "name": "Toy Story 5",
+    "poster": "/sfQtVlIHljToOwYjhe21KPGzZWK.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2026-06-17",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1087192,
+    "name": "How to Train Your Dragon",
+    "poster": "/53dsJ3oEnBhTBVMigWJ9tkA5bzJ.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2025-06-06",
+    "genres": [
+      "Fantasy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1108427,
+    "name": "Moana",
+    "poster": "/gaet1xQ2nxrG0V1Ep9T20ZMNEIC.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2026-07-08",
+    "genres": [
+      "Fantasy",
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1175942,
+    "name": "The Bad Guys 2",
+    "poster": "/26oSPnq0ct59l07QOXZKyzsiRtN.jpg",
+    "shelf": "DreamWorks Movies",
+    "releaseDate": "2025-07-24",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1185806,
+    "name": "PAW Patrol: The Dino Movie",
+    "poster": "/cxXSF4aY5N2cOGwaga5OnpPFHzk.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2026-07-23",
+    "genres": [
+      "Adventure",
+      "Fantasy",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1204680,
+    "name": "Coyote vs. Acme",
+    "poster": "/kYDCl2y0VPvhT5eYWbMRInPoB03.jpg",
+    "shelf": "HBO Max / Warner Bros. Movies",
+    "releaseDate": "2026-08-20",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1216512,
+    "name": "The Casagrandes Movie",
+    "poster": "/1ZHetsKD44xB63ZjTjqryC0CtoL.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2024-03-21",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1226863,
+    "name": "The Super Mario Galaxy Movie",
+    "poster": "/eJGWx219ZcEMVQJhAgMiqo8tYY.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2026-04-01",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 1239146,
+    "name": "Woody Woodpecker Goes to Camp",
+    "poster": "/6hw6zvAsBSMyDxnk68XPpjZZyvz.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2024-04-12",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1280768,
+    "name": "No Time to Spy: A Loud House Movie",
+    "poster": "/mh4Mk95u7fdY4D4t5kRGQpQbVFy.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2024-06-21",
+    "genres": [
+      "Adventure",
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1287536,
+    "name": "Dora and the Search for Sol Dorado",
+    "poster": "/r3d6u2n7iPoWNsSWwlJJWrDblOH.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2025-07-02",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1315772,
+    "name": "Minions & Monsters",
+    "poster": "/4LwvU9SZc8QQzW1X1FAPhNbXnEU.jpg",
+    "shelf": "Peacock / Universal Movies",
+    "releaseDate": "2026-06-24",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 1327819,
+    "name": "Hoppers",
+    "poster": "/xjtWQ2CL1mpmMNwuU5HeS4Iuwuu.jpg",
+    "shelf": "Pixar Movies",
+    "releaseDate": "2026-03-04",
+    "genres": [
+      "Adventure",
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 1538497,
+    "name": "Hexed",
+    "poster": "/yykeYKbDBM9eUMJUucaaDo2mi1p.jpg",
+    "shelf": "Disney Movies",
+    "releaseDate": "2026-11-25",
+    "genres": [
+      "Fantasy"
+    ]
+  },
+  {
+    "id": 1559984,
+    "name": "My Weird School",
+    "poster": "/y0rRAxg4WBC91IKRAaGckQysrG0.jpg",
+    "shelf": "Nickelodeon Movies",
+    "releaseDate": "2025-12-30",
+    "genres": [
+      "Comedy",
+      "Science Fiction"
+    ]
+  },
+  {
+    "id": 3218,
+    "name": "Caillou",
+    "poster": "/86fn0dy8u6vVa2KahZEkc31msm4.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "1997-09-15",
+    "genres": []
+  },
+  {
+    "id": 4887,
+    "name": "Barney & Friends",
+    "poster": "/ijt54PA1pZ2ae68ODBk3vfWSK0e.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1992-04-06",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 32896,
+    "name": "The Cat in the Hat Knows a Lot About That!",
+    "poster": "/97qKiavvmvpYNBR8mhH5e5YVOTw.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2010-09-06",
+    "genres": []
+  },
+  {
+    "id": 1682,
+    "name": "Teletubbies",
+    "poster": "/sNaiGG5Wh8DBVep9fKb81fyAe7y.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1997-03-31",
+    "genres": []
+  },
+  {
+    "id": 8379,
+    "name": "Clifford the Big Red Dog",
+    "poster": "/8HG3AvWACybWOvQfJycuQem6B3a.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2000-09-04",
+    "genres": []
+  },
+  {
+    "id": 1812,
+    "name": "Peep and the Big Wide World",
+    "poster": "/h57yV94qcZcoGf3BNQQUtQa8wvi.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2004-04-12",
+    "genres": []
+  },
+  {
+    "id": 1585,
+    "name": "Dragon Tales",
+    "poster": "/pwAe79bXMfzjD4l4s2k1ZFXq8T2.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1999-09-06",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 13605,
+    "name": "Jakers! The Adventures of Piggley Winks",
+    "poster": "/vJmdj1yZ5MY3repUubHK39cqUbt.jpg",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2003-09-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 34449,
+    "name": "Chloe's Closet",
+    "poster": "/235HoVZpiqSjCgQd9SHDODOP1I9.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "2010-04-19",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 3925,
+    "name": "Ghostwriter",
+    "poster": "/1enj0PMkMBUtRYbWZbfsmv7DUrO.jpg",
+    "shelf": "PBS KIDS Shows",
+    "releaseDate": "1992-10-03",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 103540,
+    "name": "Percy Jackson and the Olympians",
+    "poster": "/zofPiEpwCRYaezOncTlQwXebHFU.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2023-12-19",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 61923,
+    "name": "Star vs. the Forces of Evil",
+    "poster": "/dKFL1AOdKNoazqZDg1zq2z69Lx1.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2015-01-18",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 21641,
+    "name": "Good Luck Charlie",
+    "poster": "/cyYwkXW1vd3YpiFVlb7y0hgIzuu.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2010-04-04",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 80587,
+    "name": "Big City Greens",
+    "poster": "/buRk2Vrz8UhF5nZUOADSRZLEU1f.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2018-06-18",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 4610,
+    "name": "Hannah Montana",
+    "poster": "/usJAQAA7s9lJGGOGehIZdzKPCke.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2006-03-24",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 3498,
+    "name": "Wizards of Waverly Place",
+    "poster": "/spVI8Zns4Ep30zzxcoO7f7nwfck.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2007-10-12",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 31499,
+    "name": "Fish Hooks",
+    "poster": "/sejbZwyIgotzTRH9BdYqMKgtgIp.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2010-09-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 67175,
+    "name": "Elena of Avalor",
+    "poster": "/rnMgIX5Uc9S4r8WvZZByczz2kF7.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2016-07-22",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 3527,
+    "name": "My Friends Tigger & Pooh",
+    "poster": "/pjFdWwr36A5ZO8K5W5NuPRS7Bil.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2007-05-12",
+    "genres": [
+      "Adventure",
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 68665,
+    "name": "Big Hero 6 The Series",
+    "poster": "/ldG4xXImCPyv5U5gbRmlB8On842.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2017-11-20",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 2355,
+    "name": "Lilo & Stitch: The Series",
+    "poster": "/hmNpwSKZzStqO4bfOFeYNTn2B7.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2003-09-20",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 72027,
+    "name": "Raven's Home",
+    "poster": "/bEyovwWgUNML5ycWec1WhTU67yr.jpg",
+    "shelf": "Disney Shows",
+    "releaseDate": "2017-07-21",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 34891,
+    "name": "Jake and the Never Land Pirates",
+    "poster": "/uet64gptwR7iDGc0laIRmYNtNH0.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2011-02-14",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 72089,
+    "name": "Puppy Dog Pals",
+    "poster": "/Aa6Bo1lcuFxT3D1twy7DVX7pY03.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2017-04-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 77410,
+    "name": "Muppet Babies",
+    "poster": "/mKO39v4anUjh73s9NIIRp8HKlqm.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2018-03-23",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10219,
+    "name": "Handy Manny",
+    "poster": "/7CCeh3UHSLedhi0wqz3dQmByaA6.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2006-09-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 65417,
+    "name": "PJ Masks",
+    "poster": "/sl4flhzM3uJAxfgQ9ibfEGbmn5I.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2015-09-18",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 34921,
+    "name": "The Wiggles",
+    "poster": "/e4O9IXM3ZmuDsrEICslrwqCl7MT.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "1998-07-31",
+    "genres": []
+  },
+  {
+    "id": 70823,
+    "name": "Mickey and the Roadster Racers",
+    "poster": "/3D4275Ck9eXdMlXEQgNrOsikmMS.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2017-01-15",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 74323,
+    "name": "Vampirina",
+    "poster": "/18Mmri8vmBKbGbiymFPlSHlg71o.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2017-10-01",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 127633,
+    "name": "Mickey Mouse Funhouse",
+    "poster": "/7NCVaHkcTLfG6pMoLOa6SKsbKtQ.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2021-08-20",
+    "genres": []
+  },
+  {
+    "id": 64752,
+    "name": "The Lion Guard",
+    "poster": "/AtDL8ZrOZxW1jakT2R3LcMdLvQD.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2016-01-15",
+    "genres": []
+  },
+  {
+    "id": 207,
+    "name": "Bear in the Big Blue House",
+    "poster": "/hww73tErgeSOQ6YlcKjey0smc8s.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "1997-10-20",
+    "genres": []
+  },
+  {
+    "id": 61330,
+    "name": "Sheriff Callie's Wild West",
+    "poster": "/zKoVuDIkhFVjbhoGAi7vxUgrKRz.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2013-12-13",
+    "genres": []
+  },
+  {
+    "id": 82072,
+    "name": "Lily's Driftwood Bay",
+    "poster": "/bhI79VIKMigdSWpQZ8O7u9iXQzY.jpg",
+    "shelf": "Disney Junior / Playhouse Disney Shows",
+    "releaseDate": "2014-05-05",
+    "genres": []
+  },
+  {
+    "id": 59427,
+    "name": "Marvel's Avengers",
+    "poster": "/aVYPq7FSvsdNQOXVIFnndXJPCXn.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2013-05-26",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 92788,
+    "name": "Marvel's Moon Girl and Devil Dinosaur",
+    "poster": "/1oFkjiF9fT2asKWjRiJtlbhu3hn.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2023-02-10",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 33623,
+    "name": "The Avengers: Earth's Mightiest Heroes",
+    "poster": "/r1JDhMrqCOZKh7lc0vQlRYQ46cE.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2010-10-20",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 79093,
+    "name": "Star Wars Resistance",
+    "poster": "/xul6SG8rar3wkHPY8YusUtxcdlZ.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2018-10-07",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 63181,
+    "name": "Marvel's Guardians of the Galaxy",
+    "poster": "/oXwe3wVhdvvxiixL9UJf6PgBybZ.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2015-09-05",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 90461,
+    "name": "Monsters at Work",
+    "poster": "/2gxgwhcuSmI5xtexb0t9zGj43FS.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2021-07-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 67549,
+    "name": "Milo Murphy's Law",
+    "poster": "/cUoMoeOm2ALLtPrbP4WwEzj4lO3.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2016-10-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 61119,
+    "name": "The 7D",
+    "poster": "/gCqDaSf4ZRi1iiw8dHcMlsFmL80.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2014-07-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 17572,
+    "name": "Kick Buttowski: Suburban Daredevil",
+    "poster": "/fkkpMA6EBCxwVP7niDeJVlRACp3.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2010-02-13",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 38867,
+    "name": "Lab Rats",
+    "poster": "/lcQMvn9ZptPd3dxn0a17viRfi7Y.jpg",
+    "shelf": "Disney XD Shows",
+    "releaseDate": "2012-02-27",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 68073,
+    "name": "The Loud House",
+    "poster": "/v0xMCeZIkgBUQtiije0IDc8ReHr.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2016-05-02",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 5371,
+    "name": "iCarly",
+    "poster": "/zswxst53aM8g2LysdVbtQNJAiKM.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2007-09-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 61852,
+    "name": "Henry Danger",
+    "poster": "/f3TEP5SROTpL6e520ohhSNbUv1E.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2014-07-26",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 64198,
+    "name": "Blaze and the Monster Machines",
+    "poster": "/5DzjYIdgoePjMlmS7RCyUYWhpIK.jpg",
+    "shelf": "Nickelodeon Shows",
+    "releaseDate": "2014-10-13",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 2328,
+    "name": "Power Rangers",
+    "poster": "/qx3SJlAp2RK656TusqKx1qEqVMW.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "1993-08-28",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 11982,
+    "name": "Max & Ruby",
+    "poster": "/bIiWnjewlhINR1bv1sRfBiIEn9a.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2002-09-15",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1848,
+    "name": "Winx Club",
+    "poster": "/iAEh0rhHfq0oPdsZbsCSNPRBHXW.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2004-01-28",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 39107,
+    "name": "Bubble Guppies",
+    "poster": "/mxZOTFDGsvQ7YD2zxWrWVInqBxw.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2011-01-24",
+    "genres": []
+  },
+  {
+    "id": 1346,
+    "name": "Wow! Wow! Wubbzy!",
+    "poster": "/uaPYHkMe5vwOseuPAVgSUwnvgWN.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2006-08-21",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 67098,
+    "name": "Shimmer and Shine",
+    "poster": "/2zym6tVGMYugPWUHGEYko7FwO3y.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2016-05-11",
+    "genres": []
+  },
+  {
+    "id": 96650,
+    "name": "The Adventures of Paddington",
+    "poster": "/8kueFMhO5zvrXgBtM8mdEOJRV2D.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2019-12-20",
+    "genres": []
+  },
+  {
+    "id": 214875,
+    "name": "Rubble & Crew",
+    "poster": "/5MA1tqT0yI57IlPBy0KRN6G2mhN.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2023-02-03",
+    "genres": []
+  },
+  {
+    "id": 14759,
+    "name": "Yo Gabba Gabba!",
+    "poster": "/h8UHNBBnJwdXVtMIA5OAxJoXWid.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2007-08-20",
+    "genres": []
+  },
+  {
+    "id": 73541,
+    "name": "Rusty Rivets",
+    "poster": "/c2yzJGmOMN0eIsowImAb7LuAOQ7.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2016-11-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1894,
+    "name": "LazyTown",
+    "poster": "/9bkxU7kTMLuhBOPnkAYXtCsqZj3.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2004-08-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10867,
+    "name": "Wonder Pets!",
+    "poster": "/6qCX45QJccnDdX6jHYkJHDst1o0.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2006-03-03",
+    "genres": []
+  },
+  {
+    "id": 85422,
+    "name": "Abby Hatcher",
+    "poster": "/eaICMIigEShZEcpp1StYuRg1gdw.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2018-12-31",
+    "genres": []
+  },
+  {
+    "id": 221230,
+    "name": "The Tiny Chef Show",
+    "poster": "/sCdQdmUbUmHgcuTBBXUVv8drvpn.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2022-09-09",
+    "genres": []
+  },
+  {
+    "id": 92885,
+    "name": "Blue's Clues & You!",
+    "poster": "/wXgrjyQTjTYaaS0iNcKWXl4UgSK.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2019-11-11",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 95140,
+    "name": "Butterbean's Café",
+    "poster": "/4vLLNOurdv2IjQDxadEnd5texhT.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2018-11-12",
+    "genres": []
+  },
+  {
+    "id": 106143,
+    "name": "Deer Squad",
+    "poster": "/u9IySKhppEv62wQ6eN1Ve350vjW.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2020-07-15",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 66135,
+    "name": "Julius Jr.",
+    "poster": "/wBQSC3FtPs6KXvmaZGHjgA19u2T.jpg",
+    "shelf": "Nick Jr. Shows",
+    "releaseDate": "2013-09-29",
+    "genres": []
+  },
+  {
+    "id": 62201,
+    "name": "Rabbids Invasion",
+    "poster": "/hOjv6MN6FzG4JMcD0NvEylIoLYq.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2013-08-03",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1760,
+    "name": "As Told by Ginger",
+    "poster": "/l8BkBllw4hKOpbHxWRQSOC0lF4o.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2000-10-25",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 178,
+    "name": "My Life as a Teenage Robot",
+    "poster": "/fH1eFx0FgQ6EoGhitzvfvT1hgGV.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2002-10-18",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 27318,
+    "name": "Breadwinners",
+    "poster": "/eOWAf4jeNPQX2JLMdJ3T1ad1kqR.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2014-02-17",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 56402,
+    "name": "Monsuno",
+    "poster": "/pjzubEF1aG0lUDEacek8NUh2IFw.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2012-02-23",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 18828,
+    "name": "T.U.F.F. Puppy",
+    "poster": "/mzJSwX75Gjty8hZIEbqblPbEvkl.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2010-10-02",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 10870,
+    "name": "Random! Cartoons",
+    "poster": "/qLUV22D6Quu2fMQRKIrkogmjV6P.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2008-12-06",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 64931,
+    "name": "Pig Goat Banana Cricket",
+    "poster": "/7mnFD6gdUVwFzLGsNc11xdtezD5.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2015-07-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 6046,
+    "name": "El Tigre: The Adventures of Manny Rivera",
+    "poster": "/vHnqmtAoEN8vaA6O8fd0n95Qcru.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2007-03-03",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 7330,
+    "name": "Iron Man: Armored Adventures",
+    "poster": "/kIJGgBwh37V2nfgnJFaN7zDIjdv.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2009-04-24",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 98240,
+    "name": "It's Pony",
+    "poster": "/fKbrywNuKgobP7pMDzjhvsTLfJU.jpg",
+    "shelf": "Nicktoons Shows",
+    "releaseDate": "2020-01-18",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 38693,
+    "name": "Ninjago: Masters of Spinjitzu",
+    "poster": "/wz6ZqlyndVpdRayZi1gbYHWcqFi.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2012-01-11",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 31132,
+    "name": "Regular Show",
+    "poster": "/mS5SLxMYcKfUxA0utBSR5MOAWWr.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2010-09-06",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 65763,
+    "name": "New Looney Tunes",
+    "poster": "/AdROLFTm3nSnqcmkhPabqdRuETZ.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2015-09-21",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 33217,
+    "name": "Young Justice",
+    "poster": "/fn2wMnrPWIjDMnxIf0H89ZtDehK.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2010-11-26",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 47480,
+    "name": "The Tom and Jerry Show",
+    "poster": "/41EWXLXTZO4MLb2BL28mWZuydyq.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2014-04-09",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 3611,
+    "name": "Cow and Chicken",
+    "poster": "/1vsIbN9FOsr97vIAGLYpRu7ZiSq.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "1997-09-16",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 81665,
+    "name": "Summer Camp Island",
+    "poster": "/syipk7iIpV4DTvGuBuEqrVbAbaY.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2018-07-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 897,
+    "name": "The Grim Adventures of Billy and Mandy",
+    "poster": "/kbFIKt6NGppNr7OOn288A8gBObs.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2001-08-24",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 50035,
+    "name": "Clarence",
+    "poster": "/qZkAyOlDAxHtQreQE4ZzGfrSQl8.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2014-04-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 47035,
+    "name": "Uncle Grandpa",
+    "poster": "/zLVOgigPMsd2hkwmcY5AqNhqgcn.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "2013-09-02",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 2405,
+    "name": "Johnny Bravo",
+    "poster": "/obbdeoOk8XSXzJrWGiBbaeMMSMl.jpg",
+    "shelf": "Cartoon Network Shows",
+    "releaseDate": "1997-07-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10938,
+    "name": "Bob the Builder",
+    "poster": "/jfIAxRMSLuMjczB0ezl8L9Ukzfi.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "1999-04-12",
+    "genres": []
+  },
+  {
+    "id": 5200,
+    "name": "Fireman Sam",
+    "poster": "/sXsqaIOjemMuHxGu3XukIyVM7jN.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "1987-11-17",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 74280,
+    "name": "Hey Duggee",
+    "poster": "/qh05P3y8t7ALIp1g19kdOv6Con6.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "2014-12-17",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 69501,
+    "name": "Bing",
+    "poster": "/2p7S8pkFQsmZjSLaCZmCphdLaXz.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "2014-06-09",
+    "genres": []
+  },
+  {
+    "id": 73574,
+    "name": "Go Jetters",
+    "poster": "/kvSAVAqbXagMmUUSPlmJbS9RXxo.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "2015-10-26",
+    "genres": []
+  },
+  {
+    "id": 9262,
+    "name": "Pingu",
+    "poster": "/nLE7NR3EsEbv2NfG0bLIaOEhGfY.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "1986-05-28",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 73038,
+    "name": "Kate & Mim-Mim",
+    "poster": "/rAqsk9xf5GWoujZuMuWSFw4EZgF.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "2014-08-04",
+    "genres": []
+  },
+  {
+    "id": 3048,
+    "name": "In the Night Garden",
+    "poster": "/d7jihWYBc2KyzhxYV9C1Iib6Kp0.jpg",
+    "shelf": "CBeebies Shows",
+    "releaseDate": "2007-03-19",
+    "genres": []
+  },
+  {
+    "id": 366,
+    "name": "Tweenies",
+    "poster": "/vY69uInloqhFSzihcxqwkJPuK39.jpg",
+    "shelf": "CBBC Shows",
+    "releaseDate": "1999-09-06",
+    "genres": []
+  },
+  {
+    "id": 101149,
+    "name": "Malory Towers",
+    "poster": "/zU5yHvPmAWFIdz0cbCAmw0ONYQU.jpg",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2020-04-06",
+    "genres": []
+  },
+  {
+    "id": 58956,
+    "name": "Wolfblood",
+    "poster": "/rYFKm38ClVGVe6Bj3RUYf67Vc9E.jpg",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2012-09-10",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 78036,
+    "name": "Creeped Out",
+    "poster": "/5TFYkGC8eSUlIz2TMqL4IKPUbBK.jpg",
+    "shelf": "CBBC Shows",
+    "releaseDate": "2017-10-31",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 9980,
+    "name": "The New Woody Woodpecker Show",
+    "poster": "/oizXc3SnlSWDqPMmfe4koUj4RRo.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "1999-05-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 8627,
+    "name": "The Spooktacular New Adventures of Casper",
+    "poster": "/qTeRUKzv41CPdFHTPRRB2IeZSOH.jpg",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1996-02-24",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 10126,
+    "name": "Taz-Mania",
+    "poster": "/ozqJKBZq3k7BjyAwv2A7V1Zv6Ba.jpg",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1991-09-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 1830,
+    "name": "Tiny Toon Adventures",
+    "poster": "/j9B9RmerM2b39s7xzW6g4vN5B1m.jpg",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1990-09-14",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 4288,
+    "name": "Beetlejuice",
+    "poster": "/6KZUc5WlukYvlixgNYJaFXzgdkv.jpg",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1989-09-09",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 3370,
+    "name": "Eek! The Cat",
+    "poster": "/scqjDAOkZiswdZwG5Z1C9LKyLwr.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "1992-09-11",
+    "genres": []
+  },
+  {
+    "id": 5373,
+    "name": "Angela Anaconda",
+    "poster": "/dFp7Qupi4MGVsVvSozo4J9Ton9d.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "1999-10-04",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 11100,
+    "name": "Godzilla: The Series",
+    "poster": "/elcF4hnfQ4tx0lmW9tGKDsI3Vct.jpg",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1998-09-12",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 2136,
+    "name": "Big Bad BeetleBorgs",
+    "poster": "/aIHIj3VxKTlhdeclpnw1dT9581w.jpg",
+    "shelf": "Fox Kids Shows",
+    "releaseDate": "1996-09-07",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 4335,
+    "name": "Ōban Star-Racers",
+    "poster": "/8rMCjbsHk9EYSoNCgjkCVdyJyYL.jpg",
+    "shelf": "Jetix Shows",
+    "releaseDate": "2006-06-05",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 212989,
+    "name": "LEGO Ninjago: Dragons Rising",
+    "poster": "/5q3tfPVAcL9AlFcb8HXsOdHEtJR.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2023-06-01",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 82452,
+    "name": "Avatar: The Last Airbender",
+    "poster": "/lzZpWEaqzP0qVA5nkCc5ASbNcSy.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2024-02-22",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 63623,
+    "name": "Fuller House",
+    "poster": "/n4ZZB471d2UueUFEaOWnKetCxnY.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2016-02-26",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 78173,
+    "name": "Dragons: Race to the Edge",
+    "poster": "/y5sNfaTvWR3ObILyf9uV6deAcKT.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2015-06-26",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 64783,
+    "name": "Dawn of the Croods",
+    "poster": "/cyCAsMLGECvEAFDfKcxcWy7YTOW.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2015-12-24",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 61751,
+    "name": "All Hail King Julien",
+    "poster": "/tsE6Dbx7aejDDmAy4DX55YxE8pT.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2014-12-19",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 66558,
+    "name": "Voltron: Legendary Defender",
+    "poster": "/yWAGNuPuUWJT9gIQmGdZiTGJWzh.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2016-06-10",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 87247,
+    "name": "Bakugan",
+    "poster": "/lg6QqCdvZOZM7EWf9zFJL12EsKv.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2018-12-23",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 63157,
+    "name": "Turbo FAST",
+    "poster": "/c3SFrFRYNS0VIH0Cmb4onGAz5dd.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2013-12-24",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 129959,
+    "name": "Kung Fu Panda: The Dragon Knight",
+    "poster": "/7C9TKvU5dNyhvoG9kQvRFsg6vlA.jpg",
+    "shelf": "Netflix Shows",
+    "releaseDate": "2022-07-14",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 85077,
+    "name": "The Chosen",
+    "poster": "/nr0r7YTn1l84KLG1iCSO5ofHTvO.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2019-04-21",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 225320,
+    "name": "LEGO DREAMZzz",
+    "poster": "/bksnhr6slfT2mIcCTglGYD3pI9A.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2023-05-15",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 82235,
+    "name": "Pete the Cat",
+    "poster": "/eTug1KuDsrQ4jMIN6zaEnERfSnd.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2017-12-25",
+    "genres": []
+  },
+  {
+    "id": 62904,
+    "name": "Just Add Magic",
+    "poster": "/v7olj5StoSFVsgkBhOihDaR56eJ.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2016-01-15",
+    "genres": [
+      "Comedy",
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 67459,
+    "name": "The Stinky & Dirty Show",
+    "poster": "/nepw7xPqA6oiwhyh5YfhU5byLzL.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2016-09-01",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 75646,
+    "name": "If You Give a Mouse a Cookie",
+    "poster": "/8mcWOWpUyG36Jr68Rd6n6ypVd2q.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2015-11-05",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 225361,
+    "name": "BAT-FAM",
+    "poster": "/8C34YTylNBt4DWM1a9oAAXqmTSr.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2025-11-10",
+    "genres": []
+  },
+  {
+    "id": 228103,
+    "name": "Angry Birds Mystery Island",
+    "poster": "/hCAtDMQx8cwwQZK7H7HGZhPu2GO.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2024-05-21",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 244563,
+    "name": "The Baxters",
+    "poster": "/gI7aAZGKigIGgyNvl2JT2CfKumg.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2024-03-27",
+    "genres": []
+  },
+  {
+    "id": 71986,
+    "name": "Danger & Eggs",
+    "poster": "/3ZugH9DMsxLzhdp81cXLCziQgVq.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2017-06-30",
+    "genres": []
+  },
+  {
+    "id": 106872,
+    "name": "Bandish Bandits",
+    "poster": "/ub1zXHPxqcKlFeUJMxdUq2LTDp7.jpg",
+    "shelf": "Prime Video Shows",
+    "releaseDate": "2020-08-02",
+    "genres": []
+  },
+  {
+    "id": 112148,
+    "name": "Doug Unplugs",
+    "poster": "/iIDiGOoeupsWvPDbi6qfikgjngm.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2020-11-13",
+    "genres": []
+  },
+  {
+    "id": 234800,
+    "name": "Curses!",
+    "poster": "/sB0pjty0yMjCXJG0X2I8zu8fM57.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2023-10-26",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 226745,
+    "name": "Camp Snoopy",
+    "poster": "/vN5fuofxX5jvRnu6R3NhGipUhbI.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2024-06-13",
+    "genres": []
+  },
+  {
+    "id": 237853,
+    "name": "WondLa",
+    "poster": "/nacwwHnoCz1MX9tIrFTnnNqLmax.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2024-06-27",
+    "genres": []
+  },
+  {
+    "id": 217658,
+    "name": "Shape Island",
+    "poster": "/bJu8gM5eso8It2uPNbvGV7A95VN.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2023-01-19",
+    "genres": []
+  },
+  {
+    "id": 219056,
+    "name": "Frog and Toad",
+    "poster": "/jDWTTWNzieMiqNBVfXmTZG18J18.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2023-04-27",
+    "genres": []
+  },
+  {
+    "id": 91249,
+    "name": "Snoopy in Space: The Search for Life",
+    "poster": "/ssAYRDytRsA8S0TAYMrr8dJgrlT.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2019-11-01",
+    "genres": []
+  },
+  {
+    "id": 93520,
+    "name": "Ghostwriter",
+    "poster": "/cylPAXqLws5yM9oJa47MsHItBy8.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2019-11-01",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 316832,
+    "name": "My Brother the Minotaur",
+    "poster": "/iKvNRK9ThYLgxkmalt2CrQyvEpQ.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2026-04-24",
+    "genres": []
+  },
+  {
+    "id": 93519,
+    "name": "Helpsters",
+    "poster": "/zqFCwSsAhxMx2LXwKcO4IO9V1Z4.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2019-11-01",
+    "genres": []
+  },
+  {
+    "id": 118534,
+    "name": "Jane",
+    "poster": "/9EuDaqFRui2nVqE4CixB7Umx9AO.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2023-04-13",
+    "genres": []
+  },
+  {
+    "id": 213359,
+    "name": "Circuit Breakers",
+    "poster": "/gmvaWodMFeFx4eIeb6AH6dTcWO1.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2022-11-10",
+    "genres": []
+  },
+  {
+    "id": 156746,
+    "name": "Pretzel and the Puppies",
+    "poster": "/2t1oBYR0JQpVi7SLeZ8UF536YuY.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2022-02-11",
+    "genres": []
+  },
+  {
+    "id": 274382,
+    "name": "Wonder Pets: In the City",
+    "poster": "/hgugRSvdi2zH1buV68d3Yj13Jwu.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2024-12-12",
+    "genres": []
+  },
+  {
+    "id": 205258,
+    "name": "Sago Mini Friends",
+    "poster": "/s2uZqYwQWEaJ71Pat7RYovhcIq9.jpg",
+    "shelf": "Apple TV Shows",
+    "releaseDate": "2022-09-15",
+    "genres": []
+  },
+  {
+    "id": 128071,
+    "name": "Jellystone!",
+    "poster": "/7SwSAG48QvvMy8jlAgm3LGt3VGq.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2021-07-29",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 88367,
+    "name": "Scooby-Doo and Guess Who?",
+    "poster": "/g7vQXsELihik4oHJwqhL6WuTJ3j.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2019-06-27",
+    "genres": [
+      "Comedy",
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 90808,
+    "name": "Gremlins: Secrets of the Mogwai",
+    "poster": "/fkkBQsWgRX7OFxzV0jtCM88a0Xq.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2023-05-23",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 245328,
+    "name": "Margarita: Make Your Story Count",
+    "poster": "/scOdQ3JwM9N8RW0gzkBELfm4DzJ.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2024-09-02",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 81190,
+    "name": "Esme & Roy",
+    "poster": "/6uEoKGUg6fzYpM4jh2EjauxvBM5.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2018-08-18",
+    "genres": []
+  },
+  {
+    "id": 139061,
+    "name": "Theodosia",
+    "poster": "/2tH2zDZIaKSRsSef55DGueNh4mI.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2022-03-10",
+    "genres": [
+      "Adventure",
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 127445,
+    "name": "Tom and Jerry in New York",
+    "poster": "/bLVyhu8d9oIanVqVLCV0b1jqhzE.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2021-07-01",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 91309,
+    "name": "The Fungies!",
+    "poster": "/ziqYvMMvQGSKQtPIkFmc41FU1nb.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2020-08-20",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 131478,
+    "name": "Little Ellen",
+    "poster": "/avs0E7SmdKtmqdg4f5mILMnKIRY.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2021-09-13",
+    "genres": []
+  },
+  {
+    "id": 227101,
+    "name": "Mermicorno: Starfall",
+    "poster": "/abJuzZqjcROpNl2dMGIIPmLrSNS.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2025-01-30",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 155775,
+    "name": "Gordita Chronicles",
+    "poster": "/ppJa0vyJDvPXmSBP1x6NTQuirzI.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2022-06-23",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 233003,
+    "name": "Bea's Block",
+    "poster": "/bkJOrZzGpy6rpZq0knp2a81ZSY1.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2024-02-15",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 155773,
+    "name": "The Garcias",
+    "poster": "/sJutFYUrnZ9hmcL296ctCc9Rbvt.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2022-04-14",
+    "genres": []
+  },
+  {
+    "id": 224798,
+    "name": "Cuquin",
+    "poster": "/s8nNA9dRAttIMwA8NTgXp1mbmqE.jpg",
+    "shelf": "HBO Max / Warner Bros. Shows",
+    "releaseDate": "2023-04-24",
+    "genres": []
+  },
+  {
+    "id": 1458,
+    "name": "Franklin",
+    "poster": "/ep0ol2okz8IB8T0LxhfJMXvJ3Mk.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "1997-11-03",
+    "genres": []
+  },
+  {
+    "id": 105313,
+    "name": "My Little Pony: Pony Life",
+    "poster": "/frfhYtzM5wVo0MfmEh7PaBlYPcR.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2020-06-21",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 35225,
+    "name": "Harry and His Bucket Full of Dinosaurs",
+    "poster": "/1KjpHxUkf2bJZAHdfr4gCD2ysbZ.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2005-11-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 46759,
+    "name": "My Big Big Friend",
+    "poster": "/36O35c7L3fPKD1FQiQm5EmLzU4y.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2010-08-09",
+    "genres": []
+  },
+  {
+    "id": 76605,
+    "name": "Top Wing",
+    "poster": "/6j7JKeuYkBgUWPuqCmqoLOLI7ug.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2017-11-06",
+    "genres": []
+  },
+  {
+    "id": 13287,
+    "name": "Miss Spider's Sunny Patch Friends",
+    "poster": "/3ULrcTbiy2VjRquYMUfWSoUNTua.jpg",
+    "shelf": "Treehouse TV Shows",
+    "releaseDate": "2004-09-07",
+    "genres": []
+  },
+  {
+    "id": 34109,
+    "name": "Bakugan Battle Brawlers",
+    "poster": "/tYSZCSW6wbHoS9aEijTv4xHgGbZ.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2007-04-05",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 1769,
+    "name": "Johnny Test",
+    "poster": "/cGceNrHpUl3utUzE502xSY8l9ST.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2005-09-17",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 21781,
+    "name": "The Super Hero Squad Show",
+    "poster": "/3CdaaPZdU1Xv2c6hDaSVWhsXtuO.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2009-09-14",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 71388,
+    "name": "Rocket Monkeys",
+    "poster": "/h45r11rPNYJZEVugiyA2hEMT1rI.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2013-01-10",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 88069,
+    "name": "Total DramaRama",
+    "poster": "/A9KAegh5542L8JktkwsZZrdekhe.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2018-09-01",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 4355,
+    "name": "6teen",
+    "poster": "/w5xyIimhzKqM8Pgjp9fOqwgDIQL.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2004-11-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 42307,
+    "name": "The High Fructose Adventures of Annoying Orange",
+    "poster": "/9a07S3C2OUdiVMP5jRIKitFYhIM.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2012-05-28",
+    "genres": [
+      "Adventure"
+    ]
+  },
+  {
+    "id": 55924,
+    "name": "Camp Lakebottom",
+    "poster": "/9REsyQIEnGwc1K6kDkZBXX5IfzT.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2013-07-04",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 39518,
+    "name": "My Babysitter's a Vampire",
+    "poster": "/bBH0zyyMblIecCWgc4zDGT5KaNA.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2011-06-27",
+    "genres": [
+      "Comedy",
+      "Adventure",
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 1763,
+    "name": "Braceface",
+    "poster": "/95K74OfPru4LPz7EJ5PAd6uhijz.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2001-06-02",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 3548,
+    "name": "Roboroach",
+    "poster": "/63CbUKrHB5cJc7ldZ1eqfj3MsMr.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2002-01-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 14076,
+    "name": "George of the Jungle",
+    "poster": "/j8Bh9getcnUEDVkBquTZLJ6VYhH.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2007-06-29",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 6618,
+    "name": "Total Drama Island",
+    "poster": "/5H8n9dS2bypIAK4sUF3nCBk5tM7.jpg",
+    "shelf": "Teletoon Shows",
+    "releaseDate": "2007-07-08",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 17463,
+    "name": "Kid vs. Kat",
+    "poster": "/gZoKC6Ltlia89f5Nrj4Or5duXPy.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "2008-10-25",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 2400,
+    "name": "The Red Green Show",
+    "poster": "/rrDCC0WbGgSDB5pPU1HvllrygNh.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "1991-09-25",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 2913,
+    "name": "Are You Afraid of the Dark?",
+    "poster": "/hcVvglRh3l38IRhhtawlT2nUDY8.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "1992-08-15",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 33965,
+    "name": "Littlest Pet Shop",
+    "poster": "/2D0O7iZuN0AKnEB4D7mw08DCL1n.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "2012-11-10",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 33793,
+    "name": "Babar and the Adventures of Badou",
+    "poster": "/t3SfPvInIboT35niE7Yyuej7KL5.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "2010-11-22",
+    "genres": []
+  },
+  {
+    "id": 112945,
+    "name": "The Hardy Boys",
+    "poster": "/zO24XYR7pxsRHJJG9zzA5SRz48B.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "2021-03-05",
+    "genres": [
+      "Mysteries"
+    ]
+  },
+  {
+    "id": 35097,
+    "name": "Almost Naked Animals",
+    "poster": "/g2syDt8t57eCmAZH22nTDfBaGKT.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "2011-01-07",
+    "genres": [
+      "Comedy"
+    ]
+  },
+  {
+    "id": 70967,
+    "name": "Cloudy with a Chance of Meatballs",
+    "poster": "/q41n9xD3Gcrv4PyT8NsMGVOOUyh.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "2017-02-20",
+    "genres": [
+      "Comedy",
+      "Adventure"
+    ]
+  },
+  {
+    "id": 39501,
+    "name": "Sidekick",
+    "poster": "/htsir4yQDr05oXL9LzMjCWbzqCg.jpg",
+    "shelf": "YTV Shows",
+    "releaseDate": "2010-09-11",
+    "genres": [
+      "Comedy"
+    ]
+  }
+,{"id":340915,"name":"KPop Demon Hunters PLAYlist","shelf":"Netflix Shows","releaseDate":"2026-11-02","genres":["Music & Musicals"]}]
