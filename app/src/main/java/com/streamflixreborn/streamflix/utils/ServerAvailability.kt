@@ -35,19 +35,21 @@ import kotlinx.coroutines.sync.withPermit
 
 object ServerAvailability {
     data class Result(val servers: List<Video.Server> = emptyList(), val finished: Boolean = false,
-                      val error: Exception? = null)
+                      val error: Exception? = null, val failures: List<Failure> = emptyList())
 
-    private data class Key(val provider: String, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
-    private data class Session(val key: Key, val started: Long, val result: MutableStateFlow<Result>, val job: Job)
+    private data class Key(val provider: Provider, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
+    private data class Session(val key: Key, val completed: Long, val result: MutableStateFlow<Result>, val job: Job)
 
     private const val EXTRACTION_TIMEOUT_MS = 35_000L
     private const val PRELOAD_TIMEOUT_MS = 15_000L
     private const val TAG = "ServerAvailability"
-    private fun diagnose(stage: String, error: Throwable) {
-        if (!Log.isLoggable(TAG, Log.WARN)) return
+    data class Failure(val request: Long, val candidate: Int, val stage: String, val kind: String, val status: Int?, val cause: String)
+    private val requestIds = java.util.concurrent.atomic.AtomicLong()
+    internal fun classify(request: Long, candidate: Int, stage: String, error: Throwable): Failure {
         val causes = generateSequence(error) { it.cause }.take(8).toList()
         val status = causes.filterIsInstance<retrofit2.HttpException>().firstOrNull()?.code() ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val kind = when {
+            causes.any { it is CancellationException } -> "cancelled"
             status != null -> "http"
             causes.any { it is java.net.SocketTimeoutException } -> "timeout"
             causes.any { it is androidx.media3.common.ParserException } -> "format"
@@ -55,43 +57,47 @@ object ServerAvailability {
             causes.any { it is java.io.IOException } -> "transport"
             else -> stage
         }
-        Log.w(TAG, "stage=$stage kind=$kind status=$status cause=${causes.last().javaClass.simpleName}")
+        return Failure(request, candidate, stage, kind, status, causes.last().javaClass.simpleName)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(3)
     private val bufferSlot = Semaphore(1)
-    private val sessions = LinkedHashMap<Key, Session>(4, 0.75f, true)
+    private val active = mutableMapOf<Key, Session>()
+    private val cache = LinkedHashMap<Key, Session>(4, 0.75f, true)
+    private val discoverySlots = Semaphore(3)
 
-    private fun retire(session: Session) {
-        if (session.result.subscriptionCount.value == 0) {
-            session.result.update { it.copy(finished = true, error = java.io.IOException("Discovery superseded")) }
-            session.job.cancel()
-        }
-    }
-
-    @Synchronized
-    fun invalidate() {
-        sessions.values.forEach(::retire)
-        sessions.clear()
+    @Synchronized fun invalidate() {
+        cache.clear()
+        val obsolete = active.values.toList()
+        active.clear()
+        obsolete.forEach { it.job.cancel() }
     }
 
     @Synchronized
     fun prefetch(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false): StateFlow<Result> {
         val episode = videoType as? Video.Type.Episode
-        val key = Key(provider.name, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
-        val now = SystemClock.elapsedRealtime()
-        sessions[key]?.let {
-            val value = it.result.value
-            val fresh = value.finished && value.error == null && value.servers.isNotEmpty() &&
-                provider is TmdbProvider && now - it.started < 60_000L
-            if (DiscoveryReuse.accept(refresh, fresh, value.finished, it.job.isActive)) return it.result
-            sessions.remove(key)
-            retire(it)
+        val key = Key(provider, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
+        active[key]?.let { return it.result }
+        cache[key]?.let {
+            if (!refresh && System.nanoTime() / 1_000_000L - it.completed < 60_000L) return it.result
+            cache.remove(key)
         }
-        if (sessions.size >= 4) retire(sessions.remove(sessions.keys.first())!!)
+        if (active.size >= 8) {
+            val idle = active.values.firstOrNull { it.result.subscriptionCount.value == 0 }
+                ?: return MutableStateFlow(Result(finished = true, error = java.io.IOException("Discovery busy")))
+            active.remove(idle.key)
+            idle.job.cancel()
+        }
         val result = MutableStateFlow(Result())
-        val job = scope.launch {
+        val request = requestIds.incrementAndGet()
+        fun record(index: Int, stage: String, cause: Throwable) {
+            val failure = classify(request, index, stage, cause)
+            if (Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
+            result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
+        }
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            discoverySlots.withPermit {
             var attempted = false
             try {
                 coroutineScope {
@@ -101,7 +107,7 @@ object ServerAvailability {
                             if (provider is TmdbProvider) {
                                 provider.discoverServers(id, videoType) { send(it) }
                             } else provider.getServers(id, videoType)
-                        } ?: throw java.io.IOException("Source discovery timed out")
+                        } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
                         send(candidates)
                     }.collect { candidates ->
                         if (provider === SerienStreamProvider && candidates.any {
@@ -112,6 +118,7 @@ object ServerAvailability {
                         }
                         candidates.forEach { server ->
                             if (!seen.add(server.id to server.name)) return@forEach
+                            val index = seen.size
                             attempted = true
                             launch {
                                 val video = slots.withPermit {
@@ -119,24 +126,24 @@ object ServerAvailability {
                                         withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
                                             provider.getVideo(server)
                                         }.also {
-                                            if (it == null && Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, "extraction timed out")
+                                            if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
                                         }
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (error: Exception) {
-                                        diagnose("extraction", error)
+                                        record(index, "extraction", error)
                                         null
                                     }
                                 } ?: return@launch
 
                                 if (video.source.isBlank()) {
-                                    if (Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, "empty media source")
+                                    record(index, "extraction", IllegalArgumentException())
                                     return@launch
                                 }
 
                                 val sources = sequenceOf(video) + video.alternateSources.asSequence()
                                 val working = sources.firstOrNull { candidate ->
-                                    bufferSlot.withPermit { playable(candidate) }
+                                    bufferSlot.withPermit { playable(candidate) { record(index, "validation", it) } }
                                 }
                                 if (working != null) {
                                     val checked = server.copy().also { it.video = working }
@@ -151,15 +158,31 @@ object ServerAvailability {
                 result.update { it.copy(finished = true, error = it.error ?: cancel) }
                 throw cancel
             } catch (error: Exception) {
-                diagnose("discovery", error)
+                record(0, "discovery", error)
                 result.update { it.copy(finished = true, error = error) }
             }
         }
-        sessions[key] = Session(key, now, result, job)
+        }
+        val session = Session(key, 0L, result, job)
+        active[key] = session
+        job.invokeOnCompletion { cause ->
+            if (cause != null) result.update { if (it.finished) it else it.copy(finished = true,
+                error = cause as? Exception ?: java.io.IOException("Discovery stopped")) }
+            synchronized(this@ServerAvailability) {
+                if (active[key] === session) {
+                    active.remove(key)
+                    if (cause == null && provider is TmdbProvider && result.value.error == null && result.value.servers.isNotEmpty()) {
+                        cache[key] = session.copy(completed = System.nanoTime() / 1_000_000L)
+                        if (cache.size > 4) cache.remove(cache.keys.first())
+                    }
+                }
+            }
+        }
+        job.start()
         return result
     }
 
-    private suspend fun playable(video: Video): Boolean = withContext(Dispatchers.Main.immediate) {
+    private suspend fun playable(video: Video, failure: (Throwable) -> Unit): Boolean = withContext(Dispatchers.Main.immediate) {
         val context = StreamFlixApp.instance
         val http = PlaybackHttp.factory { video }
             .setDefaultRequestProperties(mapOf("User-Agent" to userAgent) + video.headers.orEmpty())
@@ -177,7 +200,7 @@ object ServerAvailability {
                 }
 
                 override fun onError(exception: PreloadException) {
-                    diagnose("validation", exception)
+                    failure(exception)
                     ready.complete(false)
                 }
             })
@@ -188,13 +211,13 @@ object ServerAvailability {
             preloadManager.add(mediaItem, 0)
             preloadManager.invalidate()
             val result = withTimeoutOrNull(PRELOAD_TIMEOUT_MS) { ready.await() }
-            if (result == null && Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, "preload timed out")
+            if (result == null) failure(java.net.SocketTimeoutException())
             if (result == true && Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "preload passed")
             result == true
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            diagnose("validation", error)
+            failure(error)
             false
         } finally {
             preloadManager.release()

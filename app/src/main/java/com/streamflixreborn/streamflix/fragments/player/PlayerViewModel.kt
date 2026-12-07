@@ -3,6 +3,7 @@ package com.streamflixreborn.streamflix.fragments.player
 import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.utils.ServerAvailability
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
@@ -115,6 +116,15 @@ class PlayerViewModel(
         }
     }
 
+    private var subtitleSearch: Job? = null
+    private var subtitleDownload: Job? = null
+    fun audioLanguages(): List<String> {
+        val provider = discoveryProvider
+        val original = lastVideoType?.let { com.streamflixreborn.streamflix.utils.TMDb3.originalAudioLanguage(it) }
+        return if (provider is com.streamflixreborn.streamflix.providers.TmdbProvider)
+            audioOrder(original, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
+        else listOfNotNull(provider?.language)
+    }
     private val requests = PlaybackRequestSessionGate()
     private var discoveryProvider: Provider? = null
 
@@ -219,7 +229,7 @@ class PlayerViewModel(
         val loading = State.LoadingVideo(server)
         _state.value = loading
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
-            Log.d("PlayerViewModel", "Inizio estrazione video dal server: ${server.name}")
+
             try {
                 val original = server.video ?: provider.getVideo(server)
                 val video = original.copy(subtitles = original.subtitles.map { it.copy() })
@@ -235,29 +245,37 @@ class PlayerViewModel(
                 if (!hasDefaultAlready && currentProviderLang != "es") {
                     if (!(video.useServerSubtitleSetting && disableAutoSubtitles)) {
                         video.subtitles
-                            .firstOrNull { it.label.startsWith(subtitleName ?: "") }
+                            .firstOrNull { !subtitleName.isNullOrBlank() && it.label.startsWith(subtitleName) }
                             ?.default = true
     		}
                 }
 
-                Log.d("PlayerViewModel", "Estrazione video completata con successo")
+
                 requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server)) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e("PlayerViewModel", "Errore estrazione video: ", e)
+
                 requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.FailedLoadingVideo(e, server)) }
             }
         }
     }
 
-    fun getSubtitles(videoType: Video.Type) = viewModelScope.launch(Dispatchers.IO) {
-        Log.d("PlayerViewModel", "Inizio ricerca sottotitoli")
-        _subtitleState.emit(SubtitleState.Loading)
+    private suspend fun publishSubtitle(event: SubtitleState) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        _subtitleState.emit(event)
+    }
+
+    fun getSubtitles(videoType: Video.Type) {
+        subtitleDownload?.cancel()
+        subtitleSearch?.cancel()
+        subtitleSearch = viewModelScope.launch(Dispatchers.IO) {
+
+        publishSubtitle(SubtitleState.Loading)
 
         launch {
             try {
-                Log.d("PlayerViewModel", "Inizio ricerca OpenSubtitles")
+
                 val subtitles = when (videoType) {
                     is Video.Type.Episode -> {
                         OpenSubtitles.search(
@@ -271,17 +289,17 @@ class PlayerViewModel(
                     }
                 }.sortedWith(compareBy({ it.languageName }, { it.subDownloadsCnt }))
                 
-                Log.d("PlayerViewModel", "Ricerca OpenSubtitles completata: ${subtitles.size} risultati")
-                _subtitleState.emit(SubtitleState.SuccessOpenSubtitles(subtitles))
-            } catch (e: Exception) {
-                Log.e("PlayerViewModel", "Errore OpenSubtitles: ", e)
-                _subtitleState.emit(SubtitleState.FailedOpenSubtitles(e))
+
+                publishSubtitle(SubtitleState.SuccessOpenSubtitles(subtitles))
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (e: Exception) {
+
+                publishSubtitle(SubtitleState.FailedOpenSubtitles(e))
             }
         }
 
         launch {
             try {
-                Log.d("PlayerViewModel", "Inizio ricerca SubDL")
+
                 val subtitles = when (videoType) {
                     is Video.Type.Episode -> {
                         SubDL.search(
@@ -299,38 +317,45 @@ class PlayerViewModel(
                     }
                 }
                 
-                Log.d("PlayerViewModel", "Ricerca SubDL completata: ${subtitles.size} risultati")
-                _subtitleState.emit(SubtitleState.SuccessSubDLSubtitles(subtitles))
-            } catch (e: Exception) {
-                Log.e("PlayerViewModel", "Errore SubDL: ", e)
-                _subtitleState.emit(SubtitleState.FailedSubDLSubtitles(e))
+
+                publishSubtitle(SubtitleState.SuccessSubDLSubtitles(subtitles))
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (e: Exception) {
+
+                publishSubtitle(SubtitleState.FailedSubDLSubtitles(e))
             }
         }
-    }
-
-    fun downloadSubtitle(subtitle: OpenSubtitles.Subtitle) = viewModelScope.launch(Dispatchers.IO) {
-        Log.d("PlayerViewModel", "Inizio download sottotitolo OpenSubtitles: ${subtitle.subFileName}")
-        _subtitleState.emit(SubtitleState.DownloadingOpenSubtitle)
-        try {
-            val uri = OpenSubtitles.download(subtitle)
-            Log.d("PlayerViewModel", "Download OpenSubtitles completato: $uri")
-            _subtitleState.emit(SubtitleState.SuccessDownloadingOpenSubtitle(subtitle, uri))
-        } catch (e: Exception) {
-            Log.e("PlayerViewModel", "Errore download OpenSubtitles: ", e)
-            _subtitleState.emit(SubtitleState.FailedDownloadingOpenSubtitle(e, subtitle))
         }
     }
 
-    fun downloadSubDLSubtitle(subtitle: SubDL.Subtitle) = viewModelScope.launch(Dispatchers.IO) {
-        Log.d("PlayerViewModel", "Inizio download sottotitolo SubDL: ${subtitle.name}")
-        _subtitleState.emit(SubtitleState.DownloadingSubDLSubtitle)
+    fun downloadSubtitle(subtitle: OpenSubtitles.Subtitle) {
+        subtitleDownload?.cancel()
+        subtitleDownload = viewModelScope.launch(Dispatchers.IO) {
+
+        publishSubtitle(SubtitleState.DownloadingOpenSubtitle)
+        try {
+            val uri = OpenSubtitles.download(subtitle)
+
+            publishSubtitle(SubtitleState.SuccessDownloadingOpenSubtitle(subtitle, uri))
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (e: Exception) {
+
+            publishSubtitle(SubtitleState.FailedDownloadingOpenSubtitle(e, subtitle))
+        }
+        }
+    }
+
+    fun downloadSubDLSubtitle(subtitle: SubDL.Subtitle) {
+        subtitleDownload?.cancel()
+        subtitleDownload = viewModelScope.launch(Dispatchers.IO) {
+
+        publishSubtitle(SubtitleState.DownloadingSubDLSubtitle)
         try {
             val uri = SubDL.download(subtitle)
-            Log.d("PlayerViewModel", "Download SubDL completato: $uri")
-            _subtitleState.emit(SubtitleState.SuccessDownloadingSubDLSubtitle(subtitle, uri))
-        } catch (e: Exception) {
-            Log.e("PlayerViewModel", "Errore download SubDL: ", e)
-            _subtitleState.emit(SubtitleState.FailedDownloadingSubDLSubtitle(e, subtitle))
+
+            publishSubtitle(SubtitleState.SuccessDownloadingSubDLSubtitle(subtitle, uri))
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (e: Exception) {
+
+            publishSubtitle(SubtitleState.FailedDownloadingSubDLSubtitle(e, subtitle))
+        }
         }
     }
 
@@ -363,3 +388,6 @@ class PlayerViewModel(
         getServers(type, id, refresh = true)
     }
 }
+
+internal fun audioOrder(original: String?, kids: Boolean) =
+    (if (kids) listOfNotNull("en", original) else listOfNotNull(original, "en")).filter { it.isNotBlank() }.distinct()

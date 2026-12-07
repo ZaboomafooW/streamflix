@@ -1742,10 +1742,7 @@ class PlayerTvFragment : Fragment() {
                 .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .setLoadControl(loadControl)
                 .build().also { player ->
-                    val provider = UserPreferences.currentProvider
-                    val original = if (provider is TmdbProvider) TMDb3.originalAudioLanguage(args.videoType) else null
-                    val languages = if (provider is TmdbProvider) listOfNotNull(original, "en").distinct()
-                        else listOfNotNull(provider?.language)
+                    val languages = viewModel.audioLanguages()
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                         .setPreferredAudioLanguages(*languages.toTypedArray())
                         .build()
