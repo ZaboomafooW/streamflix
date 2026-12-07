@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <application android:label="KidFlix" android:banner="@drawable/kidflix_banner" android:icon="@drawable/kidflix_icon" android:roundIcon="@drawable/kidflix_icon" android:logo="@drawable/kidflix_icon" tools:replace="android:label,android:banner,android:icon,android:roundIcon,android:logo">
+    <application android:label="KidFlix" android:banner="@drawable/kidflix_banner" android:icon="@drawable/kidflix_rounded" android:roundIcon="@drawable/kidflix_rounded" android:logo="@drawable/kidflix_rounded" tools:replace="android:label,android:banner,android:icon,android:roundIcon,android:logo">
         <activity android:name=".activities.main.MainTvActivity" tools:node="remove"/>
         <activity android:name=".activities.main.MainMobileActivity" tools:node="remove"/>
         <activity android:name=".kids.KidFlixActivity" android:theme="@style/AppTheme.Tv" android:exported="true">

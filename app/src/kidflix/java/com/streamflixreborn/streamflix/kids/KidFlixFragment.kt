@@ -56,6 +56,12 @@ class KidFlixFragment : Fragment() {
         setColor(color)
     }
 
+    private fun cardOutline() = StateListDrawable().apply {
+        val edge = tile(Color.TRANSPARENT).apply { setStroke(dp(6), Color.rgb(13, 24, 48)) }
+        val bright = tile(Color.TRANSPARENT).apply { setStroke(dp(3), Color.rgb(255, 211, 57)) }
+        addState(intArrayOf(android.R.attr.state_focused), android.graphics.drawable.LayerDrawable(arrayOf(edge, bright)))
+    }
+
     private fun focusBackground() = StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_focused), tile(mint))
         addState(intArrayOf(android.R.attr.state_selected), tile(Color.rgb(34, 114, 109)))
@@ -138,7 +144,10 @@ class KidFlixFragment : Fragment() {
         return FrameLayout(requireContext()).apply { addView(shell) }
     }
 
-    private data class SectionView(val views: List<View>, val sort: String)
+    private data class SectionView(val views: List<View>, val sort: String, val focused: View?, val y: Int)
+    private var restoredFocus: View? = null
+    private var pendingGridFocus = false
+    private var afterSplash: (() -> Unit)? = null
     private var startup: Job? = null
     private val sections = mutableMapOf<Destination, SectionView>()
     private var sectionPages: KidFlixViewModel.BrowsePages? = null
@@ -153,15 +162,34 @@ class KidFlixFragment : Fragment() {
         home()
     }
     private fun rememberSection() {
-        if (homeExpansion?.isActive == true || body.childCount == 0) return
+        if (body.childCount == 0 || (model.destination == Destination.HOME && homeExpansion?.isActive == true)) return
         if (!model.canGoBack && model.destination in listOf(Destination.HOME, Destination.MOVIES, Destination.SHOWS, Destination.CHANNELS, Destination.APPS) && sectionPages === model.pages) {
-            sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt), model.sort)
+            sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt), model.sort, previousContent ?: body.findFocus(), scroll.scrollY)
         }
     }
     private fun focusContent() {
+        val saved = restoredFocus
+        restoredFocus = null
+        if (saved != null && saved.isAttachedToWindow && saved.requestFocus()) return
+        if (model.destination in listOf(Destination.SHOWS, Destination.MOVIES) || model.channel != null) {
+            pendingGridFocus = true
+            body.findViewWithTag<RecyclerView>("titleGrid")?.let(::focusFirstTitle)
+            return
+        }
         if (model.destination == Destination.HOME && model.collection == null && body.findViewWithTag<View>("featured") != null) body.findViewWithTag<View>("featured").requestFocus()
         else if (model.destination == Destination.SEARCH) searchField.requestFocus()
         else body.post { body.requestFocus(View.FOCUS_FORWARD) }
+    }
+    private fun focusFirstTitle(grid: RecyclerView) {
+        if (!pendingGridFocus) return
+        grid.post {
+            if (!grid.isAttachedToWindow || !pendingGridFocus || rail.hasFocus()) return@post
+            pendingGridFocus = false
+            val adapter = grid.adapter ?: return@post
+            val first = (0 until adapter.itemCount).firstOrNull { adapter.getItemViewType(it) == 0 }
+            if (first == null) body.findViewWithTag<View>("sortTabs")?.requestFocus(View.FOCUS_FORWARD)
+            else focusItem(grid, first)
+        }
     }
     private lateinit var searchField: EditText
     private var resettingSearch = false
@@ -178,8 +206,8 @@ class KidFlixFragment : Fragment() {
         }
         val samePage = !wasDetail && entry == model.destination && !model.canGoBack
         if (!samePage) {
-            previousContent = null
             navigate(entry)
+            previousContent = null
         }
         leaveRail()
     }
@@ -263,6 +291,8 @@ class KidFlixFragment : Fragment() {
         rail.dispose()
         destinations.clear()
         sections.clear()
+        restoredFocus = null
+        afterSplash = null
         sectionPages = null
         super.onDestroyView()
     }
@@ -279,7 +309,7 @@ class KidFlixFragment : Fragment() {
         }
         observer.addOnPreDrawListener(listener)
         try {
-            val drawn = kotlinx.coroutines.withTimeoutOrNull(1800L) { ready.await() }
+            val drawn = kotlinx.coroutines.withTimeoutOrNull(5000L) { ready.await() }
             if (drawn == null) android.util.Log.w("KidFlix", "Hero frame timed out, continuing with title fallback")
             else android.util.Log.i("KidFlix", "Hero and previews ready")
         } finally {
@@ -293,10 +323,8 @@ class KidFlixFragment : Fragment() {
             if (startup?.isActive == true) return
             job?.cancel()
             val frame = requireView() as FrameLayout
-            val intro = frame.findViewWithTag<View>("startup") ?: label("KidFlix", 52f).apply {
+            val intro = frame.findViewWithTag<View>("startup") ?: KidIntro(requireContext()).apply {
                 tag = "startup"
-                gravity = Gravity.CENTER
-                setTypeface(null, Typeface.BOLD)
                 setBackgroundColor(ink)
                 isFocusable = true
                 isClickable = true
@@ -321,6 +349,8 @@ class KidFlixFragment : Fragment() {
                     body.addView(button("Retry loading KidFlix") { model.retryCatalog(); home() })
                 } finally {
                     if (intro.parent === frame) frame.removeView(intro)
+                    if (isActive) afterSplash?.invoke()
+                    afterSplash = null
                     android.util.Log.i("KidFlix", "Splash dismissed")
                     if (isActive && view === frame) focusContent()
                 }
@@ -328,6 +358,8 @@ class KidFlixFragment : Fragment() {
             return
         }
         job?.cancel()
+        pendingGridFocus = false
+        restoredFocus = null
         model.resetBrowse()
         if (searchField.text.isNotEmpty()) {
             resettingSearch = true
@@ -350,6 +382,8 @@ class KidFlixFragment : Fragment() {
         sections.remove(model.destination)?.let { cached ->
             model.sort = cached.sort
             cached.views.forEach { body.addView(it) }
+            restoredFocus = cached.focused
+            scroll.doOnPreDraw { scroll.scrollTo(0, cached.y) }
             return
         }
         when (model.destination) {
@@ -480,6 +514,7 @@ class KidFlixFragment : Fragment() {
                 override fun getItemViewType(position: Int) = if (shelf?.logos?.isNotEmpty() == true) 2 else if (position < (shelf?.titles?.size ?: 0)) 0 else 1
                 override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
                     val view = if (type == 0) TitleCard(cardWidth) else if (type == 2) android.widget.ImageButton(parent.context).apply {
+                        foreground = cardOutline()
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         setPadding(dp(8), dp(8), dp(8), dp(8))
                         setOnFocusChangeListener { _, focused -> background = tile(if (focused) mint else ink) }
@@ -564,6 +599,7 @@ class KidFlixFragment : Fragment() {
             if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(1, historyRows.size)
             val visibleRows = (scroll.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
             val count = (feed.width.coerceAtLeast(dp(cardWidth)) + dp(cardWidth) - 1) / dp(cardWidth)
+            startup?.join()
             model.warmRemaining(watching, repeats.take(count), rows.take(visibleRows).flatMap { it.titles.take(count) }, firstGridPageSize())
             val channels = pages.brands.await()
             if (model.pages !== pages || feed.parent == null) return@launch
@@ -602,8 +638,8 @@ class KidFlixFragment : Fragment() {
             }
         }
         // Rebind only beyond the clipped edges. Both incoming previews are already mounted.
-        val slides = List(5) { Slide() }
-        val offsets = listOf(0, -1, 1, -2, 2)
+        val slides = List(5) { Slide().apply { frame.visibility = View.INVISIBLE } }
+        var offsets = listOf(0, -1, 1)
         val fades = listOf(Gravity.LEFT, Gravity.RIGHT).map { edge ->
             View(requireContext()).apply {
                 background = GradientDrawable(if (edge == Gravity.LEFT) GradientDrawable.Orientation.LEFT_RIGHT
@@ -635,6 +671,7 @@ class KidFlixFragment : Fragment() {
                 val title = titles[position]
                 val offset = offsets[position]
                 slide.image.tag = "hero:$offset"
+                slide.frame.visibility = View.VISIBLE
                 val center = offset == 0
                 val x = offset * (cardWidth * 0.94f + gap)
                 val scale = if (center) 1f else 0.88f
@@ -678,6 +715,11 @@ class KidFlixFragment : Fragment() {
         panel.setOnClickListener { openTitle(items[index]) }
         panel.layoutParams = FrameLayout.LayoutParams(-1, cardHeight + dp(22))
         show(0, false)
+        val expand: () -> Unit = {
+            offsets = listOf(0, -1, 1, -2, 2)
+            show(index, false)
+        }
+        if (view?.findViewWithTag<View>("startup") != null) afterSplash = expand else expand()
         return panel
     }
 
@@ -871,9 +913,7 @@ class KidFlixFragment : Fragment() {
                     isFocusable = true
                     clipToOutline = true
                     background = tile(color)
-                    foreground = StateListDrawable().apply {
-                        addState(intArrayOf(android.R.attr.state_focused), tile(Color.TRANSPARENT).apply { setStroke(dp(3), mint) })
-                    }
+                    foreground = cardOutline()
                     contentDescription = name
                     setOnClickListener { selectBrand(name) }
                 }
@@ -1000,6 +1040,7 @@ class KidFlixFragment : Fragment() {
         })
         if (grid.isAttachedToWindow) grid.viewTreeObserver.addOnGlobalLayoutListener(fit)
         if (entries.isEmpty()) grid.visibility = View.GONE
+        focusFirstTitle(grid)
     }
     private fun artwork(image: ImageView, url: String?) {
         Glide.with(image).load(KidArtwork.source(url)).dontAnimate().into(image)
@@ -1025,6 +1066,7 @@ class KidFlixFragment : Fragment() {
             isClickable = true
             setPadding(dp(4), dp(4), dp(4), dp(4))
             background = focusBackground()
+            foreground = cardOutline()
             val frame = FrameLayout(context).apply { background = tile(ink); clipToOutline = true }
             frame.addView(name, -1, -1)
             frame.addView(art, -1, -1)
