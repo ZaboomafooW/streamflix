@@ -47,17 +47,35 @@ object ServerAvailability {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(3)
     private val bufferSlot = Semaphore(1)
-    private var latest: Session? = null
+    private val sessions = LinkedHashMap<Key, Session>(4, 0.75f, true)
+
+    private fun retire(session: Session) {
+        if (session.result.subscriptionCount.value == 0) {
+            session.result.update { it.copy(finished = true, error = java.io.IOException("Discovery superseded")) }
+            session.job.cancel()
+        }
+    }
+
+    @Synchronized
+    fun invalidate() {
+        sessions.values.forEach(::retire)
+        sessions.clear()
+    }
 
     @Synchronized
     fun prefetch(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false): StateFlow<Result> {
         val episode = videoType as? Video.Type.Episode
         val key = Key(provider.name, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
         val now = SystemClock.elapsedRealtime()
-        latest?.let {
-            if (!refresh && it.key == key && (!it.result.value.finished || now - it.started < 60_000)) return it.result
-            if (it.result.subscriptionCount.value == 0) it.job.cancel()
+        sessions[key]?.let {
+            val value = it.result.value
+            val fresh = value.finished && value.error == null && value.servers.isNotEmpty() &&
+                provider is TmdbProvider && now - it.started < 60_000L
+            if (!refresh && (fresh || (!value.finished && it.job.isActive))) return it.result
+            sessions.remove(key)
+            retire(it)
         }
+        if (sessions.size >= 4) retire(sessions.remove(sessions.keys.first())!!)
         val result = MutableStateFlow(Result())
         val job = scope.launch {
             try {
@@ -119,7 +137,7 @@ object ServerAvailability {
                 result.update { it.copy(finished = true, error = error) }
             }
         }
-        latest = Session(key, now, result, job)
+        sessions[key] = Session(key, now, result, job)
         return result
     }
 

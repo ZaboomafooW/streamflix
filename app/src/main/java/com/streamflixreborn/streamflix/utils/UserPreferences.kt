@@ -76,6 +76,7 @@ object UserPreferences {
             // per forzare la creazione di un nuovo database file corretto.
             AppDatabase.resetInstance()
 
+            ServerAvailability.invalidate()
             Key.CURRENT_PROVIDER.setString(value?.name)
             runCatching {
                 ArtworkRepairScheduler.schedule(StreamFlixApp.instance, value)

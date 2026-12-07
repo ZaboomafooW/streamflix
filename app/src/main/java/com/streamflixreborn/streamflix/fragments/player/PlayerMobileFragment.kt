@@ -400,11 +400,7 @@ class PlayerMobileFragment : Fragment() {
                     }
 
                     is PlayerViewModel.State.FailedLoadingVideo -> {
-                        val nextServer = viewModel.nextServerAfterFailure(state.server)
-                        if (!viewModel.isCurrentFailure(state.server)) return@collect
-                        if (nextServer != null) {
-                            viewModel.getVideo(nextServer)
-                        } else {
+                        if (!viewModel.recover(state)) {
                             val providerName = UserPreferences.currentProvider?.name ?: ""
                             val isTmdb = providerName.contains("TMDb", ignoreCase = true)
                             val isAD = providerName.contains("AfterDark", ignoreCase = true)
@@ -1076,6 +1072,7 @@ class PlayerMobileFragment : Fragment() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                viewModel.playing(server, isPlaying)
                 super.onIsPlayingChanged(isPlaying)
                 binding.pvPlayer.keepScreenOn = isPlaying || UserPreferences.keepScreenOnWhenPaused
 
@@ -1171,7 +1168,7 @@ class PlayerMobileFragment : Fragment() {
                 super.onPlayerError(error)
                 Log.e("PlayerMobileFragment", "onPlayerError: ", error)
                 
-                currentServer?.let { viewModel.reportPlaybackFailure(it, error) }
+                viewModel.reportPlaybackFailure(server, error)
             }
         })
 

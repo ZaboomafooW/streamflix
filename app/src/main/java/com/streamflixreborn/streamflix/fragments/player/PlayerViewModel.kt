@@ -146,10 +146,34 @@ class PlayerViewModel(
         }
     }
 
-    fun isCurrentFailure(server: Video.Server): Boolean =
+    private val confirmation = PlaybackConfirmationTracker()
+    private var confirmationJob: Job? = null
+
+    fun playing(server: Video.Server, active: Boolean) {
+        val current = _state.value as? State.SuccessLoadingVideo ?: return
+        if (current.server !== server) return
+        confirmationJob?.cancel()
+        confirmation.sample(active)
+        if (active) confirmationJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(10_000L)
+            if (_state.value === current && confirmation.sample(true) && Log.isLoggable("Playback", Log.DEBUG))
+                Log.d("Playback", "event=confirmed")
+        }
+    }
+
+    suspend fun recover(failure: State.FailedLoadingVideo): Boolean {
+        if (_state.value !== failure) return true
+        val next = nextServerAfterFailure(failure.server)
+        if (_state.value !== failure) return true
+        if (next == null) return false
+        getVideo(next)
+        return true
+    }
+
+    private fun isCurrentFailure(server: Video.Server): Boolean =
         (_state.value as? State.FailedLoadingVideo)?.server == server
 
-    suspend fun nextServerAfterFailure(server: Video.Server): Video.Server? {
+    private suspend fun nextServerAfterFailure(server: Video.Server): Video.Server? {
         if (!isCurrentFailure(server)) return null
         failedServers.add(server)
         _availableServers.value = _availableServers.value.filterNot { it in failedServers }
@@ -163,7 +187,7 @@ class PlayerViewModel(
 
     fun reportPlaybackFailure(server: Video.Server, error: Exception) {
         val state = _state.value as? State.SuccessLoadingVideo ?: return
-        if (state.server != server) return
+        if (state.server !== server) return
         _state.value = State.FailedLoadingVideo(error, server)
     }
 
@@ -173,7 +197,10 @@ class PlayerViewModel(
         val subtitleName = UserPreferences.subtitleName
         val disableAutoSubtitles = UserPreferences.serverAutoSubtitlesDisabled
         if (server in failedServers) return
+        if ((_state.value as? State.LoadingVideo)?.server === server) return
         videoRequest?.cancel()
+        confirmationJob?.cancel()
+        confirmation.reset()
         val resolution = requests.beginResolution()
         val loading = State.LoadingVideo(server)
         _state.value = loading
