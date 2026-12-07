@@ -16,9 +16,6 @@ import com.streamflixreborn.streamflix.utils.DnsResolver
 import okhttp3.OkHttpClient
 import javax.net.ssl.SSLHandshakeException
 import java.security.cert.CertPathValidatorException
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
-import javax.net.ssl.SSLContext
 import java.security.SecureRandom
 import org.jsoup.nodes.Document
 import retrofit2.Retrofit
@@ -721,23 +718,11 @@ object AnimeWorldProvider : Provider {
             }
 
             fun buildUnsafe(): AnimeWorldService {
-                val trustAllCerts = arrayOf<TrustManager>(
-                    object : X509TrustManager {
-                        override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
-                        override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
-                        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
-                    }
-                )
-                val sslContext = SSLContext.getInstance("TLS")
-                sslContext.init(null, trustAllCerts, SecureRandom())
-                val trustManager = trustAllCerts[0] as X509TrustManager
 
                 val client = OkHttpClient.Builder()
                     .cookieJar(MyCookieJar())
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)
-                    .sslSocketFactory(sslContext.socketFactory, trustManager)
-                    .hostnameVerifier { _, _ -> true }
                     .build()
 
                 val retrofit = Retrofit.Builder()
