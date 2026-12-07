@@ -320,7 +320,7 @@ class PlayerMobileFragment : Fragment() {
                                     .putExtra(BypassWebViewActivity.EXTRA_URL, bypassUrl)
                             )
                         } else {
-                            val providerName = UserPreferences.currentProvider?.name ?: ""
+                            val providerName = viewModel.discoveryProvider?.name ?: ""
                             val isTmdb = providerName.contains("TMDb", ignoreCase = true)
                             val isAD = providerName.contains("AfterDark", ignoreCase = true)
 
@@ -352,7 +352,7 @@ class PlayerMobileFragment : Fragment() {
                             }
 
                             player.playlistMetadata = MediaMetadata.Builder()
-                                .setTitle(state.toString())
+                                .setTitle(args.title)
                                 .setMediaServers(servers.map {
                                     MediaServer(
                                         id = it.id,
@@ -374,7 +374,7 @@ class PlayerMobileFragment : Fragment() {
                     is PlayerViewModel.State.FailedLoadingServers -> {
                         Toast.makeText(
                             requireContext(),
-                            state.error.message ?: "",
+                            "Source discovery failed",
                             Toast.LENGTH_LONG
                         ).show()
                         findNavController().navigateUp()
@@ -401,7 +401,7 @@ class PlayerMobileFragment : Fragment() {
 
                     is PlayerViewModel.State.FailedLoadingVideo -> {
                         if (!viewModel.recover(state)) {
-                            val providerName = UserPreferences.currentProvider?.name ?: ""
+                            val providerName = viewModel.discoveryProvider?.name ?: ""
                             val isTmdb = providerName.contains("TMDb", ignoreCase = true)
                             val isAD = providerName.contains("AfterDark", ignoreCase = true)
 
@@ -470,7 +470,7 @@ class PlayerMobileFragment : Fragment() {
                         player.play()
                     }
                     is PlayerViewModel.SubtitleState.FailedDownloadingOpenSubtitle -> {
-                        Toast.makeText(requireContext(), "${state.subtitle.subFileName}: ${state.error.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(requireContext(), "Subtitle download failed", Toast.LENGTH_LONG).show()
                     }
 
                     is PlayerViewModel.SubtitleState.SuccessSubDLSubtitles -> {
@@ -510,7 +510,7 @@ class PlayerMobileFragment : Fragment() {
                         player.play()
                     }
                     is PlayerViewModel.SubtitleState.FailedDownloadingSubDLSubtitle -> {
-                        Toast.makeText(requireContext(), "${state.subtitle.name}: ${state.error.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(requireContext(), "Subtitle download failed", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -826,14 +826,14 @@ class PlayerMobileFragment : Fragment() {
 
                 when (videoType) {
                     is Video.Type.Movie -> {
-                        val provider = UserPreferences.currentProvider ?: return@listener
+                        val provider = viewModel.discoveryProvider ?: return@listener
                         val movie = watchItem as? Movie
                         movie?.let { database.movieDao().update(it) }
                         movie?.let { UserDataCache.addMovieToContinueWatching(requireContext(), provider, it) }
                     }
 
                     is Video.Type.Episode -> {
-                        val provider = UserPreferences.currentProvider ?: return@listener
+                        val provider = viewModel.discoveryProvider ?: return@listener
                         val episode = watchItem as? Episode
                         episode?.let {
                             if (player.hasFinished()) {
@@ -1118,7 +1118,7 @@ class PlayerMobileFragment : Fragment() {
 
                             when (videoType) {
                                 is Video.Type.Movie -> {
-                                    val provider = UserPreferences.currentProvider ?: return
+                                    val provider = viewModel.discoveryProvider ?: return
                                     val movie = watchItem as? Movie
                                     movie?.let {
                                         database.movieDao().update(it)
@@ -1127,7 +1127,7 @@ class PlayerMobileFragment : Fragment() {
                                 }
 
                                 is Video.Type.Episode -> {
-                                    val provider = UserPreferences.currentProvider ?: return
+                                    val provider = viewModel.discoveryProvider ?: return
                                     val episode = watchItem as? Episode
                                     episode?.let {
                                         if (player.hasFinished()) {
@@ -1170,7 +1170,7 @@ class PlayerMobileFragment : Fragment() {
 
             override fun onPlayerError(error: PlaybackException) {
                 super.onPlayerError(error)
-                Log.e("PlayerMobileFragment", "onPlayerError: ", error)
+                Log.e("PlayerMobileFragment", "playback failed code=${error.errorCode}")
                 
                 viewModel.reportPlaybackFailure(server, error)
             }
@@ -1178,7 +1178,7 @@ class PlayerMobileFragment : Fragment() {
 
         if (currentPosition == 0L) {
             val videoType = args.videoType
-            val provider = UserPreferences.currentProvider
+            val provider = viewModel.discoveryProvider
             
             val watchItem: WatchItem? = when (videoType) {
                 is Video.Type.Movie -> {
@@ -1585,7 +1585,7 @@ class PlayerMobileFragment : Fragment() {
     }
 
     private fun buildSerienStreamBypassUrl(): String? {
-        val provider = UserPreferences.currentProvider ?: return null
+        val provider = viewModel.discoveryProvider ?: return null
         if (provider != SerienStreamProvider) return null
 
         val episodeId = when (val type = args.videoType) {

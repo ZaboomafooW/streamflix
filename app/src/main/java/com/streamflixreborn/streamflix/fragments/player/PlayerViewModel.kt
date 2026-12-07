@@ -81,7 +81,6 @@ class PlayerViewModel(
             )
         )
 
-        playEpisode(nextEpisode)
 
         viewModelScope.launch {
             _playPreviousOrNextEpisode.emit(nextEpisode)
@@ -99,10 +98,6 @@ class PlayerViewModel(
         if (UserPreferences.autoplay) {
             playEpisode(Direction.NEXT)
         }
-    }
-    fun playEpisode(episode: Video.Type.Episode) {
-        getServers(episode, episode.id)
-        getSubtitles(episode)
     }
 
     private var discoveryStarted = 0L
@@ -126,7 +121,7 @@ class PlayerViewModel(
         else listOfNotNull(provider?.language)
     }
     private val requests = PlaybackRequestSessionGate()
-    private var discoveryProvider: Provider? = null
+    val discoveryProvider: Provider? = UserPreferences.currentProvider
 
     private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false) {
         discoveryStarted = android.os.SystemClock.elapsedRealtime()
@@ -140,7 +135,6 @@ class PlayerViewModel(
         lastId = id
         _availableServers.value = emptyList()
         _state.value = State.LoadingServers
-        discoveryProvider = UserPreferences.currentProvider
         val provider = discoveryProvider ?: run {
             _state.value = State.FailedLoadingServers(IllegalStateException("No provider selected"))
             return

@@ -37,7 +37,7 @@ object ServerAvailability {
     data class Result(val servers: List<Video.Server> = emptyList(), val finished: Boolean = false,
                       val error: Exception? = null, val failures: List<Failure> = emptyList())
 
-    private data class Key(val provider: Provider, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
+    private data class Key(val provider: Any, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
     private data class Session(val key: Key, val completed: Long, val result: MutableStateFlow<Result>, val job: Job)
 
     private const val EXTRACTION_TIMEOUT_MS = 35_000L
@@ -77,7 +77,7 @@ object ServerAvailability {
     @Synchronized
     fun prefetch(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false): StateFlow<Result> {
         val episode = videoType as? Video.Type.Episode
-        val key = Key(provider, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
+        val key = Key(if (provider is TmdbProvider) provider.name else provider, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
         active[key]?.let { return it.result }
         cache[key]?.let {
             if (!refresh && System.nanoTime() / 1_000_000L - it.completed < 60_000L) return it.result
@@ -110,7 +110,7 @@ object ServerAvailability {
                         } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
                         send(candidates)
                     }.collect { candidates ->
-                        if (provider === SerienStreamProvider && candidates.any {
+                        if (provider is SerienStreamProvider && candidates.any {
                                 android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
                             }) {
                             result.value = Result(candidates, finished = true)

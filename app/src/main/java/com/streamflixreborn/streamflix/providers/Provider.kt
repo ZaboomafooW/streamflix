@@ -59,7 +59,7 @@ interface Provider {
             val tvShows: Boolean
         )
 
-        val providers = mapOf(
+        val providers by lazy { mapOf(
             SflixProvider to ProviderSupport(movies = true, tvShows = true),
             FanpelisProvider to ProviderSupport(movies = true, tvShows = true),
             SerienStreamProvider to ProviderSupport(movies = false, tvShows = true),
@@ -128,7 +128,7 @@ interface Provider {
             VavooProvider("fr") to ProviderSupport(movies = false, tvShows = true),
             VavooProvider("es") to ProviderSupport(movies = false, tvShows = true),
             VavooProvider("pl") to ProviderSupport(movies = false, tvShows = true)
-        )
+        ) }
 
         // Helper functions to check support
         fun supportsMovies(provider: Provider): Boolean {
