@@ -430,11 +430,7 @@ class PlayerTvFragment : Fragment() {
                         }
 
                         is PlayerViewModel.State.FailedLoadingVideo -> {
-                            val nextServer = viewModel.nextServerAfterFailure(state.server)
-                            if (!viewModel.isCurrentFailure(state.server)) return@collect
-                            if (nextServer != null) {
-                                viewModel.getVideo(nextServer)
-                            } else {
+                            if (!viewModel.recover(state)) {
                                 if (offerVidSrcAfterFailure()) return@collect
                                 val providerName = UserPreferences.currentProvider?.name ?: ""
                                 val isTmdb = providerName.contains("TMDb", ignoreCase = true)
@@ -1277,7 +1273,12 @@ class PlayerTvFragment : Fragment() {
                     updatePlayerScale()
                 }
 
+                override fun onRenderedFirstFrame() {
+                    viewModel.firstFrame(server)
+                }
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                viewModel.playing(server, isPlaying)
                     binding.pvPlayer.keepScreenOn = isPlaying
 
                     if (isPlaying) {
@@ -1375,7 +1376,7 @@ class PlayerTvFragment : Fragment() {
                     super.onPlayerError(error)
                     Log.e("PlayerTvFragment", "onPlayerError: ", error)
 
-                    currentServer?.let { viewModel.reportPlaybackFailure(it, error) }
+                    viewModel.reportPlaybackFailure(server, error)
                 }
             })
 

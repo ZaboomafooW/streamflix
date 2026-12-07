@@ -3,6 +3,50 @@ package com.streamflixreborn.streamflix.extractors
 import android.util.Log
 import com.streamflixreborn.streamflix.models.Video
 
+internal fun selectExtractor(
+    link: String,
+    server: Video.Server?,
+    candidates: Iterable<Extractor>,
+): Extractor? {
+    val urlRegex = Regex("^(https?://)?(www\\.)?")
+    val compareUrl = link.lowercase().replace(urlRegex, "")
+
+    candidates.firstOrNull { extractor ->
+        compareUrl.startsWith(extractor.mainUrl.lowercase().replace(urlRegex, "")) ||
+            extractor.aliasUrls.any { alias ->
+                compareUrl.startsWith(alias.lowercase().replace(urlRegex, ""))
+            }
+    }?.let { return it }
+
+    val domainOnlyRegex = Regex("^(https?://)?(www\\.)?(.*?)(\\.[a-z]+)")
+    candidates.firstOrNull { extractor ->
+        compareUrl.startsWith(
+            extractor.mainUrl.lowercase().replace(domainOnlyRegex, "$3"),
+        ) || extractor.aliasUrls.any { alias ->
+            compareUrl.startsWith(alias.lowercase().replace(domainOnlyRegex, "$3"))
+        }
+    }?.let { return it }
+
+    candidates.firstOrNull { extractor ->
+        extractor.rotatingDomain.any { it.containsMatchIn(compareUrl) }
+    }?.let { return it }
+
+    val serverName = server?.name?.lowercase().orEmpty()
+    return candidates.firstOrNull { extractor ->
+        serverName.contains(extractor.name.lowercase())
+    }
+}
+
+internal suspend fun dispatchExtraction(
+    link: String,
+    server: Video.Server?,
+    candidates: Iterable<Extractor>,
+): Video {
+    val extractor = selectExtractor(link, server, candidates)
+        ?: throw Exception("No extractors found for supplied link")
+    return extractor.extract(link, server)
+}
+
 abstract class Extractor {
 
     abstract val name: String
@@ -150,89 +194,21 @@ abstract class Extractor {
                         .ifEmpty { responseBody.substringAfter("src=\"", "").substringBefore("\"") }
                     
                     if (redirectUrl.isNotEmpty() && redirectUrl.startsWith("http")) {
-                        Log.d("Extractor", "Universal Bridge resolved: $link -> $redirectUrl")
+                        Log.d("Extractor", "Redirect resolved")
                         finalLink = redirectUrl
                     }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
                 } catch (e: Exception) {
-                    Log.e("Extractor", "Universal Bridge error: ${e.message}")
+                    Log.e("Extractor", "Redirect failed: ${e.javaClass.simpleName}")
                 }
             }
 
-            val urlRegex = Regex("^(https?://)?(www\\.)?")
-            val compareUrl = finalLink.lowercase().replace(urlRegex, "")
-
-            var foundExtractor: Extractor? = null
-
-            for (extractor in extractors) {
-                if (compareUrl.startsWith(extractor.mainUrl.replace(urlRegex, ""))) {
-                    foundExtractor = extractor
-                    break
-                } else {
-                    for (aliasUrl in extractor.aliasUrls) {
-                        if (compareUrl.startsWith(aliasUrl.lowercase().replace(urlRegex, ""))) {
-                            foundExtractor = extractor
-                            break
-                        }
-                    }
-                }
-                if (foundExtractor != null) break
-            }
-
-            if (foundExtractor == null) {
-                for (extractor in extractors) {
-                    if (compareUrl.startsWith(
-                            extractor.mainUrl.replace(
-                                Regex("^(https?://)?(www\\.)?(.*?)(\\.[a-z]+)"),
-                                "$3"
-                            )
-                        )
-                    ) {
-                        foundExtractor = extractor
-                        break
-                    } else {
-                        for (aliasUrl in extractor.aliasUrls) {
-                            if (compareUrl.startsWith(
-                                    aliasUrl.replace(
-                                        Regex("^(https?://)?(www\\.)?(.*?)(\\.[a-z]+)"),
-                                        "$3"
-                                    )
-                                )
-                            ) {
-                                foundExtractor = extractor
-                                break
-                            }
-                        }
-                    }
-                    if (foundExtractor != null) break
-                }
-            }
-
-            if (foundExtractor == null) {
-                for (extractor in extractors) {
-                    if (extractor.rotatingDomain.any { it.containsMatchIn(compareUrl) }) {
-                        foundExtractor = extractor
-                        break
-                    }
-                }
-            }
-
-            if (foundExtractor == null) {
-                for (extractor in extractors) {
-                    if ((server?.name?.lowercase() ?: "").contains(extractor.name.lowercase())) {
-                        foundExtractor = extractor
-                        break
-                    }
-                }
-            }
-
-            if (foundExtractor != null) {
-                Log.i("StreamFlixES", "[EXTRACTOR] -> Starting: ${foundExtractor.name} (URL: $finalLink)")
-                val video = foundExtractor.extract(finalLink)
-                Log.i("StreamFlixES", "[VIDEO] -> Extracted: ${video.source}")
-                return video
-            }
-
-            throw Exception("No extractors found for URL: $finalLink")
+            return dispatchExtraction(
+                link = finalLink,
+                server = server,
+                candidates = extractors,
+            )
         }
     }
 }

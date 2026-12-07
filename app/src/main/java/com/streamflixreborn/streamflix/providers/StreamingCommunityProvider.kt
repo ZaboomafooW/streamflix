@@ -642,7 +642,7 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
             }
 
             fun buildUnsafe(baseUrl: String, language: String, lang: String): StreamingCommunityService {
-                val client = NetworkClient.trustAll.newBuilder()
+                val client = NetworkClient.default.newBuilder()
                     .addInterceptor(RefererInterceptor(baseUrl))
                     .addInterceptor(UserAgentInterceptor(USER_AGENT, { language }))
                     .build()
