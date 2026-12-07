@@ -549,7 +549,7 @@ class KidFlixFragment : Fragment() {
             val (watching, repeats) = history ?: (emptyList<KidTitle>() to emptyList())
             val historyRows = buildList {
                 if (watching.isNotEmpty()) add(HomeShelf("Continue Watching", watching, null))
-                if (repeats.isNotEmpty()) add(HomeShelf("Watch Again", repeats.take(20)) { collectionPage("Watch Again", repeats) })
+                if (repeats.isNotEmpty()) add(HomeShelf("Watch Again", repeats.take(20), { collectionPage("Watch Again", repeats) }))
             }
             rows.addAll(0, historyRows)
             if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(0, historyRows.size)
@@ -1184,9 +1184,10 @@ class KidFlixFragment : Fragment() {
                 val list = model.episodesFor(tv.id, season)
                 notice.text = "${season.name} · ${list.size} episodes"
                 val stillCounts = list.mapNotNull { it.stillPath }.groupingBy { it }.eachCount()
+                val names = list.groupingBy { EpisodeArtwork.key(it.name) }.eachCount()
                 val urls = list.map { episode ->
                     val path = episode.stillPath?.takeIf { stillCounts[it] == 1 && it != tv.backdropPath && it != tv.posterPath && it != season.posterPath }
-                    path?.w500 ?: model.episodeImage(tv.id, episode)
+                    path?.w500 ?: if (names[EpisodeArtwork.key(episode.name)] == 1) model.episodeImage(tv.id, episode) else null
                 }.toMutableList()
                 class EpisodeCard(val row: LinearLayout) : RecyclerView.ViewHolder(row) {
                     val number = label("", 17f).apply { gravity = Gravity.CENTER }

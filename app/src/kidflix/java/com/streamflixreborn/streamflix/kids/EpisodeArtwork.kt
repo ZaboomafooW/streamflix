@@ -29,7 +29,7 @@ internal object EpisodeArtwork {
                     continuation.resumeWith(runCatching {
                         response.use {
                             if (!it.isSuccessful) throw java.io.IOException("Metadata unavailable")
-                            it.body.string()
+                            it.body?.string() ?: throw java.io.IOException("Empty metadata")
                         }
                     })
                 }

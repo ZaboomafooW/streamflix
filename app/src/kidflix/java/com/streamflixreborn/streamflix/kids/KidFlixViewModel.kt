@@ -245,7 +245,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     }
     fun openCollection(name: String, items: List<KidTitle>) {
         collection = name
-        collectionItems = items
+        collectionItems = items.filterNot { isHidden(it.key) }
     }
     fun search(selection: Shelf?, term: String) {
         shelf = selection
@@ -259,7 +259,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             val snapshot = pages ?: preparation.await()
             val matches = withContext(Dispatchers.Default) {
                 snapshot.catalog.filter {
-                    (selection == null || it.belongsTo(selection)) && it.name.contains(term, true)
+                    !isHidden(it.key) && (selection == null || it.belongsTo(selection)) && it.name.contains(term, true)
                 }
             }
             results.value = SearchResults(matches)
