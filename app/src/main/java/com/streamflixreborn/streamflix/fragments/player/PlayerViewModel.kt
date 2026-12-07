@@ -122,6 +122,7 @@ class PlayerViewModel(
         discoveryStarted = android.os.SystemClock.elapsedRealtime()
         val session = requests.beginDiscovery()
         discovery?.cancel()
+        confirmationJob?.cancel()
         videoRequest?.cancel()
         failedServers.clear()
         discoveryFinished.value = false

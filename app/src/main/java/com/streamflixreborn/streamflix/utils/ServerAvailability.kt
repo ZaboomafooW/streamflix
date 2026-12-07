@@ -85,7 +85,7 @@ object ServerAvailability {
             val value = it.result.value
             val fresh = value.finished && value.error == null && value.servers.isNotEmpty() &&
                 provider is TmdbProvider && now - it.started < 60_000L
-            if (!refresh && (fresh || (!value.finished && it.job.isActive))) return it.result
+            if (DiscoveryReuse.accept(refresh, fresh, value.finished, it.job.isActive)) return it.result
             sessions.remove(key)
             retire(it)
         }
@@ -148,6 +148,7 @@ object ServerAvailability {
                 }
                 result.update { state -> state.copy(finished = true, error = if (attempted && state.servers.isEmpty()) java.io.IOException("All playback candidates failed") else state.error) }
             } catch (cancel: CancellationException) {
+                result.update { it.copy(finished = true, error = it.error ?: cancel) }
                 throw cancel
             } catch (error: Exception) {
                 diagnose("discovery", error)
@@ -199,4 +200,9 @@ object ServerAvailability {
             preloadManager.release()
         }
     }
+}
+
+internal object DiscoveryReuse {
+    fun accept(refresh: Boolean, fresh: Boolean, finished: Boolean, active: Boolean) =
+        if (finished) fresh && !refresh else active
 }
