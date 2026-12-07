@@ -662,7 +662,6 @@ class KidFlixFragment : Fragment() {
             }
             fades.forEach { it.bringToFront() }
             dots.bringToFront()
-            panel.findViewWithTag<View>("homeSettings")?.bringToFront()
             panel.contentDescription = items[index].name
             for (position in items.indices) dots.getChildAt(position).background = tile(if (position == index) mint else Color.GRAY)
         }
@@ -677,11 +676,6 @@ class KidFlixFragment : Fragment() {
             }
         }
         panel.setOnClickListener { openTitle(items[index]) }
-        val settingsButton = button("⚙") { chooseDestination(Destination.SETTINGS) }.apply {
-            contentDescription = "Settings"
-            tag = "homeSettings"
-        }
-        panel.addView(settingsButton, FrameLayout.LayoutParams(dp(56), dp(44), Gravity.TOP or Gravity.END))
         panel.layoutParams = FrameLayout.LayoutParams(-1, cardHeight + dp(22))
         show(0, false)
         return panel
@@ -723,8 +717,6 @@ class KidFlixFragment : Fragment() {
         if (!up && !down && !left && !right) return false
         val parents = generateSequence(current) { it.parent as? View }.toList()
         fun railFocus() { destinations[model.destination]?.requestFocus() }
-        if (current.tag == "featured" && up) return body.findViewWithTag<View>("homeSettings")?.requestFocus() == true
-        if (current.tag == "homeSettings" && (down || left)) return body.findViewWithTag<View>("featured")?.requestFocus() == true
         val feed = parents.firstOrNull { it.tag == "homeFeed" } as? RecyclerView
         if (feed != null) {
             val row = feed.findContainingViewHolder(current)?.bindingAdapterPosition ?: return false
@@ -1385,17 +1377,30 @@ class KidFlixFragment : Fragment() {
 
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
         if (busyPanel != null || model.isHidden(title.key)) return
-        showBusy("Finding a playable source…")
+        showBusy("Searching for playback source…")
         val panel = busyPanel
         request {
             try {
                 val id = if (type is Video.Type.Episode) type.id else title.id.toString()
+                val provider = com.streamflixreborn.streamflix.utils.UserPreferences.currentProvider
+                val result = provider?.let {
+                    kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+                        com.streamflixreborn.streamflix.utils.ServerAvailability.prefetch(it, id, type)
+                            .first { state -> state.finished || state.servers.isNotEmpty() }
+                    }
+                }
+                if (busyPanel !== panel || model.isHidden(title.key)) return@request
+                val server = result?.servers?.firstOrNull()
+                if (server == null) {
+                    (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
+                    return@request
+                }
                 val args = Bundle().apply {
                     putString("id", id)
                     putString("title", title.name)
                     putString("subtitle", if (type is Video.Type.Episode) "S${type.season.number} E${type.number} · ${type.title.orEmpty()}" else "")
                     putBoolean("restartFromBeginning", restart)
-                    putString("preferredServerName", null)
+                    putString("preferredServerName", server.name)
                     putParcelable("videoType", type)
                 }
                 findNavController().navigate(R.id.player, args)
