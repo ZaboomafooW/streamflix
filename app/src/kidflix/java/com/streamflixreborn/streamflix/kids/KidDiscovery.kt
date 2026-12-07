@@ -184,6 +184,7 @@ internal object KidDiscovery {
         page < minOf(500, result.optInt("total_pages"))
     }
 
+    fun deny(key: String) { prefs.edit().remove(key).putBoolean("excluded/$key", true).apply() }
     fun excluded(key: String) = prefs.getBoolean("excluded/$key", false)
 
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {

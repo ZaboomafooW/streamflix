@@ -155,24 +155,27 @@ internal object KidCatalog {
     val catalog: List<KidTitle> get() {
         restoreCatalog()
         return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).groupBy { it.key }.values.map { matches ->
-            val first = matches.first()
+            val first = matches.last()
             if (matches.size == 1) first else first.copy(channels = matches.flatMap { it.channels + it.shelf.brand }.distinct())
         }.filterNot { KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
     }
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
-    @Volatile var snapshot: List<KidTitle>? = null
-        private set
+    private val updates = kotlinx.coroutines.flow.MutableStateFlow<List<KidTitle>?>(null)
+    val snapshot get() = updates.value
     private fun readSnapshot() = catalog.sortedWith(newestFirst)
 
     val ready by lazy {
         scope.async {
-            snapshot = readSnapshot()
+            updates.value = readSnapshot()
         }
     }
 
-    private val refreshJob by lazy { scope.launch { if (KidDiscovery.refresh()) snapshot = readSnapshot() } }
-    fun refreshInBackground() { refreshJob.start() }
+    private var refreshJob: kotlinx.coroutines.Job? = null
+    @Synchronized fun refreshInBackground() {
+        if (refreshJob?.isActive == true) return
+        refreshJob = scope.launch { if (KidDiscovery.refresh()) updates.value = readSnapshot() }
+    }
 
     suspend fun expand(shelf: Shelf, append: (KidTitle) -> Unit) {
         if (shelf.movie) return

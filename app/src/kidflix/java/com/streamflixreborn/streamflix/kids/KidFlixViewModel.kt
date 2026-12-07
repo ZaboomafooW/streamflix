@@ -67,17 +67,18 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     )
     data class Brands(val channels: Map<String, List<KidTitle>>, val apps: Map<String, List<KidTitle>>, val images: Map<String, String>)
     val modes = listOf("Featured", "Most Recent", "Most Popular", "Alphabetical")
-    private fun preparePages() = viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+    private var pageOwner = kotlinx.coroutines.SupervisorJob(viewModelScope.coroutineContext[kotlinx.coroutines.Job])
+    private fun preparePages() = viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) {
         val started = android.os.SystemClock.elapsedRealtime()
         KidCatalog.ready.await()
         val excluded = hidden.all.keys
         val source = KidCatalog.snapshot.orEmpty()
-        val titles = source.filterNot { it.key in excluded }
+        val titles = source.filterNot { it.key in excluded || KidDiscovery.excluded(it.key) }
         val tabs = listOf(false, true).flatMap { movie ->
             val items = titles.filter { it.shelf.movie == movie }
-            modes.map { mode -> (movie to mode) to viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) { sorted(items, mode) } }
+            modes.map { mode -> (movie to mode) to viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) { sorted(items, mode) } }
         }.toMap()
-        val brands = viewModelScope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        val brands = viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val channels = linkedMapOf<String, MutableList<KidTitle>>()
             val services = listOf("Netflix", "Prime Video", "HBO Max", "Disney+", "Peacock", "PBS KIDS")
                 .associateWith { mutableListOf<KidTitle>() }
@@ -133,19 +134,21 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private var backgroundImages: Job? = null
     fun warmRemaining(watching: List<KidTitle>, repeats: List<KidTitle>, visible: List<KidTitle>, pageSize: Int) {
         val prepared = pages ?: return
-        if (backgroundImages != null) return
+        if (backgroundImages?.isActive == true) return
         backgroundImages = viewModelScope.launch(Dispatchers.IO) {
             prepareCards(watching)
-            prepareCards(repeats.take(4))
+            prepareCards(repeats)
             prepareCards(visible)
             visitImages(prepared.highlights.drop(1).mapNotNull(::heroUrl)) { KidArtwork.prepare(context, it, true) }
             val home = listOf(repeats, prepared.catalog) + prepared.genres.values + prepared.shelves.values
-            prepareFiles(home.flatMap { row -> row.take(20).mapNotNull { artwork(it) } })
+            val warm = home.flatMap { row -> row.take(20).mapNotNull { artwork(it) } }.distinct()
+            prepareFiles(warm.take(pageSize))
             for (movie in listOf(false, true)) prepareCards(prepared.tabs.getValue(movie to "Featured").await().take(pageSize))
             val brands = prepared.brands.await()
             visitImages((brands.channels.keys.take(pageSize) + brands.apps.keys.take(pageSize))
                 .mapNotNull(brands.images::get).distinct()) { KidArtwork.prepare(context, it) }
             KidCatalog.refreshInBackground()
+            prepareFiles(warm.drop(pageSize))
             for (tab in prepared.tabs.values) prepareCards(tab.await().take(pageSize))
             prepareFiles(brands.images.values + prepared.catalog.mapNotNull { artwork(it) })
         }
@@ -189,7 +192,8 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         pages = null
         backgroundImages?.cancel()
         backgroundImages = null
-        preparation.cancel()
+        pageOwner.cancel()
+        pageOwner = kotlinx.coroutines.SupervisorJob(viewModelScope.coroutineContext[kotlinx.coroutines.Job])
         preparation = preparePages()
     }
     fun catalog() = pages?.catalog.orEmpty()
@@ -217,7 +221,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         return if (first != null && first in 'A'..'Z') first.toString() else "#"
     }
 
-    fun isHidden(key: String) = hidden.contains(key)
+    fun isHidden(key: String) = hidden.contains(key) || KidDiscovery.excluded(key)
     fun hiddenTitles() = hidden.all.entries.sortedBy { it.value.toString() }
     fun hide(title: KidTitle) { hidden.edit().putString(title.key, title.name).apply(); invalidatePages() }
     fun restore(key: String) { hidden.edit().remove(key).apply(); invalidatePages() }
@@ -280,7 +284,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     fun episodeImage(show: Int, episode: TMDb3.Episode) = EpisodeArtwork.image(show, episode.name)
     suspend fun episodeImages(tv: TMDb3.Tv.Detail, season: TMDb3.Season, episodes: List<TMDb3.Episode>): Map<Int, String?> {
         val images = EpisodeArtwork.lookup(tv.externalIds?.tvdbId, tv.externalIds?.imdbId)
-        return episodes.associate { it.episodeNumber to images["${season.seasonNumber}/${EpisodeArtwork.key(it.name)}"] }
+        return episodes.associate { it.episodeNumber to images["${season.seasonNumber}/${it.episodeNumber}/${EpisodeArtwork.key(it.name)}"] }
     }
     private fun imagePath(path: String?) = path?.takeIf { it.startsWith("/") }?.let {
         "https://image.tmdb.org/t/p/w780$it"
@@ -365,6 +369,14 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             try {
                 if (title.shelf.movie) {
                     val m = kotlinx.coroutines.withTimeout(20000L) { TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES)) }
+                    if (m.id != title.id || isHidden(title.key) || KidDiscovery.excluded(title.key)) error("Unavailable title")
+                    val ratings = m.releaseDates?.results.orEmpty().filter { it.iso3166 == "US" }.flatMap { it.releaseDates }.mapNotNull { it.certification }
+                    if (m.adult || KidPolicy.excluded(m.title, m.overview, m.productionCompanies.orEmpty()) ||
+                        !KidPolicy.allowedRatings(ratings, title.shelf.movie, title.shelf.brand == "PBS KIDS", false)) {
+                        KidDiscovery.deny(title.key)
+                        invalidatePages()
+                        error("Ineligible title")
+                    }
                     val db = AppDatabase.getInstance(context)
                     withContext(Dispatchers.IO) {
                         db.movieDao().save(Movie(id=m.id.toString(), title=m.title, overview=m.overview, released=m.releaseDate,
@@ -373,6 +385,14 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
                     selected.value = KidDetail.Film(title, m)
                 } else {
                     val tv = kotlinx.coroutines.withTimeout(20000L) { TMDb3.TvSeries.details(title.id, listOf(TMDb3.Params.AppendToResponse.Tv.EXTERNAL_IDS, TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING)) }
+                    if (tv.id != title.id || isHidden(title.key) || KidDiscovery.excluded(title.key)) error("Unavailable title")
+                    val ratings = tv.contentRatings?.results.orEmpty().filter { it.iso3166 == "US" }.map { it.rating }
+                    if (tv.adult || KidPolicy.excluded(tv.name, tv.overview, tv.productionCompanies.orEmpty()) ||
+                        !KidPolicy.allowedRatings(ratings, title.shelf.movie, title.shelf.brand == "PBS KIDS", KidPolicy.approvedEducator(tv.id))) {
+                        KidDiscovery.deny(title.key)
+                        invalidatePages()
+                        error("Ineligible title")
+                    }
                     val db = AppDatabase.getInstance(context)
                     withContext(Dispatchers.IO) {
                         db.tvShowDao().save(TvShow(id=tv.id.toString(), title=tv.name, overview=tv.overview, released=tv.firstAirDate,
@@ -441,20 +461,5 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             else -> "Play first episode"
         }
         return EpisodeChoice(season, episode, button, if (resume) remaining else 0L)
-    }
-    suspend fun preferredServer(title: KidTitle, type: Video.Type): String? {
-        val provider = requireNotNull(UserPreferences.currentProvider)
-        val id = if (type is Video.Type.Episode) type.id else title.id.toString()
-        val discovery = ServerAvailability.prefetch(provider, id, type)
-        val first = discovery.first { it.finished || it.servers.isNotEmpty() }
-        val server = if (type is Video.Type.Episode && type.tvShow.id in setOf("888", "10926")) {
-            // Give the English edition time to buffer if a dubbed source answers first.
-            val result = withTimeoutOrNull(15_000L) {
-                discovery.first { it.finished || it.servers.any { s -> s.name == "Internet Archive (English)" } }
-            } ?: discovery.value
-            result.servers.firstOrNull { it.name == "Internet Archive (English)" }
-                ?: result.servers.firstOrNull()
-        } else first.servers.firstOrNull()
-        return server?.name
     }
 }

@@ -431,7 +431,7 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private data class HomeShelf(val name: String, val titles: List<KidTitle>, val more: (() -> Unit)?)
+    private data class HomeShelf(val name: String, val titles: List<KidTitle>, val more: (() -> Unit)?, val logos: List<String> = emptyList())
     private fun firstGridPageSize() = 4 * ((scroll.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
 
     private fun renderHome() {
@@ -442,10 +442,11 @@ class KidFlixFragment : Fragment() {
         }
         for ((name, titles) in pages.genres.filterKeys { it.startsWith("Science & Learning") })
             add(name, titles) { collectionPage(name, titles) }
+        for ((shelf, titles) in pages.shelves.filterKeys { it.brand == "PBS KIDS" }) add(shelf.label, titles) { open(shelf, "") }
         add("Newest Releases", pages.catalog) { collectionPage("Newest Releases", pages.catalog) }
         for ((name, titles) in pages.genres.filterKeys { !it.startsWith("Science & Learning") })
             add(name, titles) { collectionPage(name, titles) }
-        for ((shelf, titles) in pages.shelves) add(shelf.label, titles) { open(shelf, "") }
+        for ((shelf, titles) in pages.shelves.filterKeys { it.brand != "PBS KIDS" }) add(shelf.label, titles) { open(shelf, "") }
 
         val hero = featured(pages.highlights)
         val pool = RecyclerView.RecycledViewPool()
@@ -475,16 +476,31 @@ class KidFlixFragment : Fragment() {
                 tag = "shelf"
             }
             val cards = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-                override fun getItemCount() = (shelf?.titles?.size ?: 0) + if (shelf?.more != null) 1 else 0
-                override fun getItemViewType(position: Int) = if (position < (shelf?.titles?.size ?: 0)) 0 else 1
+                override fun getItemCount() = (shelf?.logos?.size ?: 0) + (shelf?.titles?.size ?: 0) + if (shelf?.more != null) 1 else 0
+                override fun getItemViewType(position: Int) = if (shelf?.logos?.isNotEmpty() == true) 2 else if (position < (shelf?.titles?.size ?: 0)) 0 else 1
                 override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
-                    val view = if (type == 0) TitleCard(cardWidth) else button("More") {}
+                    val view = if (type == 0) TitleCard(cardWidth) else if (type == 2) android.widget.ImageButton(parent.context).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
+                        setOnFocusChangeListener { _, focused -> background = tile(if (focused) mint else ink) }
+                    } else button("More") {}
                     view.layoutParams = RecyclerView.LayoutParams(dp(cardWidth), dp(cardHeight + 8))
                     return object : RecyclerView.ViewHolder(view) {}
                 }
                 override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                     val item = shelf ?: return
-                    if (position < item.titles.size) (holder.itemView as TitleCard).bind(item.titles[position])
+                    if (item.logos.isNotEmpty()) {
+                        val name = item.logos[position]
+                        val logo = holder.itemView as android.widget.ImageButton
+                        logo.contentDescription = name
+                        KidArtwork.bind(logo, brands?.images?.get(name))
+                        logo.setOnClickListener {
+                            model.channelMovies = false
+                            rememberSection()
+                            model.channel = name
+                            home()
+                        }
+                    } else if (position < item.titles.size) (holder.itemView as TitleCard).bind(item.titles[position])
                     else holder.itemView.setOnClickListener { item.more?.invoke() }
                 }
             }
@@ -538,7 +554,15 @@ class KidFlixFragment : Fragment() {
             rows.addAll(0, historyRows)
             if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(0, historyRows.size)
             val visibleRows = (scroll.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
-            model.warmRemaining(watching, repeats, rows.take(visibleRows).flatMap { it.titles.take(4) }, firstGridPageSize())
+            val count = (feed.width.coerceAtLeast(dp(cardWidth)) + dp(cardWidth) - 1) / dp(cardWidth)
+            model.warmRemaining(watching, repeats.take(count), rows.take(visibleRows).flatMap { it.titles.take(count) }, firstGridPageSize())
+            val channels = pages.brands.await()
+            if (model.pages !== pages || feed.parent == null) return@launch
+            brands = channels
+            if (channels.channels.isNotEmpty()) {
+                rows.add(HomeShelf("Channels", emptyList(), null, channels.channels.keys.toList()))
+                adapter.notifyItemInserted(rows.lastIndex)
+            }
         }
     }
 
@@ -629,6 +653,7 @@ class KidFlixFragment : Fragment() {
             }
             fades.forEach { it.bringToFront() }
             dots.bringToFront()
+            panel.findViewWithTag<View>("homeSettings")?.bringToFront()
             panel.contentDescription = items[index].name
             for (position in items.indices) dots.getChildAt(position).background = tile(if (position == index) mint else Color.GRAY)
         }
@@ -643,6 +668,11 @@ class KidFlixFragment : Fragment() {
             }
         }
         panel.setOnClickListener { openTitle(items[index]) }
+        val settingsButton = button("⚙") { chooseDestination(Destination.SETTINGS) }.apply {
+            contentDescription = "Settings"
+            tag = "homeSettings"
+        }
+        panel.addView(settingsButton, FrameLayout.LayoutParams(dp(56), dp(44), Gravity.TOP or Gravity.END))
         panel.layoutParams = FrameLayout.LayoutParams(-1, cardHeight + dp(22))
         show(0, false)
         return panel
@@ -670,7 +700,7 @@ class KidFlixFragment : Fragment() {
         }
         val origin = list.rootView.findFocus()
         list.doOnNextLayout {
-            if (list.isShown && list.rootView.findFocus() === origin)
+            if (list.isAttachedToWindow && list.isShown && list.rootView.findFocus() === origin)
                 list.findViewHolderForAdapterPosition(index)?.itemView?.let(focus)
         }
         list.scrollToPosition(index)
@@ -684,6 +714,8 @@ class KidFlixFragment : Fragment() {
         if (!up && !down && !left && !right) return false
         val parents = generateSequence(current) { it.parent as? View }.toList()
         fun railFocus() { destinations[model.destination]?.requestFocus() }
+        if (current.tag == "featured" && up) return body.findViewWithTag<View>("homeSettings")?.requestFocus() == true
+        if (current.tag == "homeSettings" && (down || left)) return body.findViewWithTag<View>("featured")?.requestFocus() == true
         if (current.tag == "featured" && down) {
             body.findViewWithTag<RecyclerView>("homeFeed")?.let { list ->
                 if ((list.adapter?.itemCount ?: 0) > 0) focusItem(list, 0) { item ->
@@ -806,7 +838,7 @@ class KidFlixFragment : Fragment() {
             browseGrid(grid, items)
             if (items.isEmpty()) grid.addView(label("No visible titles", 16f))
         }
-        val types = titles.map { it.shelf.movie }.distinct().sorted().ifEmpty { listOf(false) }
+        val types = listOf(false, true)
         types.forEach { movie ->
             tabs.addView(button(if (movie) "Movies" else "TV Shows") { display(movie) }.apply {
                 tag = movie
@@ -1348,19 +1380,12 @@ class KidFlixFragment : Fragment() {
         request {
             try {
                 val id = if (type is Video.Type.Episode) type.id else title.id.toString()
-                (showStatus ?: status).text = "Finding a playable source for ${title.name}…"
-                val server = kotlinx.coroutines.withTimeoutOrNull(90000L) { model.preferredServer(title, type) }
-                if (server == null) {
-                    (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
-                    return@request
-                }
-                if (model.isHidden(title.key)) return@request
                 val args = Bundle().apply {
                     putString("id", id)
                     putString("title", title.name)
                     putString("subtitle", if (type is Video.Type.Episode) "S${type.season.number} E${type.number} · ${type.title.orEmpty()}" else "")
                     putBoolean("restartFromBeginning", restart)
-                    putString("preferredServerName", server)
+                    putString("preferredServerName", null)
                     putParcelable("videoType", type)
                 }
                 findNavController().navigate(R.id.player, args)

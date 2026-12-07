@@ -15,14 +15,25 @@ internal object EpisodeArtwork {
     fun key(name: String?) = name.orEmpty().lowercase().filter(Char::isLetterOrDigit)
     fun image(show: Int, episode: String?) = bundled.optJSONObject(show.toString())?.optString(key(episode))?.takeIf { it.isNotBlank() }
 
-    private fun fetch(path: String): String {
-        val connection = URL("https://api.tvmaze.com/$path").openConnection() as HttpURLConnection
-        connection.connectTimeout = 5000
-        connection.readTimeout = 7000
-        return try {
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+    private suspend fun fetch(path: String): String {
+        val request = okhttp3.Request.Builder().url("https://api.tvmaze.com/$path").build()
+        val call = com.streamflixreborn.streamflix.utils.NetworkClient.default.newCall(request)
+        call.timeout().timeout(12, java.util.concurrent.TimeUnit.SECONDS)
+        return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    continuation.resumeWith(runCatching {
+                        response.use {
+                            if (!it.isSuccessful) throw java.io.IOException("Metadata unavailable")
+                            it.body.string()
+                        }
+                    })
+                }
+            })
         }
     }
 
@@ -32,7 +43,7 @@ internal object EpisodeArtwork {
         val cache = StreamFlixApp.instance.getSharedPreferences("kidflix_episode_images", 0)
         try {
             val cached = cache.getString(query, null)
-            if (cached != null) {
+            if (cached != null && System.currentTimeMillis() - cache.getLong("time/$query", 0L) in 0L..604800000L) {
                 val json = JSONObject(cached)
                 return@withContext json.keys().asSequence().associateWith { json.getString(it) }
             }
@@ -43,11 +54,17 @@ internal object EpisodeArtwork {
                 val episode = list.getJSONObject(index)
                 val url = episode.optJSONObject("image")?.optString("medium").orEmpty()
                 val name = key(episode.optString("name"))
-                if (name.isNotEmpty() && url.startsWith("https://")) images["${episode.getInt("season")}/$name"] = url
+                if (name.isNotEmpty() && url.startsWith("https://")) images["${episode.getInt("season")}/${episode.optInt("number", -1)}/$name"] = url
             }
             val counts = images.values.groupingBy { it }.eachCount()
             val unique = images.filterValues { counts[it] == 1 }
-            if (unique.isNotEmpty()) cache.edit().putString(query, JSONObject(unique).toString()).apply()
+            if (unique.isNotEmpty()) synchronized(this@EpisodeArtwork) {
+                val edit = cache.edit()
+                cache.all.filterKeys { it.startsWith("time/") && it != "time/$query" }.entries
+                    .sortedByDescending { it.value as? Long ?: 0L }.drop(31)
+                    .forEach { edit.remove(it.key).remove(it.key.removePrefix("time/")) }
+                edit.putLong("time/$query", System.currentTimeMillis()).putString(query, JSONObject(unique).toString()).apply()
+            }
             unique
         } catch (_: java.io.IOException) {
             emptyMap()
