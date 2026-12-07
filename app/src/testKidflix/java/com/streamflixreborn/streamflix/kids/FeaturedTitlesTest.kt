@@ -37,11 +37,11 @@ class FeaturedTitlesTest {
         val cards = FeaturedTitles.carousel(movies, shows)
         assertEquals(listOf("movie/10", "tv/2", "movie/9", "tv/1", "movie/8", "tv/10",
             "movie/7", "tv/9", "movie/6", "tv/8"), cards.map { it.key })
-        assertEquals(movies.take(5), cards.filter { it.shelf.movie })
-        assertEquals(shows.take(5), cards.filterNot { it.shelf.movie })
+        assertEquals(movies.take(10), cards.filter { it.shelf.movie })
+        assertEquals(shows.take(10), cards.filterNot { it.shelf.movie })
     }
 
-    @Test fun bundledCardsHaveDistinctArtworkAndMatchTheFirstFiveOfBothPages() {
+    @Test fun bundledCardsHaveDistinctArtworkAndMatchTheFirstTenOfBothPages() {
         val assets = java.io.File("src/kidflix/assets")
         fun json(name: String) = assets.resolve(name).bufferedReader().use(com.google.gson.JsonParser::parseReader)
         val catalog = json("kidflix_catalog.json").asJsonArray
@@ -62,12 +62,12 @@ class FeaturedTitlesTest {
             val movies = ranked(true)
             val shows = ranked(false)
             val cards = FeaturedTitles.carousel(movies, shows)
-            assertEquals(10, cards.map { artwork[it.key].asString }.distinct().size)
-            for (i in 0 until 5) {
+            assertEquals(20, cards.map { artwork[it.key].asString }.distinct().size)
+            for (i in 0 until 10) {
                 assertEquals(movies[i].key, cards[2 * i].key)
                 assertEquals(shows[i].key, cards[2 * i + 1].key)
             }
         }
-        println("Ranked both Featured pages and verified ten hero cards 100 times in ${(System.nanoTime() - start) / 1_000_000} ms")
+        println("Ranked both Featured pages and verified twenty hero cards 100 times in ${(System.nanoTime() - start) / 1_000_000} ms")
     }
 }
