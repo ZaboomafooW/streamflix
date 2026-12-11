@@ -36,7 +36,8 @@ class FeaturedTitlesTest {
         val shows = page(false)
         val cards = FeaturedTitles.carousel(movies, shows)
         assertEquals(listOf("movie/10", "tv/2", "movie/9", "tv/1", "movie/8", "tv/10",
-            "movie/7", "tv/9", "movie/6", "tv/8"), cards.map { it.key })
+            "movie/7", "tv/9", "movie/6", "tv/8", "movie/5", "tv/7", "movie/4", "tv/6",
+            "movie/3", "tv/5", "movie/2", "tv/4", "movie/1", "tv/3"), cards.map { it.key })
         assertEquals(movies.take(10), cards.filter { it.shelf.movie })
         assertEquals(shows.take(10), cards.filterNot { it.shelf.movie })
     }
