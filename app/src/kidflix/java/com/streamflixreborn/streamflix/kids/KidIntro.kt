@@ -17,8 +17,13 @@ internal class KidIntro(context: Context) : FrameLayout(context) {
     }
     private val arc = RectF()
     private var phase = 0f
+    private val finished = kotlinx.coroutines.CompletableDeferred<Unit>()
+    suspend fun awaitEnd() = finished.await()
     private val motion = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1600
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) { finished.complete(Unit) }
+        })
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
     init {

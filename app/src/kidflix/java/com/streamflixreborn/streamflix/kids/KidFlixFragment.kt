@@ -159,7 +159,7 @@ class KidFlixFragment : Fragment() {
     private fun rememberSection() {
         if (sectionPages !== model.pages || model.channel != null || model.collection != null || model.shelf != null) return
         if (body.childCount == 0 && model.destination != Destination.SEARCH) return
-        val focus = body.findFocus() ?: previousContent
+        val focus = body.findFocus() ?: restoredFocus ?: previousContent
         sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt),
             model.sort, focus, focus?.tag as? KidTitle, model.query, status.text.toString())
     }
@@ -307,7 +307,14 @@ class KidFlixFragment : Fragment() {
         observer.addOnPreDrawListener(listener)
         try {
             val drawn = kotlinx.coroutines.withTimeoutOrNull(5000L) { ready.await() }
-            if (drawn == null) android.util.Log.w("KidFlix", "Hero frame timed out, continuing with title fallback")
+            if (drawn == null) {
+                // Keep the text fallback stable until this slide is rebound.
+                for (offset in -1..1) {
+                    val image = frame.findViewWithTag<ImageView>("hero:$offset") ?: continue
+                    if (image.drawable == null) com.bumptech.glide.Glide.with(image).clear(image)
+                }
+                android.util.Log.w("KidFlix", "Hero frame timed out, continuing with title fallback")
+            }
             else android.util.Log.i("KidFlix", "Hero and previews ready")
         } finally {
             if (observer.isAlive) observer.removeOnPreDrawListener(listener)
@@ -320,7 +327,7 @@ class KidFlixFragment : Fragment() {
             if (startup?.isActive == true) return
             job?.cancel()
             val frame = requireView() as FrameLayout
-            val intro = frame.findViewWithTag<View>("startup") ?: KidIntro(requireContext()).apply {
+            val intro = frame.findViewWithTag<KidIntro>("startup") ?: KidIntro(requireContext()).apply {
                 tag = "startup"
                 setBackgroundColor(ink)
                 isFocusable = true
@@ -338,6 +345,12 @@ class KidFlixFragment : Fragment() {
                     android.util.Log.i("KidFlix", "Home minimally ready")
                     if (model.destination == Destination.HOME && !model.pages?.highlights.isNullOrEmpty()) {
                         awaitHeroFrame(frame)
+                    }
+                    intro.awaitEnd()
+                    android.view.Choreographer.getInstance().let { clock ->
+                        val nextFrame = kotlinx.coroutines.CompletableDeferred<Unit>()
+                        clock.postFrameCallback { nextFrame.complete(Unit) }
+                        nextFrame.await()
                     }
                 } catch (error: Exception) {
                     if (error is CancellationException && !isActive) throw error
@@ -374,7 +387,12 @@ class KidFlixFragment : Fragment() {
             sections.clear()
             sectionPages = model.pages
         }
-        model.channel?.let { channelPage(it); focusContent(); return }
+        model.channel?.let {
+            stage.requestFocus()
+            channelPage(it)
+            focusContent()
+            return
+        }
         sections.remove(model.destination)?.let { cached ->
             model.sort = cached.sort
             cached.views.forEach { body.addView(it) }
@@ -387,7 +405,8 @@ class KidFlixFragment : Fragment() {
                 if (cached.query.length >= 3 && cached.views.isEmpty()) model.search(null, cached.query)
                 else model.query = cached.query
             }
-            restoredFocus = cached.title?.let { body.findViewWithTag<View>(it) } ?: cached.focused?.takeIf { cached.title == null }
+            restoredFocus = cached.focused?.takeIf { it.isAttachedToWindow && (cached.title == null || it.tag == cached.title) }
+                ?: cached.title?.let { body.findViewWithTag<View>(it) }
             return
         }
         when (model.destination) {
@@ -882,7 +901,7 @@ class KidFlixFragment : Fragment() {
                 isSelected = movie == model.channelMovies
             })
         }
-        display(if (model.channelMovies in types) model.channelMovies else types.first())
+        display(if (titles.any { it.shelf.movie == model.channelMovies }) model.channelMovies else titles.firstOrNull()?.shelf?.movie ?: false)
     }
 
     private fun appCards(parent: LinearLayout) {
