@@ -403,7 +403,7 @@ class KidFlixFragment : Fragment() {
                 searchField.setSelection(cached.query.length)
                 resettingSearch = false
                 if (cached.query.length >= 3 && cached.views.isEmpty()) model.search(null, cached.query)
-                else model.query = cached.query
+                else model.restoreQuery(cached.query)
             }
             restoredFocus = cached.focused?.takeIf { it.isAttachedToWindow && (cached.title == null || it.tag == cached.title) }
                 ?: cached.title?.let { body.findViewWithTag<View>(it) }

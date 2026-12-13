@@ -247,6 +247,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         collection = name
         collectionItems = items.filterNot { isHidden(it.key) }
     }
+    fun restoreQuery(term: String) { query = term }
     fun search(selection: Shelf?, term: String) {
         shelf = selection
         query = term
