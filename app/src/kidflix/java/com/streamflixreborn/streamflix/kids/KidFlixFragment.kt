@@ -1,6 +1,5 @@
 package com.streamflixreborn.streamflix.kids
 
-import androidx.core.view.doOnPreDraw
 import android.widget.*
 import kotlinx.coroutines.flow.first
 import androidx.core.widget.doAfterTextChanged
@@ -135,16 +134,12 @@ class KidFlixFragment : Fragment() {
         status = label("", 18f)
         content.addView(status)
         body = column()
-        scroll = ScrollView(requireContext()).apply {
-            addView(body)
-
-        }
-        content.addView(scroll)
+        content.addView(body, remainingSpace())
         stage.addView(content)
         return FrameLayout(requireContext()).apply { addView(shell) }
     }
 
-    private data class SectionView(val views: List<View>, val sort: String, val focused: View?, val y: Int)
+    private data class SectionView(val views: List<View>, val sort: String, val focused: View?, val title: KidTitle?, val query: String, val caption: String)
     private var restoredFocus: View? = null
     private var pendingGridFocus = false
     private var afterSplash: (() -> Unit)? = null
@@ -157,21 +152,22 @@ class KidFlixFragment : Fragment() {
             destinations[entry]?.requestFocus()
             return
         }
-        rememberSection()
+        if (entry != previous) rememberSection()
         model.navigate(entry)
         home()
     }
     private fun rememberSection() {
-        if (body.childCount == 0 || (model.destination == Destination.HOME && homeExpansion?.isActive == true)) return
-        if (!model.canGoBack && model.destination in listOf(Destination.HOME, Destination.MOVIES, Destination.SHOWS, Destination.CHANNELS, Destination.APPS) && sectionPages === model.pages) {
-            sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt), model.sort, previousContent ?: body.findFocus(), scroll.scrollY)
-        }
+        if (sectionPages !== model.pages || model.channel != null || model.collection != null || model.shelf != null) return
+        if (body.childCount == 0 && model.destination != Destination.SEARCH) return
+        val focus = body.findFocus() ?: previousContent
+        sections[model.destination] = SectionView((0 until body.childCount).map(body::getChildAt),
+            model.sort, focus, focus?.tag as? KidTitle, model.query, status.text.toString())
     }
     private fun focusContent() {
         val saved = restoredFocus
         restoredFocus = null
         if (saved != null && saved.isAttachedToWindow && saved.requestFocus()) return
-        if (model.destination in listOf(Destination.SHOWS, Destination.MOVIES) || model.channel != null) {
+        if (model.destination in listOf(Destination.SHOWS, Destination.MOVIES) || model.channel != null || model.collection != null) {
             pendingGridFocus = true
             body.findViewWithTag<RecyclerView>("titleGrid")?.let(::focusFirstTitle)
             return
@@ -219,7 +215,7 @@ class KidFlixFragment : Fragment() {
         focusContent()
         if (rail.hasFocus()) stage.requestFocus()
     }
-    private lateinit var scroll: ScrollView
+    private fun remainingSpace() = LinearLayout.LayoutParams(-1, 0, 1f)
 
     private var homeExpansion: Job? = null
     private var showStatus: TextView? = null
@@ -290,6 +286,7 @@ class KidFlixFragment : Fragment() {
         previousContent = null
         rail.dispose()
         destinations.clear()
+        homeExpansion?.cancel()
         sections.clear()
         restoredFocus = null
         afterSplash = null
@@ -367,23 +364,30 @@ class KidFlixFragment : Fragment() {
             resettingSearch = false
         }
         body.removeAllViews()
-        scroll.scrollTo(0, 0)
         destinations.forEach { (entry, item) -> item.isSelected = entry == model.destination }
         status.text = model.channel ?: model.destination.caption
         browseBack.isEnabled = model.canGoBack
-        homeExpansion?.cancel()
         searchField.visibility = if (model.destination == Destination.SEARCH) View.VISIBLE else View.GONE
         status.visibility = if (model.destination == Destination.HOME && model.collection == null) View.GONE else View.VISIBLE
         if (sectionPages !== model.pages) {
+            homeExpansion?.cancel()
             sections.clear()
             sectionPages = model.pages
         }
-        model.channel?.let { channelPage(it); return }
+        model.channel?.let { channelPage(it); focusContent(); return }
         sections.remove(model.destination)?.let { cached ->
             model.sort = cached.sort
             cached.views.forEach { body.addView(it) }
-            restoredFocus = cached.focused
-            scroll.doOnPreDraw { scroll.scrollTo(0, cached.y) }
+            status.text = cached.caption
+            if (model.destination == Destination.SEARCH) {
+                resettingSearch = true
+                searchField.setText(cached.query)
+                searchField.setSelection(cached.query.length)
+                resettingSearch = false
+                if (cached.query.length >= 3 && cached.views.isEmpty()) model.search(null, cached.query)
+                else model.query = cached.query
+            }
+            restoredFocus = cached.title?.let { body.findViewWithTag<View>(it) } ?: cached.focused?.takeIf { cached.title == null }
             return
         }
         when (model.destination) {
@@ -401,7 +405,7 @@ class KidFlixFragment : Fragment() {
                 val letters = button("Choose letter") { alphabetAction?.invoke() }.apply { tag = "letters" }
                 body.addView(tabs)
                 body.addView(letters)
-                body.addView(grids)
+                body.addView(grids, remainingSpace())
                 fun display(mode: String) {
                     val shown = activeGrid
                     if (shown?.tag == mode) return
@@ -434,7 +438,6 @@ class KidFlixFragment : Fragment() {
                                     selectedLetter = initial
                                     alphabetCaption = initial ?: "Choose letter"
                                     letters.text = alphabetCaption
-                                    scroll.scrollTo(0, 0)
                                     draw()
                                     grid.requestFocus(View.FOCUS_FORWARD)
                                 }.show()
@@ -453,7 +456,9 @@ class KidFlixFragment : Fragment() {
             Destination.CHANNELS, Destination.APPS -> {
                 job = viewLifecycleOwner.lifecycleScope.launch {
                     brands = model.pages!!.brands.await()
-                    if (model.destination == Destination.CHANNELS) channelCards() else appCards(body)
+                    val cards = column()
+                    body.addView(ScrollView(requireContext()).apply { addView(cards) }, remainingSpace())
+                    if (model.destination == Destination.CHANNELS) channelCards(cards) else appCards(cards)
                     if (stage.isFocused) body.requestFocus(View.FOCUS_FORWARD)
                 }
             }
@@ -466,7 +471,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private data class HomeShelf(val name: String, val titles: List<KidTitle>, val more: (() -> Unit)?, val logos: List<String> = emptyList())
-    private fun firstGridPageSize() = 4 * ((scroll.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
+    private fun firstGridPageSize() = 4 * ((body.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
 
     private fun renderHome() {
         val pages = model.pages ?: return
@@ -578,11 +583,8 @@ class KidFlixFragment : Fragment() {
             }
         }
         feed.adapter = adapter
-        body.addView(feed, -1, scroll.height.takeIf { it > 0 } ?: dp(resources.configuration.screenHeightDp))
-        feed.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (scroll.height > 0 && feed.layoutParams.height != scroll.height)
-                feed.layoutParams = feed.layoutParams.apply { height = scroll.height }
-        }
+        body.addView(feed, remainingSpace())
+        homeExpansion?.cancel()
         homeExpansion = viewLifecycleOwner.lifecycleScope.launch {
             val history = try {
                 kotlinx.coroutines.withTimeoutOrNull(4000L) {
@@ -597,12 +599,12 @@ class KidFlixFragment : Fragment() {
             }
             rows.addAll(0, historyRows)
             if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(1, historyRows.size)
-            val visibleRows = (scroll.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
+            val visibleRows = (body.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
             val count = (feed.width.coerceAtLeast(dp(cardWidth)) + dp(cardWidth) - 1) / dp(cardWidth)
             startup?.join()
             model.warmRemaining(watching, repeats.take(count), rows.take(visibleRows).flatMap { it.titles.take(count) }, firstGridPageSize())
             val channels = pages.brands.await()
-            if (model.pages !== pages || feed.parent == null) return@launch
+            if (model.pages !== pages) return@launch
             brands = channels
             if (channels.channels.isNotEmpty()) {
                 rows.add(HomeShelf("Channels", emptyList(), null, channels.channels.keys.toList()))
@@ -725,12 +727,10 @@ class KidFlixFragment : Fragment() {
 
     private fun collectionPage(name: String, items: List<KidTitle>) {
         rememberSection()
-        homeExpansion?.cancel()
         model.openCollection(name, items)
         body.removeAllViews()
         status.visibility = View.VISIBLE
         status.text = name
-        scroll.scrollTo(0,0)
         browseGrid(body, items.filterNot { model.isHidden(it.key) })
         browseBack.isEnabled = true
         focusContent()
@@ -860,7 +860,7 @@ class KidFlixFragment : Fragment() {
         val tabs = titleRow(singleStep = true).apply { tag = "sortTabs" }
         body.addView(tabs)
         val grid = column()
-        body.addView(grid)
+        body.addView(grid, remainingSpace())
         fun display(movies: Boolean) {
             job?.cancel()
             model.channelMovies = movies
@@ -890,14 +890,13 @@ class KidFlixFragment : Fragment() {
         parent.addView(label("US streaming availability • JustWatch via TMDb", 14f))
         brandGrid(parent, groups.keys.toList()) { name -> collectionPage(name, groups.getValue(name)) }
     }
-    private fun channelCards(parent: LinearLayout = body) {
+    private fun channelCards(parent: LinearLayout) {
         val brands = brands!!.channels.keys.toList()
         brandGrid(parent, brands) { brand ->
             model.channelMovies = false
             rememberSection()
             model.channel = brand
             home()
-            body.requestFocus(View.FOCUS_DOWN)
         }
     }
 
@@ -958,12 +957,11 @@ class KidFlixFragment : Fragment() {
         }
     }
     private fun open(selection: Shelf?, term: String) {
-        rememberSection()
+        if (selection != null) rememberSection()
         status.visibility = View.VISIBLE
         job?.cancel()
-        homeExpansion?.cancel()
-        scroll.scrollTo(0, 0)
         browseBack.isEnabled = true
+        if (selection == null) body.removeAllViews()
         model.search(selection, term)
     }
     private fun render() {
@@ -1017,28 +1015,7 @@ class KidFlixFragment : Fragment() {
                 else (holder.itemView as TextView).text = entry.heading
             }
         }
-        val viewport = scroll
-        val container = body
-        parent.addView(grid, -1, viewport.height.coerceAtLeast(dp(160)))
-        // Measure after ancestors have positioned the tabs and any alphabet controls.
-        val fit = android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            if (grid.isShown && grid.isAttachedToWindow && grid.adapter?.itemCount != 0) {
-                val bounds = android.graphics.Rect(0, 0, grid.width, grid.height)
-                container.offsetDescendantRectToMyCoords(grid, bounds)
-                val available = viewport.height - bounds.top
-                if (available > 0 && grid.layoutParams.height != available)
-                    grid.layoutParams = grid.layoutParams.apply { height = available }
-            }
-        }
-        grid.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                v.viewTreeObserver.addOnGlobalLayoutListener(fit)
-            }
-            override fun onViewDetachedFromWindow(v: View) {
-                v.viewTreeObserver.removeOnGlobalLayoutListener(fit)
-            }
-        })
-        if (grid.isAttachedToWindow) grid.viewTreeObserver.addOnGlobalLayoutListener(fit)
+        parent.addView(grid, remainingSpace())
         if (entries.isEmpty()) grid.visibility = View.GONE
         focusFirstTitle(grid)
     }

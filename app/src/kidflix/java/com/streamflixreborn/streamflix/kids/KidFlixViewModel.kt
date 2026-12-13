@@ -228,7 +228,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     fun setApiKey(key: String) { UserPreferences.tmdbApiKey = key.trim() }
 
     fun navigate(entry: Destination) {
-        if (pages?.let { it.source !== KidCatalog.snapshot } == true) invalidatePages()
+        // Keep the prepared catalog stable across rail switches. Explicit visibility changes invalidate it.
         closeDetail()
         channel = null
         resetBrowse()
