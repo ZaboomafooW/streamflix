@@ -8,6 +8,12 @@ import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 
 class MatchedSourcesTest {
+    @Test fun kidflixRejectsInteractiveLookupsBeforeBrowserWork() {
+        val blocked = runCatching { requireInteractiveProviderSupport("kidflix") }.exceptionOrNull()
+        assertTrue(blocked is java.io.IOException)
+        requireInteractiveProviderSupport("streamflix")
+    }
+
     @Test fun matchedProviderReceivesItsOwnEpisodeId() = runBlocking {
         val series = TvShow(id = "local", title = "Danny Go!", imdbId = "tt123",
             seasons = listOf(Season(number = 1, episodes = listOf(Episode(id = "local-ep", number = 2)))))

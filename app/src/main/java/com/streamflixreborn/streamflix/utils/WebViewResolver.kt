@@ -95,6 +95,8 @@ class WebViewResolver(private val context: Context) {
         pageReadyScriptProvider: ((currentUrl: String, html: String, cookies: String) -> String?)? = null,
         showImmediately: Boolean = false,
     ): Result = mutex.withLock {
+        // A background lookup must never take over a child's screen, even on a delayed challenge.
+        requireInteractiveProviderSupport(com.streamflixreborn.streamflix.BuildConfig.FLAVOR)
         Log.d(TAG, "[WebView] Fetching: $url (IsTV: $isTv)")
         pollingCount = 0
         loginKeyboardPrimed = false
@@ -641,3 +643,7 @@ class WebViewResolver(private val context: Context) {
     }
 }
 
+
+internal fun requireInteractiveProviderSupport(edition: String) {
+    if (edition == "kidflix") throw java.io.IOException("Interactive provider unavailable in KidFlix")
+}

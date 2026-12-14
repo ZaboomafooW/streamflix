@@ -3,6 +3,8 @@ package com.streamflixreborn.streamflix.utils
 import com.streamflixreborn.streamflix.models.Movie
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
+import com.streamflixreborn.streamflix.providers.FilmyOnlineCcProvider
+import com.streamflixreborn.streamflix.providers.SerienStreamProvider
 import com.streamflixreborn.streamflix.providers.IptvProvider
 import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.providers.TmdbProvider
@@ -55,6 +57,7 @@ internal object MatchedSources {
         if (!needed()) return
         val candidates = Provider.providers.filter { (p, support) ->
             p !is TmdbProvider && p !is IptvProvider &&
+                p !== FilmyOnlineCcProvider && p !== SerienStreamProvider &&
                 (if (type is Video.Type.Movie) support.movies else support.tvShows)
         }.keys.sortedByDescending { it.language.startsWith("en") }
         withTimeoutOrNull(35000L) {
