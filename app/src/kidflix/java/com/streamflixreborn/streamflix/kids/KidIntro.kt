@@ -25,6 +25,11 @@ internal class KidIntro(context: Context) : View(context) {
         LinearGradient(-12f, -4f, 12f, 4f, intArrayOf(it, Color.WHITE, mint),
             floatArrayOf(0f,.56f,1f), Shader.TileMode.CLAMP)
     }
+    // Both ends match the settled letter so the moving highlight wraps seamlessly.
+    private val highlights = colors.map {
+        LinearGradient(-20f, -7f, 20f, 7f, intArrayOf(it, Color.WHITE, it),
+            null, Shader.TileMode.CLAMP)
+    }
     private val shift = Matrix()
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val spinner = RectF(-4f, 39f, 4f, 47f)
@@ -53,7 +58,9 @@ internal class KidIntro(context: Context) : View(context) {
         canvas.scale(unit, unit)
         brush.style = Paint.Style.FILL
         val spread = ease((t - .12f) / .36f)
-        val wave = 26f + 275f * ((t - .34f) / .61f).coerceIn(0f, 1f)
+        val loop = clock.loadingWave
+        val shaders = if (loop < 0f) fills else highlights
+        val wave = if (loop >= 0f) 30f + 264f * loop else 26f + 275f * ((t - .34f) / .61f).coerceIn(0f, 1f)
         for (i in letters.indices) {
             val x = centers[i]
             val enter = if (i == 0) ease(t / .18f) else ease((t - .22f - .052f * i) / .18f)
@@ -65,8 +72,8 @@ internal class KidIntro(context: Context) : View(context) {
             canvas.scale(scale, scale)
             canvas.translate(-x, -89f)
             shift.setTranslate(wave, 89f)
-            fills[i].setLocalMatrix(shift)
-            brush.shader = fills[i]
+            shaders[i].setLocalMatrix(shift)
+            brush.shader = shaders[i]
             brush.alpha = (255 * enter).toInt()
             canvas.drawPath(letters[i], brush)
             canvas.restore()
