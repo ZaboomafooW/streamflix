@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class ProviderBenchmarkTest {
     @Test fun measure() = runBlocking {
+        val joins = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
         val calls = AtomicInteger()
         val searches = AtomicInteger()
         val movie = Video.Type.Movie("1", "fixture", "", "2020", "tt123")
@@ -24,6 +25,8 @@ class ProviderBenchmarkTest {
                 }
                 "getServers" -> {
                     calls.incrementAndGet()
+                    // Keep the flight active until the intended consumers have actually joined.
+                    joins[args!![0] as String]?.let { check(it.await(2, java.util.concurrent.TimeUnit.SECONDS)) }
                     Thread.sleep(2)
                     emptyList<Video.Server>()
                 }
@@ -39,8 +42,10 @@ class ProviderBenchmarkTest {
         repeat(55) { n ->
             time("lookup") { check(MatchedSources.lookup(provider, movie).isEmpty()) }
             time("discovery") {
+                joins["$n"] = java.util.concurrent.CountDownLatch(1)
                 val result = ServerAvailability.prefetch(provider, "$n", movie)
                 repeat(15) { check(ServerAvailability.prefetch(provider, "$n", movie) === result) }
+                joins.remove("$n")!!.countDown()
                 check(withTimeout(3000) { result.first { it.finished } }.servers.isEmpty())
             }
             val pending = ServerAvailability.prefetch(provider, "cancel$n", movie)

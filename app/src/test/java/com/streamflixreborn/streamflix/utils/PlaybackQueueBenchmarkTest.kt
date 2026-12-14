@@ -13,6 +13,7 @@ import org.junit.Test
 class PlaybackQueueBenchmarkTest {
     @Test fun queuedDiscovery() = runBlocking {
         val starts = ConcurrentHashMap<String, Long>()
+        val joins = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
         val calls = AtomicInteger()
         val movie = Video.Type.Movie("fixture", "fixture", "", "", null)
         val provider = Proxy.newProxyInstance(Provider::class.java.classLoader, arrayOf(Provider::class.java)) { obj, method, args ->
@@ -23,6 +24,8 @@ class PlaybackQueueBenchmarkTest {
                 "getServers" -> {
                     calls.incrementAndGet()
                     starts[args!![0] as String] = System.nanoTime()
+                    // Keep the flight active until the intended consumers have actually joined.
+                    joins[args!![0] as String]?.let { check(it.await(2, java.util.concurrent.TimeUnit.SECONDS)) }
                     Thread.sleep(12)
                     emptyList<Video.Server>()
                 }
@@ -33,9 +36,11 @@ class PlaybackQueueBenchmarkTest {
         repeat(25) { run ->
             val batch = (0..5).map { slot ->
                 val id = "$run-$slot"
+                joins[id] = java.util.concurrent.CountDownLatch(1)
                 val start = System.nanoTime()
                 val flow = ServerAvailability.prefetch(provider, id, movie)
                 repeat(3) { check(flow === ServerAvailability.prefetch(provider, id, movie)) }
+                joins.remove(id)!!.countDown()
                 Triple(id, start, flow)
             }
             batch.forEach { (id, start, flow) ->

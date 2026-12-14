@@ -152,11 +152,20 @@ class PlaybackReliabilityTest {
     }
 
     @Test fun t21QueueAndExecutionShareDeadline() = runBlocking {
-        ServerAvailability.budget = ServerAvailability.Budget(250, 1000, 100)
-        provider.enumerate = { awaitCancellation() }
-        val results = (1..5).map { open("queued$it") }
-        results.forEach { assertTrue(it.done().error is java.net.SocketTimeoutException) }
-        assertTrue(provider.calls.get() in 1..5)
+        ServerAvailability.budget = ServerAvailability.Budget(800, 3000, 100)
+        val release = CompletableDeferred<Unit>()
+        provider.enumerate = {
+            // Simulate three non-cooperative calls holding all discovery permits.
+            withContext(NonCancellable) { release.await() }
+            emptyList()
+        }
+        try {
+            val results = (1..5).map { open("queued$it") }
+            results.forEach { assertTrue(it.done().error is java.net.SocketTimeoutException) }
+            assertEquals(3, provider.calls.get())
+        } finally {
+            release.complete(Unit)
+        }
     }
 
     @Test fun t24CompletionOrderAndAlternatives() = runBlocking {
