@@ -6,7 +6,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import com.sun.net.httpserver.HttpServer
+import java.net.ServerSocket
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -47,26 +47,37 @@ class SubtitleContractTest {
     }
 
     @Test fun redirectedZipAndCancelledDownload() = runBlocking {
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val server = ServerSocket().apply {
+            bind(InetSocketAddress("127.0.0.1", 0))
+            soTimeout = 5000
+        }
         val entered = CompletableDeferred<Unit>()
         val release = java.util.concurrent.CountDownLatch(1)
-        server.createContext("/redirect") {
-            it.responseHeaders.add("Location", "/zip")
-            it.sendResponseHeaders(302, -1)
-            it.close()
+        val fixture = launch(Dispatchers.IO) {
+            repeat(3) {
+                server.accept().use { socket ->
+                    val reader = socket.getInputStream().bufferedReader()
+                    val route = reader.readLine().split(" ")[1]
+                    while (!reader.readLine().isNullOrEmpty()) { }
+                    val output = socket.getOutputStream()
+                    when (route) {
+                        "/redirect" -> output.write(("HTTP/1.1 302 Found\r\nLocation: /zip\r\n" +
+                            "Content-Length: 0\r\nConnection: close\r\n\r\n").toByteArray())
+                        "/zip" -> {
+                            val data = archive("notes.txt", "nested/episode.srt")
+                            output.write(("HTTP/1.1 200 OK\r\nContent-Length: ${data.size}\r\n" +
+                                "Connection: close\r\n\r\n").toByteArray())
+                            output.write(data)
+                        }
+                        "/slow" -> {
+                            entered.complete(Unit)
+                            release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        }
+                    }
+                }
+            }
         }
-        server.createContext("/zip") {
-            val data = archive("notes.txt", "nested/episode.srt")
-            it.sendResponseHeaders(200, data.size.toLong())
-            it.responseBody.use { stream -> stream.write(data) }
-        }
-        server.createContext("/slow") {
-            entered.complete(Unit)
-            release.await(5, java.util.concurrent.TimeUnit.SECONDS)
-            it.close()
-        }
-        server.start()
-        val base = "http://127.0.0.1:${server.address.port}"
+        val base = "http://127.0.0.1:${server.localPort}"
         try {
             val file = SubtitleFiles.download("$base/redirect")
             try {
@@ -80,7 +91,8 @@ class SubtitleContractTest {
             assertTrue(waiting.isCancelled)
         } finally {
             release.countDown()
-            server.stop(0)
+            server.close()
+            fixture.join()
         }
     }
 }
