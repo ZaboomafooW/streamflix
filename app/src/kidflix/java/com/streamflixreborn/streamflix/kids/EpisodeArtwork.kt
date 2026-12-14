@@ -5,8 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URL
-import java.net.HttpURLConnection
+import java.io.IOException
 
 internal object EpisodeArtwork {
     private val bundled by lazy {
@@ -18,23 +17,7 @@ internal object EpisodeArtwork {
     private suspend fun fetch(path: String): String {
         val request = okhttp3.Request.Builder().url("https://api.tvmaze.com/$path").build()
         val call = com.streamflixreborn.streamflix.utils.NetworkClient.default.newCall(request)
-        call.timeout().timeout(12, java.util.concurrent.TimeUnit.SECONDS)
-        return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : okhttp3.Callback {
-                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
-                    continuation.resumeWith(Result.failure(e))
-                }
-                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                    continuation.resumeWith(runCatching {
-                        response.use {
-                            if (!it.isSuccessful) throw java.io.IOException("Metadata unavailable")
-                            it.body?.string() ?: throw java.io.IOException("Empty metadata")
-                        }
-                    })
-                }
-            })
-        }
+        return call.metadataBody() ?: throw IOException("Episode artwork unavailable")
     }
 
     suspend fun lookup(tvdb: Int?, imdb: String?): Map<String, String> = withContext(Dispatchers.IO) {

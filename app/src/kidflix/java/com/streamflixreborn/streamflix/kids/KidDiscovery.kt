@@ -5,6 +5,7 @@ import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.StreamFlixApp
 import com.streamflixreborn.streamflix.utils.TMDb3
 import com.streamflixreborn.streamflix.utils.UserPreferences
+import com.streamflixreborn.streamflix.utils.configuredKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -58,7 +59,7 @@ internal object KidDiscovery {
         }
     }
 
-    private fun resolveArt(key: String): String? {
+    private suspend fun resolveArt(key: String): String? {
         artworkUrl(key)?.let { return it }
         val images = get("$key/images", mapOf("include_image_language" to "en")) ?: return null
         val path = images.objects("backdrops").firstOrNull {
@@ -70,12 +71,13 @@ internal object KidDiscovery {
 
     suspend fun titleArt(key: String) = withContext(Dispatchers.IO) { resolveArt(key) }
 
-    private fun refreshProviders(keys: List<String>) {
+    private suspend fun refreshProviders(keys: List<String>) {
         if (keys.isEmpty()) return
         var index = prefs.getInt("providerCursor",0) % keys.size
         repeat(minOf(24, keys.size)) {
             val key = keys[index]
             val response = get("$key/watch/providers", emptyMap())
+            if (response?.optJSONObject("results") == null) throw IOException("Missing provider results")
             index = (index + 1) % keys.size
             prefs.edit().putString("providers/$key",JSONArray(servicesFor(response)).toString())
                 .putInt("providerCursor",index).apply()
@@ -95,16 +97,21 @@ internal object KidDiscovery {
             (0 until channels.length()).map(channels::getString))
     }
 
-    private fun get(path: String, params: Map<String,String>): JSONObject? {
+    private suspend fun get(path: String, params: Map<String,String>): JSONObject? {
         val url = "https://api.themoviedb.org/3/$path".toHttpUrl().newBuilder()
-        url.addQueryParameter("api_key", UserPreferences.tmdbApiKey.ifBlank { BuildConfig.TMDB_API_KEY })
+        url.addQueryParameter("api_key", configuredKey(UserPreferences.tmdbApiKey, BuildConfig.TMDB_API_KEY))
         for ((key,value) in params) url.addQueryParameter(key,value)
-        client.newCall(Request.Builder().url(url.build()).build()).execute().use {
-            if (it.code == 404) return null
-            if (!it.isSuccessful) throw IOException("TMDb returned ${it.code}")
-            return JSONObject(it.body?.string() ?: throw IOException("Empty TMDb response"))
+        val body = client.newCall(Request.Builder().url(url.build()).build()).metadataBody() ?: return null
+        val response = try { JSONObject(body) } catch (_: org.json.JSONException) {
+            throw IOException("Malformed TMDb response")
         }
+        if (!response.optBoolean("success", true)) throw IOException("TMDb rejected metadata request")
+        return response
     }
+
+    private fun JSONObject.nextPage(requested: Int) = checkedPage(
+        requested, optInt("page", -1), optInt("total_pages", -1), optJSONArray("results") != null
+    )
 
     private fun servicesFor(providers: JSONObject?): List<String> {
         val us = providers?.optJSONObject("results")?.optJSONObject("US")
@@ -115,10 +122,14 @@ internal object KidDiscovery {
 
     private val pbsSpecials = mapOf("Arthur\u0027s Perfect Christmas" to "2000", "Wild Kratts: A Creature Christmas" to "2015", "Curious George: A Halloween Boo Fest" to "2013")
 
-    private fun inspect(movie: Boolean, id: Int): JSONObject? {
+    private suspend fun inspect(movie: Boolean, id: Int): JSONObject? {
         val type = if (movie) "movie" else "tv"
         val ratingsField = if (movie) "release_dates" else "content_ratings"
         val d = get("$type/$id", mapOf("append_to_response" to "$ratingsField,watch/providers,keywords")) ?: return null
+        if (d.optInt("id", -1) != id || d.optJSONArray("genres") == null ||
+            d.optJSONArray("production_companies") == null || (!movie && d.optJSONArray("networks") == null) ||
+            d.optJSONObject(ratingsField)?.optJSONArray("results") == null
+        ) throw IOException("Incomplete title metadata")
         val name = d.getString(if (movie) "title" else "name")
         val companies = d.objects("production_companies").map { TMDb3.Company(it.getInt("id"), name = it.optString("name")) }
         val keywords = d.optJSONObject("keywords")?.objects(if (movie) "keywords" else "results").orEmpty()
@@ -168,6 +179,7 @@ internal object KidDiscovery {
             params["$date.gte"] = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(start.time)
         }
         val result = get("discover/$type", params) ?: throw IOException("Missing catalog page")
+        val next = result.nextPage(page)
         for (item in result.objects("results")) {
             currentCoroutineContext().ensureActive()
             val id = item.getInt("id")
@@ -181,7 +193,7 @@ internal object KidDiscovery {
                 prefs.edit().putString(key, approved.toString()).remove("excluded/$key").apply()
             }
         }
-        page < minOf(500, result.optInt("total_pages"))
+        next != 0
     }
 
     fun deny(key: String) { records.remove(key); prefs.edit().remove(key).putBoolean("excluded/$key", true).apply() }
@@ -199,7 +211,7 @@ internal object KidDiscovery {
             }.let { format.format(it.time) }
             prefs.edit().putString("start",start).putString("end",end).apply()
             var changed = false
-            fun save(movie: Boolean, id: Int) {
+            suspend fun save(movie: Boolean, id: Int) {
                 val key = (if (movie) "movie/" else "tv/") + id
                 val entry = inspect(movie,id)
                 if (entry != null) {
@@ -223,7 +235,9 @@ internal object KidDiscovery {
                     }
                     if (complete) prefs.edit().putBoolean("pbsSpecialsResolved", true).apply()
                 }
-                val providers = get("watch/providers/movie", mapOf("watch_region" to "US"))?.objects("results").orEmpty()
+                val list = get("watch/providers/movie", mapOf("watch_region" to "US"))
+                if (list?.optJSONArray("results") == null) throw IOException("Missing provider list")
+                val providers = list.objects("results")
                     .filter { it.optString("provider_name").lowercase(Locale.US) in setOf("pbs kids", "pbs kids amazon channel") }
                     .joinToString("|") { it.getInt("provider_id").toString() }
                 if (providers.isNotEmpty()) {
@@ -231,11 +245,13 @@ internal object KidDiscovery {
                     val found = get("discover/movie", mapOf("watch_region" to "US", "with_watch_providers" to providers,
                         "with_genres" to "10751", "include_adult" to "false", "page" to page.toString(),
                         "primary_release_date.lte" to format.format(now)))
-                    for (item in found?.objects("results").orEmpty()) {
+                        ?: throw IOException("Missing PBS page")
+                    val next = found.nextPage(page)
+                    for (item in found.objects("results")) {
                         currentCoroutineContext().ensureActive()
                         save(true, item.getInt("id"))
                     }
-                    prefs.edit().putInt("pbsMoviePage", if (page < (found?.optInt("total_pages") ?: 0)) page + 1 else 1).apply()
+                    prefs.edit().putInt("pbsMoviePage", next.coerceAtLeast(1)).apply()
                 }
                 for (id in listOf(62211,258124,282238,255552)) save(false,id)
                 for (movie in listOf(false,true)) {
@@ -247,11 +263,12 @@ internal object KidDiscovery {
                         val results = get("discover/$type", mapOf("with_genres" to if (movie) "10751" else "10751|10762",
                             "$field.gte" to start,"$field.lte" to end,"sort_by" to "$field.asc",
                             "include_adult" to "false","page" to page.toString())) ?: throw IOException("Missing discovery page")
+                        val next = results.nextPage(page)
                         for (item in results.objects("results")) {
                             currentCoroutineContext().ensureActive()
                             save(movie,item.getInt("id"))
                         }
-                        page = if (page < minOf(500,results.optInt("total_pages"))) page + 1 else 0
+                        page = next
                         prefs.edit().putInt("page/$type",page).apply()
                     }
                 }
