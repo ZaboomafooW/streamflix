@@ -772,10 +772,14 @@ class KidFlixFragment : Fragment() {
             }
             fades.forEach { it.bringToFront() }
             dots.bringToFront()
+            if (panel.isFocused) warmBackdrop(items[index])
             panel.contentDescription = items[index].name
             for (position in items.indices) dots.getChildAt(position).background = tile(if (position == index) mint else Color.GRAY)
         }
-        panel.setOnFocusChangeListener { _, focused -> centerFrame?.foreground = if (focused) focusRing else null }
+        panel.setOnFocusChangeListener { _, focused ->
+            centerFrame?.foreground = if (focused) focusRing else null
+            if (focused) warmBackdrop(items[index])
+        }
         panel.setOnKeyListener { _, key, event ->
             if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) false
             else {
@@ -785,7 +789,7 @@ class KidFlixFragment : Fragment() {
                 true
             }
         }
-        panel.setOnClickListener { openTitle(items[index]) }
+        panel.setOnClickListener { openTitle(items[index], carousel = true) }
         panel.layoutParams = FrameLayout.LayoutParams(-1, cardHeight + dp(22))
         show(0, false)
         val expand: () -> Unit = {
@@ -1135,7 +1139,10 @@ class KidFlixFragment : Fragment() {
             frame.addView(art, -1, -1)
             frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             addView(frame, dp(width - 8), dp((width - 8) * 9 / 16))
-            setOnFocusChangeListener { _, focused -> caption.visibility = if (focused) View.VISIBLE else View.INVISIBLE }
+            setOnFocusChangeListener { _, focused ->
+                caption.visibility = if (focused) View.VISIBLE else View.INVISIBLE
+                if (focused) (tag as? KidTitle)?.let { warmBackdrop(it) }
+            }
             setOnClickListener { openTitle(tag as KidTitle) }
             setOnLongClickListener {
                 val title = tag as KidTitle
@@ -1194,7 +1201,24 @@ class KidFlixFragment : Fragment() {
         model.closeDetail()
     }
 
-    private fun hero(name: String, backdrop: String?): Pair<FrameLayout, LinearLayout> {
+    private var backdropJob: Job? = null
+    private var warmingKey: String? = null
+    private var carouselKey: String? = null
+
+    private fun warmBackdrop(title: KidTitle, immediately: Boolean = false) {
+        if (warmingKey == title.key && backdropJob?.isActive == true) return
+        backdropJob?.cancel()
+        warmingKey = null
+        val url = model.detailBackdrop(title) ?: return
+        val app = requireContext().applicationContext
+        backdropJob = viewLifecycleOwner.lifecycleScope.launch {
+            if (!immediately) kotlinx.coroutines.delay(120)
+            warmingKey = title.key
+            KidArtwork.prepare(app, url, hero = true)
+        }
+    }
+
+    private fun hero(title: KidTitle, name: String, backdrop: String?): Pair<FrameLayout, LinearLayout> {
         browseFocus = stage.findFocus()
         stage.getChildAt(0).visibility = View.GONE
         browseBack.isEnabled = true
@@ -1205,8 +1229,10 @@ class KidFlixFragment : Fragment() {
         layer.addView(hero)
         val artwork = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         hero.addView(artwork, -1, -1)
-        val artUrl = if (backdrop?.startsWith("/") == true) "https://image.tmdb.org/t/p/original$backdrop" else backdrop
-        this.artwork(artwork, artUrl)
+        val artUrl = if (backdrop?.startsWith("/") == true) "https://image.tmdb.org/t/p/w1280$backdrop" else backdrop
+        val carousel = carouselKey == title.key
+        val preview = model.artworkChoices(title, carousel).firstOrNull()
+        KidArtwork.bindBackdrop(artwork, artUrl ?: model.detailBackdrop(title) ?: preview, preview, carousel)
         hero.addView(View(requireContext()).apply {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(Color.argb(235,18,33,54), Color.argb(175,18,33,54), Color.TRANSPARENT))
@@ -1218,7 +1244,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun moviePage(title: KidTitle, movie: TMDb3.Movie.Detail) {
-        val (_, info) = hero(movie.title, movie.backdropPath ?: movie.posterPath)
+        val (_, info) = hero(title, movie.title, movie.backdropPath ?: movie.posterPath)
         val rating = model.rating(movie)
         info.addView(label(listOfNotNull(movie.releaseDate?.take(4)?.ifBlank { null }, rating).joinToString(" · "), 15f))
         info.addView(label(movie.overview.orEmpty(), 16f).apply { maxLines = 5 })
@@ -1240,7 +1266,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun showPage(title: KidTitle, tv: TMDb3.Tv.Detail) {
-        val (layer, info) = hero(tv.name, tv.backdropPath ?: tv.posterPath)
+        val (layer, info) = hero(title, tv.name, tv.backdropPath ?: tv.posterPath)
         val hero = layer.getChildAt(0)
         val available = model.availableSeasons(tv)
         val rating = model.rating(tv)
@@ -1484,8 +1510,10 @@ class KidFlixFragment : Fragment() {
         actionFocus = null
     }
 
-    private fun openTitle(title: KidTitle) {
+    private fun openTitle(title: KidTitle, carousel: Boolean = false) {
         if (busyPanel != null) return
+        carouselKey = title.key.takeIf { carousel }
+        warmBackdrop(title, immediately = true)
         openingTitle = true
         showBusy("Opening ${title.name}…")
         if (!model.select(title)) hideBusy()

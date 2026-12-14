@@ -58,6 +58,17 @@ internal object KidArtwork {
         }
         builder.into(view)
     }
+    // Match the carousel's decode size and cache key. Glide owns both requests.
+    fun bindBackdrop(view: ImageView, url: String?, preview: String?, fromCarousel: Boolean) {
+        val manager = Glide.with(view)
+        val full = request(manager, view.context, url, true, Priority.IMMEDIATE)
+        if (preview != null && (!fromCarousel || preview != url)) {
+            val card = request(manager, view.context, preview, fromCarousel, Priority.HIGH)
+            full.thumbnail(card.clone().onlyRetrieveFromCache(true)).error(card)
+        }
+        full.into(view)
+    }
+
     fun bindTitle(view: ImageView, urls: List<String>, hero: Boolean) {
         val manager = Glide.with(view)
         if (urls.isEmpty()) {

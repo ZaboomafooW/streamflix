@@ -325,6 +325,10 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         ?: imagePath(metadata.optJSONObject(title.key)?.optString("backdrop"))
         ?: imagePath(title.poster)
 
+    fun detailBackdrop(title: KidTitle): String? =
+        imagePath(browseInfo(title)?.optString("backdrop"))
+            ?.replace("/w780/", "/w1280/")
+
     fun artworkChoices(title: KidTitle, hero: Boolean): List<String> {
         val paths = listOfNotNull(
             KidDiscovery.artworkUrl(title.key),
