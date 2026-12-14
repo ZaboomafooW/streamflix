@@ -6,6 +6,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import com.streamflixreborn.streamflix.BuildConfig
+import com.streamflixreborn.streamflix.utils.CacheableFixture
+import kotlinx.coroutines.flow.first
 import androidx.media3.ui.PlayerView
 import androidx.navigation.fragment.NavHostFragment
 import com.streamflixreborn.streamflix.R
@@ -30,7 +34,7 @@ class PlaybackTest : Instrumentation() {
         val result = runCatching {
             cancelWebViewLookupFromWorker()
             report.putString("webviewCancellation", "passed")
-            for (mode in listOf("mp4", "episode", "dash", "missing", "startup", "error", "stall",
+            for (mode in listOf("mp4", "episode", "dash", "missing", "audio", "startup", "error", "stall",
                     "pause", "repeat", "short", "back", "discover", "exhaust")) {
                 report.putString(mode, play(mode))
             }
@@ -44,13 +48,14 @@ class PlaybackTest : Instrumentation() {
         val title = if (mode == "episode") Video.Type.Episode(id, 1, "Episode", null, null,
             Video.Type.Episode.TvShow("series", "Series", null, null, null, null),
             Video.Type.Episode.Season(1, "One")) else Video.Type.Movie(id, "Fixture", "", "", null)
-        val recovery = mode in listOf("startup", "error", "stall")
+        val recovery = mode in listOf("startup", "error", "stall", "audio")
         val route = when (mode) {
             "back" -> "startup"
             "exhaust" -> "error"
             else -> mode
         }
         val file = when (mode) {
+            "audio" -> "audio.mp4"
             "short" -> "playback.mp4"
             "episode", "stall" -> "film.m3u8"
             "dash" -> "film.mpd"
@@ -59,7 +64,7 @@ class PlaybackTest : Instrumentation() {
         val events = CopyOnWriteArrayList<Pair<String, Long>>()
         val enumerated = CompletableDeferred<Unit>()
         val attached = CompletableDeferred<Unit>()
-        val source = object : Provider by TmdbProvider("en") {
+        val source = object : Provider by TmdbProvider("en"), CacheableFixture {
             override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
                 check(videoType == title && id == "fixture-$mode")
                 enumerated.complete(Unit)
@@ -80,6 +85,7 @@ class PlaybackTest : Instrumentation() {
         var peakPlayers = 0
         PlaybackFixtureActivity.fixture = object : PlaybackHost {
             override val provider = source
+            override val originalLanguage = "ja"
             override val limits = Deadlines(6000, 3500)
             override fun event(name: String, server: Video.Server?) {
                 when (name) {
@@ -121,6 +127,10 @@ class PlaybackTest : Instrumentation() {
                 })
             }
             runBlocking { withTimeout(10000) { enumerated.await() } }
+            if (mode != "missing") runOnMainSync {
+                check(model().discoveryProvider === source)
+                check(model().audioLanguages().first() == if (BuildConfig.FLAVOR == "kidflix") "en" else "ja")
+            }
             when (mode) {
                 "discover", "back" -> {
                     if (mode == "back") waitEvent("prepare")
@@ -142,7 +152,10 @@ class PlaybackTest : Instrumentation() {
                                 delay(50)
                             }
                         } }
-                        runOnMainSync { model().apply { getVideo(availableServers.value[(n + 1) % 2]) } }
+                        // Last switch deliberately re-prepares the current candidate.
+                        runOnMainSync { model().apply {
+                            getVideo(availableServers.value[if (n == 18) 0 else (n + 1) % 2])
+                        } }
                         waitEvent("prepare", n + 2)
                     }
                     runOnMainSync { check(listeners == 1 && count("prepare") == 20) }
@@ -153,23 +166,24 @@ class PlaybackTest : Instrumentation() {
                     runOnMainSync { player().pause() }
                     Thread.sleep(7000)
                     runOnMainSync {
-                        callActivityOnPause(activity)
-                        callActivityOnStop(activity)
+                        val manager = activity.supportFragmentManager
+                        manager.beginTransaction().setMaxLifecycle(checkNotNull(manager.primaryNavigationFragment),
+                            Lifecycle.State.STARTED).commitNow()
                     }
                     Thread.sleep(4000)
                     runOnMainSync {
-                        callActivityOnRestart(activity)
-                        callActivityOnStart(activity)
-                        callActivityOnResume(activity)
+                        val manager = activity.supportFragmentManager
+                        manager.beginTransaction().setMaxLifecycle(checkNotNull(manager.primaryNavigationFragment),
+                            Lifecycle.State.RESUMED).commitNow()
                         player().seekTo(1000)
                         player().play()
                     }
                     waitEvent("confirmed")
                     check(count("PROGRESS") == 0 && count("prepare") == 1)
                 }
-                "startup", "error", "stall" -> {
+                "audio", "startup", "error", "stall" -> {
                     val failure = when (mode) {
-                        "startup" -> "FIRST_FRAME"
+                        "audio", "startup" -> "FIRST_FRAME"
                         "stall" -> "PROGRESS"
                         else -> "error"
                     }
@@ -177,6 +191,13 @@ class PlaybackTest : Instrumentation() {
                     waitEvent("frame", if (mode == "stall") 2 else 1)
                     check(count(failure) == 1 && count("prepare") == 2)
                     if (mode == "stall") check(count("confirmed") == 1)
+                    if (mode == "audio") check(count("confirmed") == 0)
+                    if (mode == "error") {
+                        val reopened = runBlocking {
+                            withTimeout(5000) { ServerAvailability.playback(source, id, title).first { it.finished } }
+                        }
+                        check(reopened.servers.single().src.startsWith("backup"))
+                    }
                 }
                 else -> {
                     waitEvent("confirmed")

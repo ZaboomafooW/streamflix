@@ -3,6 +3,7 @@ package com.streamflixreborn.streamflix.fragments.player
 import androidx.media3.common.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -14,6 +15,7 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
     private var reinstall: (() -> Unit)? = null
     private var valid: () -> Boolean = { false }
     val current get() = valid()
+    fun capture(): () -> Boolean = valid
 
     fun clear() {
         valid = { false }
@@ -42,7 +44,7 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!owns()) return
                 if (playbackState == Player.STATE_ENDED) model.completed(attempt)
-                events.onPlaybackStateChanged(playbackState)
+                if (owns()) events.onPlaybackStateChanged(playbackState)
             }
             override fun onTracksChanged(tracks: Tracks) {
                 if (owns()) events.onTracksChanged(tracks)
@@ -68,6 +70,13 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 model.reportPlaybackFailure(attempt, error)
             }
         }
+        val lifecycle = object : DefaultLifecycleObserver {
+            override fun onPause(owner: LifecycleOwner) {
+                watchdog.interrupt()
+                attempt.tracker.positionDiscontinuity()
+            }
+        }
+        owner.lifecycle.addObserver(lifecycle)
         val monitor = owner.lifecycleScope.launch {
             while (owns()) {
                 delay(250)
@@ -84,6 +93,7 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             }
         }
         detach = {
+            owner.lifecycle.removeObserver(lifecycle)
             monitor.cancel()
             model.endAttempt(attempt)
             player.removeListener(listener)

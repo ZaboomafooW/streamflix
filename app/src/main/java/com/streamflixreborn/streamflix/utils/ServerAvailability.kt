@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-internal interface FixtureValidation {
+internal interface CacheableFixture
+
+internal interface FixtureValidation : CacheableFixture {
     suspend fun validate(media: Video): Boolean
 }
 
@@ -66,7 +68,7 @@ object ServerAvailability {
     }
 
     internal data class Budget(val totalMs: Long = 90_000, val speculativeMs: Long = 12_000, val handoffMs: Long = 2_000)
-    internal var budget = Budget()
+    @Volatile internal var budget = Budget()
     internal data class Timing(val request: Long, val candidate: Int, val stage: String, val queuedUs: Long, val executionUs: Long)
     @Volatile internal var timings: ((Timing) -> Unit)? = null
 
@@ -242,7 +244,8 @@ object ServerAvailability {
                             candidates.forEach { server ->
                                 val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
                                 val descriptor = identity(owner.javaClass.name, owner.language, server.resolver?.name.orEmpty(),
-                                    server.id, server.src, server.video?.source.orEmpty())
+                                    server.id, server.src, server.video?.source.orEmpty(),
+                                    if (server.src.isBlank()) server.name else "")
                                 if (!seen.add(descriptor)) return@forEach
                                 val index = seen.size
                                 if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
@@ -274,7 +277,9 @@ object ServerAvailability {
                                             continue
                                         }
                                         val prepared = bufferSlot.measure(request, index, "validation") {
-                                            if (owner is FixtureValidation) owner.validate(media)
+                                            if (owner is FixtureValidation) owner.validate(media).also {
+                                                if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
+                                            }
                                             else playable(media) { record(index, "validation", it) }
                                         }
                                         if (!prepared) {
@@ -344,7 +349,7 @@ object ServerAvailability {
             synchronized(this@ServerAvailability) {
                 if (active[key] === session) {
                     active.remove(key)
-                    if (cause == null && (provider is TmdbProvider || provider is FixtureValidation) && result.value.error == null && result.value.servers.isNotEmpty()) {
+                    if (cause == null && (provider is TmdbProvider || provider is CacheableFixture) && result.value.error == null && result.value.servers.isNotEmpty()) {
                         cache[key] = session
                         if (cache.size > 4) cache.remove(cache.keys.first())
                     }

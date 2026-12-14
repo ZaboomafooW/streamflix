@@ -6,6 +6,7 @@ import com.streamflixreborn.streamflix.models.Video
 /** Optional in-process dependency supplied by the non-exported debug activity only. */
 internal interface PlaybackHost {
     val provider: Provider
+    val originalLanguage: String? get() = null
     val limits: Deadlines
     fun event(name: String, server: Video.Server? = null)
 }

@@ -56,4 +56,19 @@ class PlaybackMonitoringTest {
         assertEquals(listOf("ja", "en"), audioOrder("ja", false))
         assertEquals(listOf("en", "ja"), audioOrder("ja", true))
     }
+
+    @Test fun t11t12t22RepreparingSameValueRetiresEveryPreviousGeneration() {
+        data class Token(val media: String)
+        val owner = AttemptOwner<Token>()
+        val tokens = List(20) { Token("same") }
+        for ((index, attempt) in tokens.withIndex()) {
+            owner.install(attempt)
+            tokens.take(index).forEach(owner::retire)
+            assertEquals(1, tokens.count(owner::owns))
+            assertTrue(owner.owns(attempt))
+        }
+        owner.clear()
+        owner.clear()
+        assertFalse(tokens.any(owner::owns))
+    }
 }

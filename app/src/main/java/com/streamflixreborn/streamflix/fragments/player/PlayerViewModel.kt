@@ -111,19 +111,23 @@ class PlayerViewModel internal constructor(
         val tracker = PlaybackConfirmationTracker()
         val server get() = state.server
     }
-    private var activeAttempt: Attempt? = null
+    private val attempts = AttemptOwner<Attempt>()
+
+    override fun onCleared() {
+        attempts.clear()
+        super.onCleared()
+    }
 
     internal fun beginAttempt(server: Video.Server): Attempt? {
         val state = _state.value as? State.SuccessLoadingVideo ?: return null
         if (state.server !== server) return null
-        return Attempt(state).also { activeAttempt = it }
+        return Attempt(state).also(attempts::install)
     }
 
-    internal fun owns(attempt: Attempt) = activeAttempt === attempt && _state.value === attempt.state
+    internal fun owns(attempt: Attempt) = attempts.owns(attempt) && _state.value === attempt.state
 
     internal fun endAttempt(attempt: Attempt) {
-        if (activeAttempt !== attempt) return
-        activeAttempt = null
+        attempts.retire(attempt)
     }
 
     internal fun firstFrame(attempt: Attempt) {
@@ -157,7 +161,7 @@ class PlayerViewModel internal constructor(
     private var subtitleDownload: Job? = null
     fun audioLanguages(): List<String> {
         val provider = discoveryProvider
-        if (host != null) return audioOrder("ja", com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
+        if (host != null) return audioOrder(host.originalLanguage, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
         val original = lastVideoType?.let { com.streamflixreborn.streamflix.utils.TMDb3.originalAudioLanguage(it) }
         return if (provider is com.streamflixreborn.streamflix.providers.TmdbProvider)
             audioOrder(original, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
@@ -166,12 +170,12 @@ class PlayerViewModel internal constructor(
     private val requests = PlaybackRequestSessionGate()
     val discoveryProvider: Provider? = host?.provider ?: UserPreferences.currentProvider
 
-    private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false) {
+    private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false, retainFailures: Boolean = false) {
         discoveryStarted = android.os.SystemClock.elapsedRealtime()
         val session = requests.beginDiscovery()
         discovery?.cancel()
         videoRequest?.cancel()
-        failedServers.clear()
+        if (!retainFailures) failedServers.clear()
         discoveryFinished.value = false
         lastVideoType = videoType
         lastId = id
@@ -231,7 +235,9 @@ class PlayerViewModel internal constructor(
         combine(_availableServers, discoveryFinished, _state) { available, finished, state ->
             available.isNotEmpty() || finished || state !== failure
         }.first { it }
-        return if (_state.value === failure) _availableServers.value.firstOrNull() else null
+        if (_state.value !== failure) return null
+        val options = _availableServers.value
+        return options.firstOrNull { it.fresh() } ?: options.firstOrNull()
     }
 
     internal fun reportPlaybackFailure(attempt: Attempt, error: Exception) {
@@ -247,7 +253,7 @@ class PlayerViewModel internal constructor(
         if (_availableServers.value.none { it === server }) return
         if (!server.fresh()) {
             // Never ask TMDb to resolve the expired copy. It returns server.video verbatim.
-            getServers(lastVideoType ?: return, lastId ?: return, refresh = true)
+            getServers(lastVideoType ?: return, lastId ?: return, refresh = true, retainFailures = true)
             return
         }
         val subtitleName = UserPreferences.subtitleName
@@ -383,10 +389,10 @@ class PlayerViewModel internal constructor(
 
     sealed class State {
         data object LoadingServers : State()
-        data class SuccessLoadingServers(val servers: List<Video.Server>) : State()
+        class SuccessLoadingServers(val servers: List<Video.Server>) : State()
         data class FailedLoadingServers(val error: Exception) : State()
         class LoadingVideo(val server: Video.Server) : State()
-        data class SuccessLoadingVideo(val video: Video, val server: Video.Server) : State()
+        class SuccessLoadingVideo(val video: Video, val server: Video.Server) : State()
         data class FailedLoadingVideo(val error: Exception, val server: Video.Server) : State()
     }
 

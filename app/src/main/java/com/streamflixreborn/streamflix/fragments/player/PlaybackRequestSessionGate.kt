@@ -36,3 +36,12 @@ internal class PlaybackRequestSessionGate {
         return true
     }
 }
+
+/** Main thread only. Equality of media descriptors never establishes ownership. */
+internal class AttemptOwner<T : Any> {
+    private var current: T? = null
+    fun install(attempt: T) { current = attempt }
+    fun owns(attempt: T) = current === attempt
+    fun retire(attempt: T) { if (owns(attempt)) clear() }
+    fun clear() { current = null }
+}

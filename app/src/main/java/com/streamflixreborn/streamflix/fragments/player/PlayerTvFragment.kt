@@ -149,7 +149,7 @@ class PlayerTvFragment : Fragment() {
     private lateinit var player: ExoPlayer
     private lateinit var httpDataSource: HttpDataSource.Factory
     private lateinit var dataSourceFactory: DataSource.Factory
-    private lateinit var mediaSession: MediaSession
+    private var mediaSession: MediaSession? = null
     private lateinit var progressHandler: android.os.Handler
     private lateinit var progressRunnable: Runnable
     private lateinit var gestureHelper: PlayerGestureHelper
@@ -631,7 +631,7 @@ class PlayerTvFragment : Fragment() {
     override fun onPause() {
         super.onPause()
 
-        if (::player.isInitialized) {
+        if (playerLive) {
             try {
                 player.pause()
             } catch (e: Exception) {
@@ -664,7 +664,7 @@ class PlayerTvFragment : Fragment() {
 
     private fun openVidSrc() {
         val url = com.streamflixreborn.streamflix.extractors.VidsrcNetExtractor().server(currentVideoTypeForUi()).src
-        if (::player.isInitialized) player.pause()
+        if (playerLive) player.pause()
         startActivity(Intent(requireContext(), VidSrcPlayerActivity::class.java).setData(Uri.parse(url)))
     }
 
@@ -737,11 +737,13 @@ class PlayerTvFragment : Fragment() {
     private fun playNextEpisodeAcrossSeasons(autoplay: Boolean = false) {
         val type = args.videoType as? Video.Type.Episode ?: return
 
-        lifecycleScope.launch {
+        val stillCurrent = playback.capture()
+        viewLifecycleOwner.lifecycleScope.launch {
             val hasNextEpisode = withContext(Dispatchers.IO) {
                 EpisodeManager.ensureNextEpisodeAvailable(type, database)
             }
 
+            if (autoplay && !stillCurrent()) return@launch
             setupEpisodeNavigationButtons()
 
             if (!hasNextEpisode) return@launch
@@ -1281,7 +1283,6 @@ class PlayerTvFragment : Fragment() {
                     updatePlayerScale()
                 }
 
-
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     binding.pvPlayer.keepScreenOn = isPlaying
 
@@ -1295,7 +1296,7 @@ class PlayerTvFragment : Fragment() {
                         ?.toString()?.isNotEmpty()
                         ?: false
 
-                    if (!isPlaying && hasUri) {
+                    if (!isPlaying && hasUri && player.playerError == null) {
                         val videoType = args.videoType
                         val watchItem: WatchItem? = when (videoType) {
                             is Video.Type.Movie -> database.movieDao().getById(videoType.id)
@@ -1368,14 +1369,13 @@ class PlayerTvFragment : Fragment() {
                             }
 
                         }
-                        if (player.hasReallyFinished()) {
+                        if (player.playbackState == Player.STATE_ENDED && player.hasReallyFinished()) {
                             if (UserPreferences.autoplay) {
                                 playNextEpisodeAcrossSeasons(autoplay = true)
                             }
                         }
                     }
                 }
-
 
             })
 
@@ -1793,12 +1793,9 @@ class PlayerTvFragment : Fragment() {
             binding.pvPlayer.player = null
             binding.settings.player = null
             binding.settings.subtitleView = null
-            if (::player.isInitialized) {
-                player.release()
-            }
-            if (::mediaSession.isInitialized) {
-                mediaSession.release()
-            }
+            mediaSession?.release()
+            mediaSession = null
+            player.release()
         }
 
     private fun showQrDialog(content: String) {

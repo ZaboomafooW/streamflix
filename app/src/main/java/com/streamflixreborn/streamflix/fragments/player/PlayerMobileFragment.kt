@@ -129,7 +129,7 @@ class PlayerMobileFragment : Fragment() {
     private lateinit var player: ExoPlayer
     private lateinit var httpDataSource: HttpDataSource.Factory
     private lateinit var dataSourceFactory: DataSource.Factory
-    private lateinit var mediaSession: MediaSession
+    private var mediaSession: MediaSession? = null
     private lateinit var progressHandler: android.os.Handler
     private lateinit var progressRunnable: Runnable
     private lateinit var gestureHelper: PlayerGestureHelper
@@ -255,7 +255,7 @@ class PlayerMobileFragment : Fragment() {
             isSetupDone = true
         }
         isIgnoringPip = false
-        if (::player.isInitialized) {
+        if (playerLive) {
             binding.pvPlayer.useController = true
             // Resume playback after returning from bypass or any pause
             if (!player.isPlaying) {
@@ -386,16 +386,7 @@ class PlayerMobileFragment : Fragment() {
 
                     is PlayerViewModel.State.LoadingVideo -> {
                         playback.clear()
-                        player.setMediaItem(
-                            MediaItem.Builder()
-                                .setUri("".toUri())
-                                .setMediaMetadata(
-                                    MediaMetadata.Builder()
-                                        .setMediaServerId(state.server.selectionId)
-                                        .build()
-                                )
-                                .build()
-                        )
+                        if (playerLive) player.stop()
                     }
 
                     is PlayerViewModel.State.SuccessLoadingVideo -> {
@@ -894,11 +885,13 @@ class PlayerMobileFragment : Fragment() {
     private fun playNextEpisodeAcrossSeasons(autoplay: Boolean = false) {
         val type = args.videoType as? Video.Type.Episode ?: return
 
-        lifecycleScope.launch {
+        val stillCurrent = playback.capture()
+        viewLifecycleOwner.lifecycleScope.launch {
             val hasNextEpisode = withContext(Dispatchers.IO) {
                 EpisodeManager.ensureNextEpisodeAvailable(type, database)
             }
 
+            if (autoplay && !stillCurrent()) return@launch
             setupEpisodeNavigationButtons()
 
             if (!hasNextEpisode) return@launch
@@ -1079,7 +1072,6 @@ class PlayerMobileFragment : Fragment() {
                 }
             }
 
-
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 super.onIsPlayingChanged(isPlaying)
                 binding.pvPlayer.keepScreenOn = isPlaying || UserPreferences.keepScreenOnWhenPaused
@@ -1095,7 +1087,7 @@ class PlayerMobileFragment : Fragment() {
                     ?.toString()?.isNotEmpty()
                     ?: false
 
-                if (!isPlaying && hasUri) {
+                if (!isPlaying && hasUri && player.playerError == null) {
                     val videoType = args.videoType
                     val watchItem: WatchItem? = when (videoType) {
                         is Video.Type.Movie -> database.movieDao().getById(videoType.id)
@@ -1164,14 +1156,13 @@ class PlayerMobileFragment : Fragment() {
                                     }
                                 }
                             }
-                    if (player.hasReallyFinished()) {
+                    if (player.playbackState == Player.STATE_ENDED && player.hasReallyFinished()) {
                         if (UserPreferences.autoplay) {
                             playNextEpisodeAcrossSeasons(autoplay = true)
                         }
                     }
                 }
             }
-
 
         })
 
@@ -1575,12 +1566,9 @@ class PlayerMobileFragment : Fragment() {
         binding.pvPlayer.player = null
         binding.settings.player = null
         binding.settings.subtitleView = null
-        if (::player.isInitialized) {
-            player.release()
-        }
-        if (::mediaSession.isInitialized) {
-            mediaSession.release()
-        }
+        mediaSession?.release()
+        mediaSession = null
+        player.release()
     }
 
     private fun isSerienStreamBypassUrl(url: String): Boolean {

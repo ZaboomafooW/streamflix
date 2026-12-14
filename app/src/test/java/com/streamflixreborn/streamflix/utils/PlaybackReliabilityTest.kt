@@ -56,6 +56,7 @@ class PlaybackReliabilityTest {
         val result = open().done()
         assertTrue(result.servers.isEmpty())
         assertTrue(result.error is java.io.IOException)
+        assertTrue(result.failures.any { it.stage == "validation" })
         assertFalse(result.confirmedMissing)
     }
 
