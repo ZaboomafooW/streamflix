@@ -35,4 +35,26 @@ class HlsAudioPreferenceTest {
         assertEquals(lines[2], result[2])
         assertEquals(lines[3], result[3])
     }
+
+    @Test fun exactTagsAndAccessibility() {
+        val lines = listOf(track("a", "eng_US", "English AD", "YES") +
+            ",CHARACTERISTICS=\"public.accessibility.describes-video\"",
+            track("a", "en-GB", "Main"), track("a", "fr", "English"), track("a", "und", "Unknown"))
+        val changed = HlsAudioPreference.prefer(lines, "EN_us")
+        assertTrue(changed[1].contains("DEFAULT=YES"))
+        assertEquals(lines.drop(2), changed.drop(2))
+        assertEquals(lines, HlsAudioPreference.prefer(lines, "und"))
+    }
+
+    @Test fun forcedFlagsRespectLanguagesAndQuotedText() {
+        val prefix = "#EXT-X-MEDIA:GROUP-ID=\"cc\",TYPE=SUBTITLES,"
+        val lines = listOf(prefix + "LANGUAGE=\"fr\",NAME=\"French, forced\",FORCED=YES",
+            prefix + "LANGUAGE=\"eng\",NAME=\"English SDH\",FORCED=NO",
+            prefix + "LANGUAGE=\"en-US\",NAME=\"English, forced\",FORCED=YES,URI=\"DEFAULT=NO.vtt\"")
+        val result = HlsAudioPreference.forcedSubtitles(lines, "en")
+        assertEquals(1, result.count { it.contains("DEFAULT=YES") })
+        assertTrue(result.last().contains("DEFAULT=YES,AUTOSELECT=YES"))
+        assertTrue(result.last().contains("DEFAULT=NO.vtt"))
+        assertTrue(result[1].contains("English SDH"))
+    }
 }

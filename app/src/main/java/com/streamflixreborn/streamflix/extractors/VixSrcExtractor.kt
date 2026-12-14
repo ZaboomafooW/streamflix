@@ -54,11 +54,12 @@ class VixSrcExtractor : Extractor() {
             apiPath += "${separator}lang=$providerLang"
         }
         
-        Log.i("VixSrcDebug", "Calling API: $mainUrl/$apiPath")
         val apiResponse = try {
             service.getSourceApi(apiPath)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (e: Exception) {
-            Log.e("VixSrcDebug", "API call failed: ${e.message}")
+            Log.e("VixSrcDebug", "API call failed: ${e.javaClass.simpleName}")
             throw e
         }
         
@@ -73,12 +74,13 @@ class VixSrcExtractor : Extractor() {
             return src.trimStart('/')
         }
         var currentEmbedPath = embedPath(apiResponse.src)
-        Log.i("VixSrcDebug", "Embed path from API: $currentEmbedPath")
         
         val source = try {
             service.getSource(currentEmbedPath)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (e: Exception) {
-            val isGone = (e as? retrofit2.HttpException)?.code() == 410 || e.message?.contains("410") == true
+            val isGone = (e as? retrofit2.HttpException)?.code() == 410
             if (isGone) {
                 Log.w("VixSrcDebug", "410 Gone detected, retrying API call...")
                 val retryApiResponse = service.getSourceApi(apiPath)
@@ -142,13 +144,17 @@ class VixSrcExtractor : Extractor() {
             
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful && response.body != null) {
-                    var playlistContent = response.body!!.string()
+                    val playlistContent = response.body!!.string()
+                    if (!playlistContent.trimStart().startsWith("#EXTM3U")) {
+                        throw java.io.IOException("Unexpected playlist format")
+                    }
                     val langCode = providerLang
                     val baseUri = response.request.url
                     
-                    Log.i("StreamFlixES", "[VixSrc] --- Processing START (Lang: $langCode) ---")
 
-                    val lines = HlsAudioPreference.prefer(playlistContent.lines(), langCode)
+                    val lines = HlsAudioPreference.forcedSubtitles(
+                        HlsAudioPreference.prefer(playlistContent.lines(), langCode), langCode
+                    )
                     val finalLines = mutableListOf<String>()
                     val uriRegex = """URI=["']([^"']+)["']""".toRegex()
 
@@ -165,42 +171,16 @@ class VixSrcExtractor : Extractor() {
                             patchedLine = baseUri.resolve(line)?.toString() ?: line
                         }
 
-                        if (patchedLine.startsWith("#EXT-X-MEDIA:TYPE=AUDIO")) {
-                            finalLines.add(patchedLine)
-                        } else if (patchedLine.startsWith("#EXT-X-MEDIA:TYPE=SUBTITLES")) {
-                            val trackName = patchedLine.substringAfter("NAME=\"", "Unknown").substringBefore("\"")
-                            val trackLang = patchedLine.substringAfter("LANGUAGE=\"", "").substringBefore("\"")
-                            
-                            // RESET SEMPRE
-                            patchedLine = patchedLine.replace(Regex("DEFAULT=YES", RegexOption.IGNORE_CASE), "DEFAULT=NO")
-                                                     .replace(Regex("AUTOSELECT=YES", RegexOption.IGNORE_CASE), "AUTOSELECT=NO")
-                            
-                            // LOGICA: Se il nome o la lingua contiene "forced" E la lingua è quella giusta, ATTIVA.
-                            val isForced = trackName.contains("forced", ignoreCase = true) || trackLang.contains("forced", ignoreCase = true) || patchedLine.contains("FORCED=YES", ignoreCase = true)
-                            val isRightLanguage = trackLang.contains(langCode, ignoreCase = true) || 
-                                                  trackName.contains(langCode, ignoreCase = true) ||
-                                                  (langCode == "es" && (trackName.contains("Spanish", true) || trackName.contains("Español", true) || trackName.contains("Castellano", true) || trackLang.contains("spa", true))) ||
-                                                  (langCode == "it" && (trackName.contains("Italian", true) || trackLang.contains("ita", true))) ||
-                                                  (langCode == "en" && (trackName.contains("English", true) || trackLang.contains("eng", true)))
-
-                            if (isForced && isRightLanguage) {
-                                patchedLine = patchedLine.replace("DEFAULT=NO", "DEFAULT=YES")
-                                                         .replace("AUTOSELECT=NO", "AUTOSELECT=YES")
-                                Log.i("StreamFlixES", "[SUBTITLE] -> ENABLED FORCED: $trackName")
-                            }
-                            finalLines.add(patchedLine)
-                        } else {
-                            finalLines.add(patchedLine)
-                        }
+                        finalLines.add(patchedLine)
                     }
-                    Log.i("StreamFlixES", "[VixSrc] --- Processing END ---")
-                    
                     val base64Manifest = Base64.encodeToString(finalLines.joinToString("\n").toByteArray(), Base64.NO_WRAP)
                     videoSource = "data:application/vnd.apple.mpegurl;base64,$base64Manifest"
                 }
             }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (e: Exception) {
-            Log.e("VixSrcDebug", "Error in patching: ${e.message}")
+            Log.e("VixSrcDebug", "Error in patching: ${e.javaClass.simpleName}")
         }
 
         return Video(

@@ -384,4 +384,5 @@ class PlayerViewModel(
 }
 
 internal fun audioOrder(original: String?, kids: Boolean) =
-    (if (kids) listOfNotNull("en", original) else listOfNotNull(original, "en")).filter { it.isNotBlank() }.distinct()
+    (if (kids) listOfNotNull("en", original) else listOfNotNull(original, "en"))
+        .map { com.streamflixreborn.streamflix.utils.languageCode(it) }.filter { it.isNotBlank() }.distinct()
