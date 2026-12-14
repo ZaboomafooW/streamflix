@@ -9,20 +9,37 @@ import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.utils.TMDb3.original
 import com.streamflixreborn.streamflix.utils.TMDb3.w500
 import java.text.Normalizer
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
+import kotlinx.coroutines.CancellationException
+
+internal class RatingCache(private val capacity: Int = 512) {
+    private val values = LinkedHashMap<String, Int>(capacity, 0.75f, true)
+
+    @Synchronized fun get(key: String): Int? = values[key]
+
+    @Synchronized fun remember(key: String, value: Int?) {
+        if (value == null) return
+        values[key] = value
+        if (values.size > capacity) values.remove(values.keys.first())
+    }
+}
 
 object TmdbUtils {
-    private const val MIN_ACCEPTABLE_SCORE = 60
     private const val MAX_LOCALIZED_DETAIL_CANDIDATES = 5
-    private const val UNKNOWN_AGE_RATING = Int.MIN_VALUE
-    private val movieAgeCache = ConcurrentHashMap<String, Int>()
-    private val tvAgeCache = ConcurrentHashMap<String, Int>()
+    private val movieAgeCache = RatingCache()
+    private val tvAgeCache = RatingCache()
+
+    private inline fun <T> optional(block: () -> T): T? = try {
+        block()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
 
     suspend fun getMovie(title: String, year: Int? = null, language: String? = null): Movie? {
         if (!UserPreferences.enableTmdb) return null
         return try {
-            val effectiveYear = year ?: extractYear(title)
+            val effectiveYear = year ?: titleYear(title)
             val movie = findBestMovieMatch(title, effectiveYear, language) ?: return null
 
             val details = TMDb3.Movies.details(
@@ -53,13 +70,15 @@ object TmdbUtils {
                 genres = details.genres.map { Genre(it.id.toString(), it.name) },
                 cast = details.credits?.cast?.map { People(it.id.toString(), it.name, it.profilePath?.w500) } ?: listOf(),
             )
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) { null }
     }
 
     suspend fun getTvShow(title: String, year: Int? = null, language: String? = null): TvShow? {
         if (!UserPreferences.enableTmdb) return null
         return try {
-            val effectiveYear = year ?: extractYear(title)
+            val effectiveYear = year ?: titleYear(title)
             val tv = findBestTvMatch(title, effectiveYear, language) ?: return null
 
             val details = TMDb3.TvSeries.details(
@@ -97,6 +116,8 @@ object TmdbUtils {
                 genres = details.genres.map { Genre(it.id.toString(), it.name) },
                 cast = details.credits?.cast?.map { People(it.id.toString(), it.name, it.profilePath?.w500) } ?: listOf(),
             )
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) { null }
     }
 
@@ -117,40 +138,40 @@ object TmdbUtils {
                     overview = it.overview,
                 )
             } ?: listOf()
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) { listOf() }
     }
 
     suspend fun getMovieAgeRating(title: String, year: Int? = null, language: String? = null): Int? {
         if (!UserPreferences.enableTmdb) return null
 
-        val effectiveYear = year ?: extractYear(title)
+        val effectiveYear = year ?: titleYear(title)
         val cacheKey = buildLookupCacheKey("movie", title, effectiveYear, language)
-        movieAgeCache[cacheKey]?.let(::decodeAgeRatingCacheValue)?.let { return it }
-        if (movieAgeCache.containsKey(cacheKey)) return null
+        movieAgeCache.get(cacheKey)?.let { return it }
 
-        val ageRating = runCatching {
-            val movie = findBestMovieMatch(title, effectiveYear, language) ?: return@runCatching null
+        val ageRating = optional {
+            val movie = findBestMovieMatch(title, effectiveYear, language) ?: return@optional null
             getMovieAgeRatingById(movie.id, language)
-        }.getOrNull()
+        }
 
-        movieAgeCache[cacheKey] = encodeAgeRatingCacheValue(ageRating)
+        movieAgeCache.remember(cacheKey, ageRating)
         return ageRating
     }
 
     suspend fun getTvShowAgeRating(title: String, year: Int? = null, language: String? = null): Int? {
         if (!UserPreferences.enableTmdb) return null
 
-        val effectiveYear = year ?: extractYear(title)
+        val effectiveYear = year ?: titleYear(title)
         val cacheKey = buildLookupCacheKey("tv", title, effectiveYear, language)
-        tvAgeCache[cacheKey]?.let(::decodeAgeRatingCacheValue)?.let { return it }
-        if (tvAgeCache.containsKey(cacheKey)) return null
+        tvAgeCache.get(cacheKey)?.let { return it }
 
-        val ageRating = runCatching {
-            val tvShow = findBestTvMatch(title, effectiveYear, language) ?: return@runCatching null
+        val ageRating = optional {
+            val tvShow = findBestTvMatch(title, effectiveYear, language) ?: return@optional null
             getTvShowAgeRatingById(tvShow.id, language)
-        }.getOrNull()
+        }
 
-        tvAgeCache[cacheKey] = encodeAgeRatingCacheValue(ageRating)
+        tvAgeCache.remember(cacheKey, ageRating)
         return ageRating
     }
 
@@ -185,6 +206,8 @@ object TmdbUtils {
                 genres = details.genres.map { Genre(it.id.toString(), it.name) },
                 cast = details.credits?.cast?.map { People(it.id.toString(), it.name, it.profilePath?.w500) } ?: listOf(),
             )
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) { null }
     }
 
@@ -192,19 +215,18 @@ object TmdbUtils {
         if (!UserPreferences.enableTmdb) return null
 
         val cacheKey = "movie-id|$id|${language.orEmpty()}"
-        movieAgeCache[cacheKey]?.let(::decodeAgeRatingCacheValue)?.let { return it }
-        if (movieAgeCache.containsKey(cacheKey)) return null
+        movieAgeCache.get(cacheKey)?.let { return it }
 
-        val ageRating = runCatching {
+        val ageRating = optional {
             val details = TMDb3.Movies.details(
                 movieId = id,
                 appendToResponse = listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES),
                 language = language
             )
             extractMovieAgeRating(details, language)
-        }.getOrNull()
+        }
 
-        movieAgeCache[cacheKey] = encodeAgeRatingCacheValue(ageRating)
+        movieAgeCache.remember(cacheKey, ageRating)
         return ageRating
     }
 
@@ -246,6 +268,8 @@ object TmdbUtils {
                 genres = details.genres.map { Genre(it.id.toString(), it.name) },
                 cast = details.credits?.cast?.map { People(it.id.toString(), it.name, it.profilePath?.w500) } ?: listOf(),
             )
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) { null }
     }
 
@@ -253,19 +277,18 @@ object TmdbUtils {
         if (!UserPreferences.enableTmdb) return null
 
         val cacheKey = "tv-id|$id|${language.orEmpty()}"
-        tvAgeCache[cacheKey]?.let(::decodeAgeRatingCacheValue)?.let { return it }
-        if (tvAgeCache.containsKey(cacheKey)) return null
+        tvAgeCache.get(cacheKey)?.let { return it }
 
-        val ageRating = runCatching {
+        val ageRating = optional {
             val details = TMDb3.TvSeries.details(
                 seriesId = id,
                 appendToResponse = listOf(TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING),
                 language = language
             )
             extractTvShowAgeRating(details, language)
-        }.getOrNull()
+        }
 
-        tvAgeCache[cacheKey] = encodeAgeRatingCacheValue(ageRating)
+        tvAgeCache.remember(cacheKey, ageRating)
         return ageRating
     }
 
@@ -284,12 +307,9 @@ object TmdbUtils {
             )
         }
 
-        val bestSearchMatch = scoredResults.maxByOrNull { it.second }
-        if (bestSearchMatch != null && bestSearchMatch.second >= MIN_ACCEPTABLE_SCORE) {
-            return bestSearchMatch.first
-        }
+        if (scoredResults.any { it.second > 0 }) return uniqueBest(scoredResults)
 
-        val localizedFallback = findBestLocalizedMovieCandidate(
+        return findBestLocalizedMovieCandidate(
             rawTitle = rawTitle,
             year = year,
             language = language,
@@ -298,11 +318,6 @@ object TmdbUtils {
                 .map { it.first }
                 .take(MAX_LOCALIZED_DETAIL_CANDIDATES),
         )
-        if (localizedFallback != null) return localizedFallback
-
-        return bestSearchMatch
-            ?.takeIf { it.second > 0 }
-            ?.first
     }
 
     private suspend fun findBestTvMatch(
@@ -320,12 +335,9 @@ object TmdbUtils {
             )
         }
 
-        val bestSearchMatch = scoredResults.maxByOrNull { it.second }
-        if (bestSearchMatch != null && bestSearchMatch.second >= MIN_ACCEPTABLE_SCORE) {
-            return bestSearchMatch.first
-        }
+        if (scoredResults.any { it.second > 0 }) return uniqueBest(scoredResults)
 
-        val localizedFallback = findBestLocalizedTvCandidate(
+        return findBestLocalizedTvCandidate(
             rawTitle = rawTitle,
             year = year,
             language = language,
@@ -334,11 +346,6 @@ object TmdbUtils {
                 .map { it.first }
                 .take(MAX_LOCALIZED_DETAIL_CANDIDATES),
         )
-        if (localizedFallback != null) return localizedFallback
-
-        return bestSearchMatch
-            ?.takeIf { it.second > 0 }
-            ?.first
     }
 
     private suspend fun searchMovieCandidates(rawTitle: String, language: String?): List<TMDb3.Movie> {
@@ -376,14 +383,12 @@ object TmdbUtils {
         if (language.isNullOrBlank() || candidates.isEmpty()) return null
 
         return candidates
-            .mapNotNull { movie ->
-                val details = runCatching {
-                    TMDb3.Movies.details(
+            .map { movie ->
+                val details = TMDb3.Movies.details(
                         movieId = movie.id,
                         appendToResponse = listOf(TMDb3.Params.AppendToResponse.Movie.ALTERNATIVE_TITLES),
                         language = language,
                     )
-                }.getOrNull() ?: return@mapNotNull null
 
                 val score = scoreCandidate(
                     candidateTitles = listOf(details.title, details.originalTitle),
@@ -393,9 +398,7 @@ object TmdbUtils {
                 )
                 movie to score
             }
-            .maxByOrNull { it.second }
-            ?.takeIf { it.second >= MIN_ACCEPTABLE_SCORE }
-            ?.first
+            .let { uniqueBest(it) }
     }
 
     private suspend fun findBestLocalizedTvCandidate(
@@ -407,14 +410,12 @@ object TmdbUtils {
         if (language.isNullOrBlank() || candidates.isEmpty()) return null
 
         return candidates
-            .mapNotNull { tv ->
-                val details = runCatching {
-                    TMDb3.TvSeries.details(
+            .map { tv ->
+                val details = TMDb3.TvSeries.details(
                         seriesId = tv.id,
                         appendToResponse = listOf(TMDb3.Params.AppendToResponse.Tv.ALTERNATIVE_TITLES),
                         language = language,
                     )
-                }.getOrNull() ?: return@mapNotNull null
 
                 val score = scoreCandidate(
                     candidateTitles = listOf(details.name, details.originalName),
@@ -424,45 +425,33 @@ object TmdbUtils {
                 )
                 tv to score
             }
-            .maxByOrNull { it.second }
-            ?.takeIf { it.second >= MIN_ACCEPTABLE_SCORE }
-            ?.first
+            .let { uniqueBest(it) }
     }
 
-    private fun scoreCandidate(
+    internal fun <T> uniqueBest(scores: List<Pair<T, Int>>): T? {
+        val best = scores.maxOfOrNull { it.second } ?: return null
+        return scores.singleOrNull { it.second == best && best > 0 }?.first
+    }
+
+    internal fun scoreCandidate(
         candidateTitles: List<String?>,
         queryTitle: String,
         year: Int?,
         candidateYear: Int?,
     ): Int {
-        val queryVariants = buildTitleVariants(queryTitle).map(::normalizeTitle)
-        val candidateVariants = candidateTitles
-            .filterNotNull()
-            .map(::normalizeTitle)
-            .distinct()
-
-        val titleScore = candidateVariants.maxOfOrNull { candidate ->
-            queryVariants.maxOfOrNull { query ->
-                when {
-                    candidate == query -> 120
-                    candidate.replace(" ", "") == query.replace(" ", "") -> 110
-                    candidate.startsWith(query) || query.startsWith(candidate) -> 85
-                    candidate.contains(query) || query.contains(candidate) -> 70
-                    overlapScore(candidate, query) >= 0.8 -> 55
-                    else -> 0
-                }
-            } ?: 0
+        if (year != null && candidateYear != year) return 0
+        val queries = buildTitleVariants(queryTitle).map(::normalizeTitle).filter { it.isNotEmpty() }
+        return candidateTitles.filterNotNull().map(::normalizeTitle).maxOfOrNull { candidate ->
+            when {
+                candidate in queries -> 2
+                queries.any { it.replace(" ", "") == candidate.replace(" ", "") } -> 1
+                else -> 0
+            }
         } ?: 0
-
-        val yearScore = when {
-            year == null || candidateYear == null -> 0
-            year == candidateYear -> 20
-            max(year, candidateYear) - minOf(year, candidateYear) == 1 -> 5
-            else -> -25
-        }
-
-        return titleScore + yearScore
     }
+
+    internal fun titleYear(title: String): Int? =
+        Regex("""[\[(]((?:19|20)\d{2})[\])]\s*$""").find(title)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun buildTitleVariants(title: String): List<String> {
         val trimmed = title.trim()
@@ -492,28 +481,13 @@ object TmdbUtils {
         return ascii
             .lowercase()
             .replace("&", " and ")
-            .replace(Regex("[^a-z0-9]+"), " ")
+            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
     }
 
-    private fun overlapScore(left: String, right: String): Double {
-        val leftWords = left.split(" ").filter { it.isNotBlank() }.toSet()
-        val rightWords = right.split(" ").filter { it.isNotBlank() }.toSet()
-        if (leftWords.isEmpty() || rightWords.isEmpty()) return 0.0
-
-        val overlap = leftWords.intersect(rightWords).size.toDouble()
-        return overlap / max(leftWords.size, rightWords.size).toDouble()
-    }
-
     private fun buildLookupCacheKey(type: String, title: String, year: Int?, language: String?): String {
         return "$type|${normalizeTitle(title)}|${year ?: -1}|${language.orEmpty()}"
-    }
-
-    private fun encodeAgeRatingCacheValue(ageRating: Int?): Int = ageRating ?: UNKNOWN_AGE_RATING
-
-    private fun decodeAgeRatingCacheValue(value: Int): Int? {
-        return value.takeUnless { it == UNKNOWN_AGE_RATING }
     }
 
     private fun extractMovieAgeRating(details: TMDb3.Movie.Detail, language: String?): Int? {

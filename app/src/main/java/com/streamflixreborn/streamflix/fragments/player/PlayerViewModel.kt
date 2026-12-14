@@ -226,24 +226,8 @@ class PlayerViewModel(
 
             try {
                 val original = server.video ?: provider.getVideo(server)
-                val video = original.copy(subtitles = original.subtitles.map { it.copy() })
+                val video = original.withSubtitleChoice(subtitleName, provider.language, disableAutoSubtitles)
                 if (video.source.isEmpty()) throw Exception("No source found")
-
-                // LOGICA SOTTOTITOLI GLOBALE: 
-                // Se il provider non ha già impostato un default (es. i "forced" in spagnolo),
-                // allora proviamo ad attivare l'ultimo sottotitolo usato dall'utente.
-                // MA: se siamo su un provider spagnolo e non ci sono forced, non dobbiamo attivare nulla.
-                val currentProviderLang = provider.language ?: ""
-                val hasDefaultAlready = video.subtitles.any { it.default }
-
-                if (!hasDefaultAlready && currentProviderLang != "es") {
-                    if (!(video.useServerSubtitleSetting && disableAutoSubtitles)) {
-                        video.subtitles
-                            .firstOrNull { !subtitleName.isNullOrBlank() && it.label.startsWith(subtitleName) }
-                            ?.default = true
-    		}
-                }
-
 
                 requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server)) }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -392,3 +376,15 @@ class PlayerViewModel(
 internal fun audioOrder(original: String?, kids: Boolean) =
     (if (kids) listOfNotNull("en", original) else listOfNotNull(original, "en"))
         .map { com.streamflixreborn.streamflix.utils.languageCode(it) }.filter { it.isNotBlank() }.distinct()
+
+// Never mutate a shared discovery result or override an explicitly disabled server preference.
+internal fun Video.withSubtitleChoice(saved: String?, locale: String, disabled: Boolean): Video {
+    val tracks = subtitles.map { it.copy() }
+    if (useServerSubtitleSetting && disabled) {
+        tracks.forEach { it.default = false }
+    } else if (tracks.none { it.default } && locale.substringBefore('-') != "es" && !saved.isNullOrBlank()) {
+        val exact = tracks.singleOrNull { it.label == saved }
+        (exact ?: tracks.singleOrNull { it.label.startsWith("$saved ") })?.default = true
+    }
+    return copy(subtitles = tracks)
+}
