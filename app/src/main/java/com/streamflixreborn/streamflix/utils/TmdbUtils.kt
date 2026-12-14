@@ -450,17 +450,26 @@ object TmdbUtils {
         } ?: 0
     }
 
+    private val yearSuffix = Regex("""[\[(]((?:19|20)\d{2})[\])]\s*$""")
+    private val roundYear = Regex("\\s*\\((19|20)\\d{2}\\)\\s*$")
+    private val squareYear = Regex("\\s*\\[(19|20)\\d{2}]\\s*$")
+    private val languageSuffix = Regex("\\s*[\\-–:]\\s*(sub|dub|ita|ger|de|eng|en)\\s*$", RegexOption.IGNORE_CASE)
+    private val dateYear = Regex("(19|20)\\d{2}")
+    private val diacritics = Regex("\\p{Mn}+")
+    private val separators = Regex("""[^\p{L}\p{N}]+""")
+    private val whitespace = Regex("\\s+")
+
     internal fun titleYear(title: String): Int? =
-        Regex("""[\[(]((?:19|20)\d{2})[\])]\s*$""").find(title)?.groupValues?.get(1)?.toIntOrNull()
+        yearSuffix.find(title)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun buildTitleVariants(title: String): List<String> {
         val trimmed = title.trim()
         val withoutTrailingYear = trimmed
-            .replace(Regex("\\s*\\((19|20)\\d{2}\\)\\s*$"), "")
-            .replace(Regex("\\s*\\[(19|20)\\d{2}]\\s*$"), "")
+            .replace(roundYear, "")
+            .replace(squareYear, "")
             .trim()
         val withoutDecorators = withoutTrailingYear
-            .replace(Regex("\\s*[\\-–:]\\s*(sub|dub|ita|ger|de|eng|en)\\s*$", RegexOption.IGNORE_CASE), "")
+            .replace(languageSuffix, "")
             .trim()
 
         return listOf(trimmed, withoutTrailingYear, withoutDecorators)
@@ -470,20 +479,20 @@ object TmdbUtils {
 
     private fun extractYear(value: String?): Int? {
         return value
-            ?.let { Regex("(19|20)\\d{2}").find(it)?.value }
+            ?.let { dateYear.find(it)?.value }
             ?.toIntOrNull()
     }
 
     private fun normalizeTitle(value: String): String {
-        val ascii = Normalizer.normalize(value, Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
+        val decomposed = Normalizer.normalize(value, Normalizer.Form.NFD)
+            .replace(diacritics, "")
 
-        return ascii
+        return decomposed
             .lowercase()
             .replace("&", " and ")
-            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+            .replace(separators, " ")
             .trim()
-            .replace(Regex("\\s+"), " ")
+            .replace(whitespace, " ")
     }
 
     private fun buildLookupCacheKey(type: String, title: String, year: Int?, language: String?): String {
