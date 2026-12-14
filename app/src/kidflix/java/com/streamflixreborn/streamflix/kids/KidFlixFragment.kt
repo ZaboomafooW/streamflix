@@ -88,7 +88,7 @@ class KidFlixFragment : Fragment() {
                 }
                 if (event.action == KeyEvent.ACTION_DOWN && !rail.hasFocus()) {
                     val current = findFocus()
-                    if (current != null && routeDirection(current, event.keyCode)) return true
+                    if (current != null && routeDirection(current, event)) return true
                 }
                 return super.dispatchKeyEvent(event)
             }
@@ -524,7 +524,16 @@ class KidFlixFragment : Fragment() {
         display(model.sort)
     }
 
-    private data class HomeShelf(val name: String, val titles: List<KidTitle>, val more: (() -> Unit)?, val logos: List<String> = emptyList())
+    private data class HomeShelf(val name: String, val titles: List<KidTitle>, val more: (() -> Unit)?, val logos: List<String> = emptyList()) {
+        val cursor = ShelfCursor()
+    }
+
+    private class HomeStrip(context: Context) : RecyclerView(context) {
+        lateinit var cursor: ShelfCursor
+    }
+
+    private val homeRepeatGate = HomeRepeatGate()
+
     private fun firstGridPageSize() = 4 * ((body.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
 
     private fun renderHome() {
@@ -542,7 +551,6 @@ class KidFlixFragment : Fragment() {
 
         val hero = featured(pages.highlights)
         val pool = RecyclerView.RecycledViewPool()
-        val positions = mutableMapOf<String, android.os.Parcelable?>()
         val feed = RecyclerView(requireContext()).apply {
             tag = "homeFeed"
             setHasFixedSize(true)
@@ -569,7 +577,7 @@ class KidFlixFragment : Fragment() {
                 setPadding(0, dp(12), 0, dp(6))
             }
             var shelf: HomeShelf? = null
-            val strip = RecyclerView(container.context).apply {
+            val strip = HomeStrip(container.context).apply {
                 layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false).apply { initialPrefetchItemCount = 5 }
                 setRecycledViewPool(pool)
                 setHasFixedSize(true)
@@ -614,13 +622,14 @@ class KidFlixFragment : Fragment() {
             }
             fun bind(row: HomeShelf) {
                 if (row === shelf) return
-                shelf?.let { positions[it.name] = strip.layoutManager?.onSaveInstanceState() }
+                strip.cursor = row.cursor
                 shelf = row
                 heading.text = row.name
                 cards.notifyDataSetChanged()
-                val saved = positions[row.name]
-                if (saved == null) (strip.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
-                else strip.layoutManager?.onRestoreInstanceState(saved)
+                val cursor = row.cursor
+                (strip.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(
+                    cursor.target(cards.itemCount), cursor.offset
+                )
             }
         }
         val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -814,7 +823,8 @@ class KidFlixFragment : Fragment() {
         list.scrollToPosition(index)
     }
 
-    private fun routeDirection(current: View, key: Int): Boolean {
+    private fun routeDirection(current: View, event: KeyEvent): Boolean {
+        val key = event.keyCode
         val up = key == KeyEvent.KEYCODE_DPAD_UP
         val down = key == KeyEvent.KEYCODE_DPAD_DOWN
         val left = key == KeyEvent.KEYCODE_DPAD_LEFT
@@ -824,15 +834,28 @@ class KidFlixFragment : Fragment() {
         fun railFocus() { destinations[model.destination]?.requestFocus() }
         val feed = parents.firstOrNull { it.tag == "homeFeed" } as? RecyclerView
         if (feed != null) {
-            val row = feed.findContainingViewHolder(current)?.bindingAdapterPosition ?: return false
-            if (up && row == 0) return true
-            val strip = parents.firstOrNull { it.tag == "shelf" } as? RecyclerView
+            val row = feed.findContainingViewHolder(current)?.bindingAdapterPosition ?: return true
+            if (row == RecyclerView.NO_POSITION) return true
+            val strip = parents.filterIsInstance<HomeStrip>().firstOrNull()
             val col = strip?.findContainingViewHolder(current)?.bindingAdapterPosition ?: 0
             if (up || down) {
+                if (!homeRepeatGate.accept(event.repeatCount, android.os.SystemClock.uptimeMillis())) return true
+                strip?.cursor?.remember(col, strip.findContainingItemView(current)?.left ?: 0)
                 focusItem(feed, row + if (up) -1 else 1) { item ->
-                    val next = item.findViewWithTag<RecyclerView>("shelf")
-                    if (next == null) item.findViewWithTag<View>("featured")?.requestFocus()
-                    else focusItem(next, col.coerceIn(0, ((next.adapter?.itemCount ?: 1) - 1).coerceAtLeast(0)))
+                    val next = item.findViewWithTag<HomeStrip>("shelf")
+                    fun reveal() {
+                        // Include the heading, even when only the card requested focus.
+                        val dy = rowScrollDelta(item.top, item.bottom, feed.height)
+                        if (dy != 0) feed.scrollBy(0, dy)
+                    }
+                    if (next == null) {
+                        if (item.findViewWithTag<View>("featured")?.requestFocus() == true) reveal()
+                    } else {
+                        val cursor = next.cursor
+                        focusItem(next, cursor.target(next.adapter?.itemCount ?: 0)) { card ->
+                            if (next.cursor === cursor && card.requestFocus()) reveal()
+                        }
+                    }
                 }
                 return true
             }
