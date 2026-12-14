@@ -82,6 +82,10 @@ class KidFlixFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
         val shell = object : FrameLayout(requireContext()) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN && returningIntro?.isActive == true) {
+                    returningIntro?.cancel()
+                    return true
+                }
                 if (event.action == KeyEvent.ACTION_DOWN && !rail.hasFocus()) {
                     val current = findFocus()
                     if (current != null && routeDirection(current, event.keyCode)) return true
@@ -319,6 +323,26 @@ class KidFlixFragment : Fragment() {
         } finally {
             if (observer.isAlive) observer.removeOnPreDrawListener(listener)
             else frame.viewTreeObserver.removeOnPreDrawListener(listener)
+        }
+    }
+
+    private var returningIntro: Job? = null
+
+    internal fun showReturningIntro() {
+        val frame = view as? FrameLayout ?: return
+        if (startup?.isActive == true || detailOpen || busyPanel != null || model.pages == null) return
+        returningIntro?.cancel()
+        val intro = KidIntro(requireContext()).apply {
+            setBackgroundColor(ink)
+            isClickable = true
+        }
+        frame.addView(intro, -1, -1)
+        returningIntro = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                intro.awaitEnd()
+            } finally {
+                frame.removeView(intro)
+            }
         }
     }
 

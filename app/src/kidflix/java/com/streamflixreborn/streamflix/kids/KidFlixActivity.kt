@@ -11,6 +11,12 @@ import com.streamflixreborn.streamflix.providers.TmdbProvider
 import com.streamflixreborn.streamflix.utils.UserPreferences
 
 class KidFlixActivity : FragmentActivity() {
+    override fun onRestart() {
+        super.onRestart()
+        val host = supportFragmentManager.findFragmentById(R.id.kids_graph) as? NavHostFragment
+        (host?.childFragmentManager?.primaryNavigationFragment as? KidFlixFragment)?.showReturningIntro()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         KidCatalog.ready.start()
