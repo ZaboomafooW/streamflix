@@ -237,7 +237,7 @@ internal object KidDiscovery {
                     }
                     prefs.edit().putInt("pbsMoviePage", if (page < (found?.optInt("total_pages") ?: 0)) page + 1 else 1).apply()
                 }
-                for (id in listOf(282238,255552)) save(false,id)
+                for (id in listOf(62211,258124,282238,255552)) save(false,id)
                 for (movie in listOf(false,true)) {
                     val type = if (movie) "movie" else "tv"
                     val field = if (movie) "primary_release_date" else "first_air_date"

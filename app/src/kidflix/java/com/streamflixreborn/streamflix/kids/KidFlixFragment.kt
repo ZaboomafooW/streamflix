@@ -436,65 +436,7 @@ class KidFlixFragment : Fragment() {
         when (model.destination) {
             Destination.HOME -> renderHome()
             Destination.SHOWS, Destination.MOVIES -> {
-                val movie = model.destination == Destination.MOVIES
-                val tabs = titleRow(singleStep = true).apply { tag = "sortTabs" }
-                val grids = FrameLayout(requireContext())
-                var activeGrid: LinearLayout? = null
-                var sortJob: Job? = null
-                val sortPositions = mutableMapOf<String, android.os.Parcelable?>()
-                var selectedLetter: String? = null
-                var alphabetAction: (() -> Unit)? = null
-                var alphabetCaption = "Choose letter"
-                val letters = button("Choose letter") { alphabetAction?.invoke() }.apply { tag = "letters" }
-                body.addView(tabs)
-                body.addView(letters)
-                body.addView(grids, remainingSpace())
-                fun display(mode: String) {
-                    val shown = activeGrid
-                    if (shown?.tag == mode) return
-                    val grid = column().apply { tag = mode }
-                    (shown?.getChildAt(0) as? RecyclerView)?.let { sortPositions[model.sort] = it.layoutManager?.onSaveInstanceState() }
-                    sortJob?.cancel()
-                    grids.removeAllViews()
-                    model.sort = mode
-                    for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
-                    letters.visibility = if (mode == "Alphabetical") View.VISIBLE else View.GONE
-                    letters.text = alphabetCaption
-                    activeGrid = grid
-                    grids.addView(grid)
-                    var initial = selectedLetter.takeIf { mode == "Alphabetical" }
-                    sortJob = viewLifecycleOwner.lifecycleScope.launch {
-                        val ordered = model.pages!!.tabs.getValue(movie to mode).await()
-                        fun draw() {
-                            grid.removeAllViews()
-                            val items = initial?.let { ordered.filter { title -> model.titleInitial(title) == it } } ?: ordered
-                            browseGrid(grid, items, mode)
-                            (grid.getChildAt(0) as? RecyclerView)?.layoutManager?.onRestoreInstanceState(sortPositions.remove(mode))
-                            if (initial != null && items.isEmpty()) grid.addView(label("No titles under $initial", 16f))
-                        }
-                        if (mode == "Alphabetical") alphabetAction = {
-                            val options = listOf("All", "#") + ('A'..'Z').map(Char::toString)
-                            AlertDialog.Builder(requireContext()).setTitle("Choose letter")
-                                .setSingleChoiceItems(options.toTypedArray(), options.indexOf(initial ?: "All")) { dialog, index ->
-                                    dialog.dismiss()
-                                    initial = options[index].takeUnless { it == "All" }
-                                    selectedLetter = initial
-                                    alphabetCaption = initial ?: "Choose letter"
-                                    letters.text = alphabetCaption
-                                    draw()
-                                    grid.requestFocus(View.FOCUS_FORWARD)
-                                }.show()
-                        }
-                        draw()
-                    }
-                }
-                for (mode in model.modes) {
-                    tabs.addView(button(mode) { display(mode) }.apply {
-                        tag = mode
-                        setOnFocusChangeListener { _, focused -> if (focused && model.sort != mode) display(mode) }
-                    })
-                }
-                display(model.sort)
+                sortedPage(model.destination == Destination.MOVIES)
             }
             Destination.CHANNELS, Destination.APPS -> {
                 job = viewLifecycleOwner.lifecycleScope.launch {
@@ -513,22 +455,84 @@ class KidFlixFragment : Fragment() {
         }
     }
 
+    private fun sortedPage(movie: Boolean, collection: List<KidTitle>? = null) {
+        val tabs = titleRow(singleStep = true).apply { tag = "sortTabs" }
+        val grids = FrameLayout(requireContext())
+        var activeGrid: LinearLayout? = null
+        var sortJob: Job? = null
+        val sortPositions = mutableMapOf<String, android.os.Parcelable?>()
+        var selectedLetter: String? = null
+        var alphabetAction: (() -> Unit)? = null
+        var alphabetCaption = "Choose letter"
+        val letters = button("Choose letter") { alphabetAction?.invoke() }.apply { tag = "letters" }
+        body.addView(tabs)
+        body.addView(letters)
+        body.addView(grids, remainingSpace())
+        fun display(mode: String) {
+            val shown = activeGrid
+            if (shown?.tag == mode) return
+            val grid = column().apply { tag = mode }
+            (shown?.getChildAt(0) as? RecyclerView)?.let { sortPositions[model.sort] = it.layoutManager?.onSaveInstanceState() }
+            sortJob?.cancel()
+            grids.removeAllViews()
+            model.sort = mode
+            for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = tabs.getChildAt(i).tag == mode
+            letters.visibility = if (mode == "Alphabetical") View.VISIBLE else View.GONE
+            letters.text = alphabetCaption
+            activeGrid = grid
+            grids.addView(grid)
+            var initial = selectedLetter.takeIf { mode == "Alphabetical" }
+            sortJob = viewLifecycleOwner.lifecycleScope.launch {
+                val ordered = if (collection == null) model.pages!!.tabs.getValue(movie to mode).await()
+                    else withContext(Dispatchers.Default) { model.sorted(collection, mode) }
+                fun draw() {
+                    grid.removeAllViews()
+                    val items = initial?.let { ordered.filter { title -> model.titleInitial(title) == it } } ?: ordered
+                    browseGrid(grid, items, mode)
+                    (grid.getChildAt(0) as? RecyclerView)?.layoutManager?.onRestoreInstanceState(sortPositions.remove(mode))
+                    if (initial != null && items.isEmpty()) grid.addView(label("No titles under $initial", 16f))
+                }
+                if (mode == "Alphabetical") alphabetAction = {
+                    val options = listOf("All", "#") + ('A'..'Z').map(Char::toString)
+                    AlertDialog.Builder(requireContext()).setTitle("Choose letter")
+                        .setSingleChoiceItems(options.toTypedArray(), options.indexOf(initial ?: "All")) { dialog, index ->
+                            dialog.dismiss()
+                            initial = options[index].takeUnless { it == "All" }
+                            selectedLetter = initial
+                            alphabetCaption = initial ?: "Choose letter"
+                            letters.text = alphabetCaption
+                            draw()
+                            grid.requestFocus(View.FOCUS_FORWARD)
+                        }.show()
+                }
+                draw()
+            }
+        }
+        for (mode in model.modes) {
+            tabs.addView(button(mode) { display(mode) }.apply {
+                tag = mode
+                setOnFocusChangeListener { _, focused -> if (focused && model.sort != mode) display(mode) }
+            })
+        }
+        display(model.sort)
+    }
+
     private data class HomeShelf(val name: String, val titles: List<KidTitle>, val more: (() -> Unit)?, val logos: List<String> = emptyList())
     private fun firstGridPageSize() = 4 * ((body.height / dp((gridCardWidth - 8) * 9 / 16 + 8)) + 1)
 
     private fun renderHome() {
         val pages = model.pages ?: return
         val rows = mutableListOf<HomeShelf>()
-        fun add(name: String, titles: List<KidTitle>, more: () -> Unit) {
-            if (titles.isNotEmpty()) rows.add(HomeShelf(name, titles.take(20), more))
+        fun add(name: String, titles: List<KidTitle>, target: MutableList<HomeShelf> = rows, more: () -> Unit) {
+            if (titles.isNotEmpty()) target.add(HomeShelf(name, titles.take(FeaturedTitles.ROW_SIZE), more.takeIf { FeaturedTitles.showMore(titles.size) }))
         }
-        for ((name, titles) in pages.genres.filterKeys { it.startsWith("Science & Learning") })
+        for ((name, titles) in pages.genres.filterKeys { (it == "Science & Learning") })
             add(name, titles) { collectionPage(name, titles) }
-        for ((shelf, titles) in pages.shelves.filterKeys { it.brand == "PBS KIDS" }) add(shelf.label, titles) { open(shelf, "") }
+        for ((shelf, titles) in pages.shelves.filterKeys { it.brand == "PBS KIDS" }) add(shelf.label, titles) { collectionPage(shelf.label, titles) }
         add("Newest Releases", pages.catalog) { collectionPage("Newest Releases", pages.catalog) }
-        for ((name, titles) in pages.genres.filterKeys { !it.startsWith("Science & Learning") })
+        for ((name, titles) in pages.genres.filterKeys { !(it == "Science & Learning") })
             add(name, titles) { collectionPage(name, titles) }
-        for ((shelf, titles) in pages.shelves.filterKeys { it.brand != "PBS KIDS" }) add(shelf.label, titles) { open(shelf, "") }
+        for ((shelf, titles) in pages.shelves.filterKeys { it.brand != "PBS KIDS" }) add(shelf.label, titles) { collectionPage(shelf.label, titles) }
 
         val hero = featured(pages.highlights)
         val pool = RecyclerView.RecycledViewPool()
@@ -636,10 +640,9 @@ class KidFlixFragment : Fragment() {
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { android.util.Log.w("KidFlix", "Watch history unavailable", error); null }
             val (watching, repeats) = history ?: (emptyList<KidTitle>() to emptyList())
-            val historyRows = buildList {
-                if (watching.isNotEmpty()) add(HomeShelf("Continue Watching", watching, null))
-                if (repeats.isNotEmpty()) add(HomeShelf("Watch Again", repeats.take(20), { collectionPage("Watch Again", repeats) }))
-            }
+            val historyRows = mutableListOf<HomeShelf>()
+            add("Continue Watching", watching, historyRows) { collectionPage("Continue Watching", watching) }
+            add("Watch Again", repeats, historyRows) { collectionPage("Watch Again", repeats) }
             rows.addAll(0, historyRows)
             if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(1, historyRows.size)
             val visibleRows = (body.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
@@ -774,7 +777,8 @@ class KidFlixFragment : Fragment() {
         body.removeAllViews()
         status.visibility = View.VISIBLE
         status.text = name
-        browseGrid(body, items.filterNot { model.isHidden(it.key) })
+        model.sort = "Featured"
+        sortedPage(false, model.collectionItems)
         browseBack.isEnabled = true
         focusContent()
     }
@@ -1117,7 +1121,12 @@ class KidFlixFragment : Fragment() {
             name.text = title.name
             caption.text = title.name
             contentDescription = title.name
-            KidArtwork.bindTitle(art, model.artworkChoices(title, false), false)
+            val choices = model.artworkChoices(title, false)
+            KidArtwork.bindTitle(art, choices, false)
+            if (choices.isEmpty()) viewLifecycleOwner.lifecycleScope.launch {
+                val url = try { KidDiscovery.titleArt(title.key) } catch (_: java.io.IOException) { null }
+                if (url != null && tag === title) KidArtwork.bind(art, url)
+            }
         }
     }
 

@@ -4,6 +4,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FeaturedTitlesTest {
+    @Test fun moreBeginsAtTwenty() {
+        assertEquals(listOf(false, false, true, true), listOf(0,19,20,21).map(FeaturedTitles::showMore))
+    }
+
+    @Test fun oldHitsCannotCrowdOutRecentTitlesWithMissingScores() {
+        val items = listOf("1991-01-01","2025-01-02","2026-11-11","2027-01-01","2023-01-01")
+            .mapIndexed { id, date -> KidTitle(id, "Test", null, Shelf("Test", true, "", emptySet()), date) }
+        assertEquals(listOf(1,2,4,0), FeaturedTitles.rank(items, "2024-12-14","2026-12-14") {
+            listOf(9999.0,20.0,0.0,999.0,1.0)[it.id]
+        }.map { it.id })
+    }
+
     @Test fun educationalShelvesBalanceAgeAndInterestWhenEveryReleaseIsOlder() {
         fun title(id: Int, date: String) = KidTitle(id, "Title $id", null, Shelf("Test", false, "", emptySet()), date)
         val newest = title(1, "2022-11-01")

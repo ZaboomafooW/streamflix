@@ -73,7 +73,8 @@ internal object KidCatalog {
             KidTitle(item.getInt("id"),item.getString("name"),item.optString("poster").takeIf { it.startsWith("/") },
                 shelves.single { it.label == item.getString("shelf") }, item.optString("releaseDate"),
                 strings("genres"), strings("channels"))
-        }
+        } + KidTitle(62211, "Sonic Boom", null, shelves.single { it.brand == "Cartoon Network" },
+            "2014-11-08", listOf("Comedy", "Adventure"), listOf("Boomerang"))
     }
 
     fun bundledShelf(key: String): Shelf? = bundled.firstOrNull { it.key == key }?.shelf
@@ -134,7 +135,6 @@ internal object KidCatalog {
             "Octonauts" to 2010,
             "Hilda" to 2018,
             "Puffin Rock" to 2015,
-            "Tumble Leaf" to 2013,
             "Sarah & Duck" to 2013
         )
     )

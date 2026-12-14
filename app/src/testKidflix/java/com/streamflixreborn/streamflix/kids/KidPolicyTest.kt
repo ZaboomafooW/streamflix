@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KidPolicyTest {
+    @Test fun curatedExclusionsAndSeriesIdentity() {
+        for (name in listOf("Go Jetters", "The Stinky & Dirty Show", "The Stinky and Dirty Show",
+            "Rabbids Invasion", "Doc McStuffins", "Cats & Dogs: The Revenge of Kitty Galore",
+            "Horrible Histories", "Tumble Leaf")) assertTrue(name, KidPolicy.excluded(name,null,emptyList()))
+        assertFalse(KidPolicy.excluded("Cats & Dogs",null,emptyList()))
+        assertFalse(KidPolicy.excluded("Sonic Boom",null,emptyList()))
+        assertTrue(KidPolicy.approvedEducator(258124))
+    }
+
     @Test fun rejectedShowsStayHiddenEvenWhenTheirRatingIsAllowed() {
         for (name in listOf("Doozie’s Doghouse", "Creeped Out", "Random! Cartoons", "Wolfblood",
             "Sofia the First: Royal Magic", "Sheriff Callie's Wild West", "Cuquín")) {

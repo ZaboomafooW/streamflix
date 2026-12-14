@@ -2,23 +2,25 @@ package com.streamflixreborn.streamflix.kids
 
 internal object FeaturedTitles {
     fun rank(items: List<KidTitle>, start: String, today: String, popularity: (KidTitle) -> Double): List<KidTitle> {
-        val order = compareByDescending<KidTitle>(popularity).then(KidCatalog.newestFirst)
-        val released = items.filter { it.releaseDate.length == 10 && it.releaseDate <= today && popularity(it) > 0 }
-        val recent = released.filter { it.releaseDate >= start }.sortedWith(order)
-        return recent + released.filter { it.releaseDate < start }
-            .sortedWith(order)
+        // Rank within successive two-year groups so a classic cannot displace recent releases.
+        fun group(date: String): Int {
+            if (!isoDate.matches(date)) return Int.MAX_VALUE
+            if (date >= start) return 0
+            val years = start.take(4).toInt() - date.take(4).toInt()
+            return 1 + (years - if (date.drop(4) >= start.drop(4)) 1 else 0) / 2
+        }
+        return items.filter { !isoDate.matches(it.releaseDate) || it.releaseDate <= today }
+            .sortedWith(compareBy<KidTitle> { group(it.releaseDate) }
+                .thenByDescending(popularity).then(KidCatalog.newestFirst))
     }
 
-    // Within a shelf, newer releases keep an advantage even when its whole catalog is older.
     fun rankShelf(items: List<KidTitle>, today: String, popularity: (KidTitle) -> Double): List<KidTitle> {
-        fun month(date: String) = date.take(4).toInt() * 12 + date.substring(5, 7).toInt()
-        val released = items.filter { it.releaseDate.matches(isoDate) && it.releaseDate <= today && popularity(it) > 0 }
-        val newest = released.maxOfOrNull { month(it.releaseDate) } ?: return emptyList()
-        return released.sortedWith(compareByDescending<KidTitle> {
-            val age = (newest - month(it.releaseDate)) / 24.0
-            popularity(it) / (1.0 + age * age)
-        }.then(KidCatalog.newestFirst))
+        val newest = items.map { it.releaseDate }.filter { isoDate.matches(it) && it <= today }.maxOrNull() ?: today
+        return rank(items, (newest.take(4).toInt() - 2).toString() + newest.drop(4), today, popularity)
     }
+
+    const val ROW_SIZE = 20
+    fun showMore(size: Int) = size >= ROW_SIZE
 
     private val isoDate = Regex("""\d{4}-\d{2}-\d{2}""")
 

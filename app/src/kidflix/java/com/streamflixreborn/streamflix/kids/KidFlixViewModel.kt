@@ -97,17 +97,12 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         withContext(Dispatchers.IO) {
             KidArtwork.indexExistingFiles(context, titles.mapNotNull { artwork(it) } + highlights.mapNotNull(::heroUrl))
         }
-        val science = titles.filter { "Science & Learning" in it.genres }
-        val genres = linkedMapOf(
-            "Science & Learning" to FeaturedTitles.rankShelf(science, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), ::popularity),
-            "Science & Learning – Newest Releases" to sorted(science, "Most Recent")
-        )
-        for (genre in KidCatalog.homeGenres) if (genre !in genres) {
-            genres[genre] = titles.filter { genre in it.genres }
+        val genres = KidCatalog.homeGenres.associateWith { genre ->
+            sorted(titles.filter { genre in it.genres }, "Featured")
         }
-        val prepared = BrowsePages(source, titles, tabs, highlights,
+        val prepared = BrowsePages(source, sorted(titles, "Featured"), tabs, highlights,
             genres,
-            KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> titles.filter { it.belongsTo(shelf) } },
+            KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> sorted(titles.filter { it.belongsTo(shelf) }, "Featured") },
             brands)
         android.util.Log.i("KidFlixPerf", "Prepared ${titles.size} catalog titles in ${android.os.SystemClock.elapsedRealtime() - started} ms")
         prepared
@@ -360,7 +355,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             else if (latest != 0) completed.add(title)
         }
         val visible = watching.sortedByDescending { it.second }.map { it.first }.filterNot { hidden.contains(it.key) }
-        val repeats = sorted(completed.filterNot { hidden.contains(it.key) }, "Most Popular")
+        val repeats = sorted(completed.filterNot { hidden.contains(it.key) }, "Featured")
         return visible to repeats
     }
     fun select(title: KidTitle): Boolean {
