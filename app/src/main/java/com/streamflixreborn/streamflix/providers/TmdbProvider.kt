@@ -757,8 +757,8 @@ class TmdbProvider(override val language: String) : Provider {
             try {
                 kotlinx.coroutines.withTimeoutOrNull(2500L) {
                     when (videoType) {
-                        is Video.Type.Movie -> videoType.id.toIntOrNull()?.let { TMDb3.Movies.details(it) }
-                        is Video.Type.Episode -> videoType.tvShow.id.toIntOrNull()?.let { TMDb3.TvSeries.details(it) }
+                        is Video.Type.Movie -> videoType.id.toIntOrNull()?.let { TMDb3.Movies.details(it, listOf(TMDb3.Params.AppendToResponse.Movie.EXTERNAL_IDS)) }
+                        is Video.Type.Episode -> videoType.tvShow.id.toIntOrNull()?.let { TMDb3.TvSeries.details(it, listOf(TMDb3.Params.AppendToResponse.Tv.EXTERNAL_IDS)) }
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {

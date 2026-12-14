@@ -1,13 +1,12 @@
 package com.streamflixreborn.streamflix.extractors
 
-import android.net.Uri
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.models.Video
 import org.jsoup.nodes.Document
 import retrofit2.Retrofit
 import retrofit2.http.GET
 import retrofit2.http.Url
-import java.net.URI
 
 class TwoEmbedExtractor : Extractor() {
 
@@ -52,39 +51,8 @@ class TwoEmbedExtractor : Extractor() {
 
     private suspend fun extractPlayer(link: String): Video {
         val document = Service.build(mainUrl).get(link)
-        val frames = document.select("iframe").sortedByDescending { it.id() == "player_iframe" }
-        val sources = frames.flatMap { listOf(it.attr("data-src"), it.attr("src")) }
-            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        if (sources.isEmpty()) throw Exception("Can't retrieve iframe src")
-
-        // Skip empty, placeholder and unrelated frames before selecting the player.
-        val (iframeUri, id) = sources.firstNotNullOfOrNull { src ->
-            val uri = try {
-                Uri.parse(resolveUrl(link, src))
-            } catch (_: IllegalArgumentException) {
-                return@firstNotNullOfOrNull null
-            }
-            if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank()) return@firstNotNullOfOrNull null
-            val streamId = uri.getQueryParameter("id")?.takeIf { it.isNotBlank() }
-                ?: uri.pathSegments.takeIf { it.size == 2 && it.first() == "e" }?.last()
-                ?: return@firstNotNullOfOrNull null
-            uri to streamId
-        } ?: throw Exception("Can't retrieve 2Embed stream id")
-
-        val scheme = iframeUri.scheme ?: "https"
-        val host = iframeUri.host ?: throw Exception("Can't retrieve 2Embed stream host")
-        val origin = "$scheme://$host"
-        val finalUrl = "$origin/e/$id"
-
-        return DynamicStreamWishExtractor("$origin/").extract(finalUrl, "$origin/")
-    }
-
-    private fun resolveUrl(baseUrl: String, url: String): String {
-        if (url.startsWith("//")) {
-            val scheme = Uri.parse(baseUrl).scheme ?: "https"
-            return "$scheme:$url"
-        }
-        return URI(baseUrl).resolve(url).toString()
+        val (origin, id) = playerFrame(link, document)
+        return DynamicStreamWishExtractor("$origin/").extract("$origin/e/$id", "$origin/")
     }
 
     private class DynamicStreamWishExtractor(
@@ -115,4 +83,24 @@ class TwoEmbedExtractor : Extractor() {
         @GET
         suspend fun get(@Url url: String): Document
     }
+}
+internal fun playerFrame(link: String, document: Document): Pair<String, String> {
+    val base = requireNotNull(link.toHttpUrlOrNull())
+    val preferred = document.select("iframe#player_iframe")
+    val frames = preferred.ifEmpty { document.select("iframe") }
+    if (frames.isEmpty()) throw Exception("Can't retrieve iframe src")
+    val candidates = frames.flatMap { frame ->
+        listOf(frame.attr("data-src"), frame.attr("src"))
+    }.mapNotNull { raw ->
+        val url = base.resolve(raw.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null)
+            ?: return@mapNotNull null
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return@mapNotNull null
+        val ids = url.queryParameterValues("id") +
+            listOfNotNull(url.pathSegments.takeIf { it.size == 2 && it.first() == "e" }?.last())
+        val id = ids.distinct().singleOrNull()?.takeIf { it.matches(Regex("[A-Za-z0-9_-]+")) }
+            ?: return@mapNotNull null
+        url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString().trimEnd('/') to id
+    }.distinct()
+    if (candidates.isEmpty()) throw Exception("Can't retrieve 2Embed stream id")
+    return candidates.singleOrNull() ?: throw IllegalArgumentException("Ambiguous player frames")
 }

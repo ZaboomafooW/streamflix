@@ -28,7 +28,7 @@ internal object LinkedArchive {
     }
 
     suspend fun servers(type: Video.Type): List<Video.Server> {
-        val entity = when (type) {
+        val entity = TMDb3.cachedEntity(type) ?: when (type) {
             is Video.Type.Movie -> TMDb3.Movies.details(type.id.toIntOrNull() ?: return emptyList(),
                 listOf(TMDb3.Params.AppendToResponse.Movie.EXTERNAL_IDS)).externalIds?.wikidata
             is Video.Type.Episode -> TMDb3.TvSeries.details(type.tvShow.id.toIntOrNull() ?: return emptyList(),

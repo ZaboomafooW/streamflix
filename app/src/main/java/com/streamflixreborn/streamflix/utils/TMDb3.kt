@@ -35,6 +35,13 @@ internal fun TMDb3.Season.Detail.checkedSeason(expected: Int): TMDb3.Season.Deta
 }
 
 object TMDb3 {
+    private val entities = android.util.LruCache<String, String>(512)
+
+    internal fun cachedEntity(type: Video.Type): String? = entities.get(when (type) {
+        is Video.Type.Movie -> "movie/${type.id}"
+        is Video.Type.Episode -> "tv/${type.tvShow.id}"
+    })
+
     private val originalLanguages = android.util.LruCache<String, String>(512)
 
     fun originalAudioLanguage(type: Video.Type): String? {
@@ -416,6 +423,9 @@ object TMDb3 {
             ).also { detail ->
                 val original = detail.originalLanguage
                 if (!original.isNullOrBlank()) originalLanguages.put("movie/$movieId", original)
+                detail.externalIds?.wikidata?.takeIf { it.matches(Regex("Q[0-9]+")) }?.let {
+                    entities.put("movie/$movieId", it)
+                }
             }
         }
     }
@@ -712,6 +722,9 @@ object TMDb3 {
             ).also { detail ->
                 val original = detail.originalLanguage
                 if (!original.isNullOrBlank()) originalLanguages.put("tv/$seriesId", original)
+                detail.externalIds?.wikidata?.takeIf { it.matches(Regex("Q[0-9]+")) }?.let {
+                    entities.put("tv/$seriesId", it)
+                }
             }
         }
     }
