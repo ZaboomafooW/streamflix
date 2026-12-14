@@ -4,6 +4,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FeaturedTitlesTest {
+    @Test fun brandRowsStayInChannelsExceptPbs() {
+        assertEquals(listOf("PBS KIDS Shows", "PBS KIDS Movies"), KidCatalog.homeShelves.map { it.label })
+        assertEquals(true, KidCatalog.shelves.any { it.brand == "Cartoon Network" })
+    }
+
+    @Test fun rankingReadsEachScoreOnceAndPreservesShelfOrder() {
+        val titles = (1..100).map { KidTitle(it, "Test", null, KidCatalog.shelves.first(), "2026-01-01") }
+        var calls = 0
+        val ranked = FeaturedTitles.rank(titles, "2024-12-01", "2026-12-01") { calls++; it.id.toDouble() }
+        assertEquals(100, calls)
+        assertEquals(titles.reversed(), ranked)
+    }
+
     @Test fun moreBeginsAtTwenty() {
         assertEquals(listOf(false, false, true, true), listOf(0,19,20,21).map(FeaturedTitles::showMore))
     }

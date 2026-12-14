@@ -102,15 +102,17 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private var pageOwner = kotlinx.coroutines.SupervisorJob(viewModelScope.coroutineContext[kotlinx.coroutines.Job])
     private fun preparePages() = viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) {
         val started = android.os.SystemClock.elapsedRealtime()
-        KidCatalog.ready.await()
+        KidCatalog.loadCatalog().await()
         val excluded = hidden.all.keys
         val source = KidCatalog.snapshot.orEmpty()
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
         val titles = source.filterNot { it.key in excluded || KidDiscovery.excluded(it.key) || missing(it.key) ||
             (it.releaseDate.length == 10 && it.releaseDate > today) }
+        // Filtering a single stable ranking preserves the order in every section.
+        val featured = sorted(titles, "Featured")
         val tabs = listOf(false, true).flatMap { movie ->
-            val items = titles.filter { it.shelf.movie == movie }
-            modes.map { mode -> (movie to mode) to viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) { sorted(items, mode) } }
+            val items = featured.filter { it.shelf.movie == movie }
+            modes.map { mode -> (movie to mode) to viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) { if (mode == "Featured") items else sorted(items, mode) } }
         }.toMap()
         val brands = viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val channels = linkedMapOf<String, MutableList<KidTitle>>()
@@ -132,11 +134,11 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             KidArtwork.indexExistingFiles(context, titles.mapNotNull { artwork(it) } + highlights.mapNotNull(::heroUrl))
         }
         val genres = KidCatalog.homeGenres.associateWith { genre ->
-            sorted(titles.filter { genre in it.genres }, "Featured")
+            featured.filter { genre in it.genres }
         }
-        val prepared = BrowsePages(source, sorted(titles, "Featured"), tabs, highlights,
+        val prepared = BrowsePages(source, featured, tabs, highlights,
             genres,
-            KidCatalog.shelves.sortedByDescending { it.brand == "PBS KIDS" }.associateWith { shelf -> sorted(titles.filter { it.belongsTo(shelf) }, "Featured") },
+            KidCatalog.homeShelves.associateWith { shelf -> featured.filter { it.belongsTo(shelf) } },
             brands)
         android.util.Log.i("KidFlixPerf", "Prepared ${titles.size} catalog titles in ${android.os.SystemClock.elapsedRealtime() - started} ms")
         prepared

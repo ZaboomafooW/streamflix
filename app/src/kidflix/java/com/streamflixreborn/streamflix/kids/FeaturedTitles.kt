@@ -9,9 +9,13 @@ internal object FeaturedTitles {
             val years = start.take(4).toInt() - date.take(4).toInt()
             return 1 + (years - if (date.drop(4) >= start.drop(4)) 1 else 0) / 2
         }
-        return items.filter { !isoDate.matches(it.releaseDate) || it.releaseDate <= today }
-            .sortedWith(compareBy<KidTitle> { group(it.releaseDate) }
-                .thenByDescending(popularity).then(KidCatalog.newestFirst))
+        data class Ranked(val title: KidTitle, val bucket: Int, val score: Double)
+        return items.mapNotNull { title ->
+            val bucket = group(title.releaseDate)
+            if (bucket != Int.MAX_VALUE && title.releaseDate > today) null
+            else Ranked(title, bucket, popularity(title))
+        }.sortedWith(compareBy<Ranked> { it.bucket }.thenByDescending { it.score }
+            .thenComparator { a, b -> KidCatalog.newestFirst.compare(a.title, b.title) }).map { it.title }
     }
 
     fun rankShelf(items: List<KidTitle>, today: String, popularity: (KidTitle) -> Double): List<KidTitle> {

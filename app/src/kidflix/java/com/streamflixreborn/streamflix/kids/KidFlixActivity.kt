@@ -19,7 +19,7 @@ class KidFlixActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        KidCatalog.ready.start()
+        KidCatalog.loadCatalog()
         if (UserPreferences.currentProvider?.name != "TMDb (en)") {
             UserPreferences.currentProvider = TmdbProvider("en")
         }

@@ -363,7 +363,14 @@ class KidFlixFragment : Fragment() {
             android.util.Log.i("KidFlix", "Startup begin")
             startup = viewLifecycleOwner.lifecycleScope.launch {
                 try {
-                    kotlinx.coroutines.withTimeout(8000L) { model.awaitCatalog() }
+                    try {
+                        model.awaitCatalog()
+                    } catch (error: Exception) {
+                        if (!isActive) throw error
+                        android.util.Log.w("KidFlix", "Retrying local catalog preparation", error)
+                        model.retryCatalog()
+                        model.awaitCatalog()
+                    }
                     android.util.Log.i("KidFlix", "Catalog ready")
                     home()
                     android.util.Log.i("KidFlix", "Home minimally ready")
@@ -528,22 +535,31 @@ class KidFlixFragment : Fragment() {
         }
         for ((name, titles) in pages.genres.filterKeys { (it == "Science & Learning") })
             add(name, titles) { collectionPage(name, titles) }
-        for ((shelf, titles) in pages.shelves.filterKeys { it.brand == "PBS KIDS" }) add(shelf.label, titles) { collectionPage(shelf.label, titles) }
+        for ((shelf, titles) in pages.shelves) add(shelf.label, titles) { collectionPage(shelf.label, titles) }
         add("Newest Releases", pages.catalog) { collectionPage("Newest Releases", pages.catalog) }
         for ((name, titles) in pages.genres.filterKeys { !(it == "Science & Learning") })
             add(name, titles) { collectionPage(name, titles) }
-        for ((shelf, titles) in pages.shelves.filterKeys { it.brand != "PBS KIDS" }) add(shelf.label, titles) { collectionPage(shelf.label, titles) }
 
         val hero = featured(pages.highlights)
         val pool = RecyclerView.RecycledViewPool()
         val positions = mutableMapOf<String, android.os.Parcelable?>()
         val feed = RecyclerView(requireContext()).apply {
             tag = "homeFeed"
+            setHasFixedSize(true)
+            setItemViewCacheSize(4)
             itemAnimator = null
             layoutManager = object : LinearLayoutManager(context) {
                 override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
-                    extraLayoutSpace[0] = height
-                    extraLayoutSpace[1] = height
+                    extraLayoutSpace[0] = dp(cardHeight + 56)
+                    extraLayoutSpace[1] = dp(cardHeight + 56)
+                }
+
+                // Reveal the focused row in this frame, even during repeated D-pad events.
+                override fun requestChildRectangleOnScreen(
+                    parent: RecyclerView, child: View, rect: android.graphics.Rect,
+                    immediate: Boolean, focusedChildVisible: Boolean
+                ): Boolean {
+                    return super.requestChildRectangleOnScreen(parent, child, rect, true, focusedChildVisible)
                 }
             }
         }
@@ -1077,7 +1093,7 @@ class KidFlixFragment : Fragment() {
         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         setPadding(dp(4), dp(8), dp(4), dp(2))
         background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, Color.BLACK))
-        visibility = View.GONE
+        visibility = View.INVISIBLE
     }
 
     private inner class TitleCard(width: Int) : LinearLayout(requireContext()) {
@@ -1096,7 +1112,7 @@ class KidFlixFragment : Fragment() {
             frame.addView(art, -1, -1)
             frame.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             addView(frame, dp(width - 8), dp((width - 8) * 9 / 16))
-            setOnFocusChangeListener { _, focused -> caption.visibility = if (focused) View.VISIBLE else View.GONE }
+            setOnFocusChangeListener { _, focused -> caption.visibility = if (focused) View.VISIBLE else View.INVISIBLE }
             setOnClickListener { openTitle(tag as KidTitle) }
             setOnLongClickListener {
                 val title = tag as KidTitle

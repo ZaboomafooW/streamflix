@@ -30,6 +30,7 @@ internal object KidCatalog {
     private val favorites = tv("Family Favorites")
     private val pbs = tv("PBS KIDS", 122)
     private val specials = films("PBS KIDS")
+    val homeShelves = listOf(pbs, specials)
     val shelves = listOf(pbs, specials, favorites,
         tv("Nickelodeon", 13, 35), films("Nickelodeon", 2348),
         tv("Disney", 54, 44, 281, 2739), films("Pixar", 3),
@@ -165,10 +166,10 @@ internal object KidCatalog {
     val snapshot get() = updates.value
     private fun readSnapshot() = catalog.sortedWith(newestFirst)
 
-    val ready by lazy {
-        scope.async {
-            updates.value = readSnapshot()
-        }
+    private var initialLoad: kotlinx.coroutines.Deferred<Unit>? = null
+    @Synchronized fun loadCatalog(): kotlinx.coroutines.Deferred<Unit> {
+        initialLoad?.takeUnless { it.isCancelled }?.let { return it }
+        return scope.async { updates.value = readSnapshot() }.also { initialLoad = it }
     }
 
     private var refreshJob: kotlinx.coroutines.Job? = null
