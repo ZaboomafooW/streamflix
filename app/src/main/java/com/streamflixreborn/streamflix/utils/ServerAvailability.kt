@@ -140,6 +140,7 @@ object ServerAvailability {
                             val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
                             if (!seen.add(server.id to label)) return@forEach
                             val index = seen.size
+                            if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
                             attempted = true
                             launch {
                                 val video = slots.withPermit {
@@ -167,6 +168,7 @@ object ServerAvailability {
                                     bufferSlot.withPermit { playable(candidate) { record(index, "validation", it) } }
                                 }
                                 if (working != null) {
+                                    if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index validated")
                                     val checked = server.copy(name = label).also { it.video = working }
                                     result.update { it.copy(servers = it.servers + checked) }
                                 }

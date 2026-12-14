@@ -179,7 +179,8 @@ open class StreamWishExtractor : Extractor() {
         withContext(Dispatchers.Main) {
             val webView = WebView(context)
             val result = try {
-                withTimeoutOrNull(30000) {
+                // Leave time for the static page and a second attempt inside discovery's 35s limit.
+                withTimeoutOrNull(if (readRenderedPlayer) 10_000L else 30_000L) {
                     suspendCancellableCoroutine<PlayerPage> { cont ->
                         webView.settings.javaScriptEnabled = true
                         webView.settings.domStorageEnabled = true
@@ -222,6 +223,8 @@ open class StreamWishExtractor : Extractor() {
                 webView.stopLoading()
                 webView.destroy()
             }
+            if (readRenderedPlayer && result == null)
+                android.util.Log.w("ServerAvailability", "2Embed: render timed out, checking static page")
             result ?: PlayerPage(url)
         }
 
