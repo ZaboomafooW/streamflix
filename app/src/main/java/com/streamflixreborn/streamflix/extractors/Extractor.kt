@@ -2,38 +2,44 @@ package com.streamflixreborn.streamflix.extractors
 
 import android.util.Log
 import com.streamflixreborn.streamflix.models.Video
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+private fun routeUrl(value: String) = when {
+    value.startsWith("//") -> "https:$value"
+    "://" in value -> value
+    else -> "https://$value"
+}.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }
 
 internal fun selectExtractor(
     link: String,
     server: Video.Server?,
     candidates: Iterable<Extractor>,
 ): Extractor? {
-    val urlRegex = Regex("^(https?://)?(www\\.)?")
-    val compareUrl = link.lowercase().replace(urlRegex, "")
+    val url = routeUrl(link) ?: return null
+    val host = url.host.removePrefix("www.")
+    fun matches(base: String): Boolean {
+        val route = routeUrl(base) ?: return false
+        val path = route.encodedPath.trimEnd('/')
+        return route.host.removePrefix("www.") == host &&
+            (url.encodedPath == path || url.encodedPath.startsWith("$path/"))
+    }
 
-    candidates.firstOrNull { extractor ->
-        compareUrl.startsWith(extractor.mainUrl.lowercase().replace(urlRegex, "")) ||
-            extractor.aliasUrls.any { alias ->
-                compareUrl.startsWith(alias.lowercase().replace(urlRegex, ""))
-            }
-    }?.let { return it }
+    val primary = candidates.filter { matches(it.mainUrl) }
+    if (primary.isNotEmpty()) return primary.singleOrNull()
 
-    val domainOnlyRegex = Regex("^(https?://)?(www\\.)?(.*?)(\\.[a-z]+)")
-    candidates.firstOrNull { extractor ->
-        compareUrl.startsWith(
-            extractor.mainUrl.lowercase().replace(domainOnlyRegex, "$3"),
-        ) || extractor.aliasUrls.any { alias ->
-            compareUrl.startsWith(alias.lowercase().replace(domainOnlyRegex, "$3"))
-        }
-    }?.let { return it }
+    // Subclasses inherit the base adapter's aliases. Count that declaration once.
+    val aliases = candidates.filter { it.aliasUrls.any(::matches) }
+    if (aliases.isNotEmpty()) return aliases.singleOrNull { adapter ->
+        aliases.none { other -> other !== adapter && other.javaClass != adapter.javaClass &&
+            other.javaClass.isAssignableFrom(adapter.javaClass) }
+    }
+    val rotating = candidates.filter { it.rotatingDomain.any { pattern -> pattern.containsMatchIn(host) } }
+    if (rotating.isNotEmpty()) return rotating.singleOrNull()
 
-    candidates.firstOrNull { extractor ->
-        extractor.rotatingDomain.any { it.containsMatchIn(compareUrl) }
-    }?.let { return it }
-
-    val serverName = server?.name?.lowercase().orEmpty()
-    return candidates.firstOrNull { extractor ->
-        serverName.contains(extractor.name.lowercase())
+    val label = server?.name ?: return null
+    return candidates.singleOrNull {
+        it.name.isNotBlank() && Regex("(?<![a-z0-9])" + Regex.escape(it.name) + "(?![a-z0-9])",
+            RegexOption.IGNORE_CASE).containsMatchIn(label)
     }
 }
 
@@ -174,7 +180,7 @@ abstract class Extractor {
             // 1. RISOLUZIONE BRIDGE UNIVERSALE (StreamHG/Sync/Cuevana)
             // Facciamo questo PRIMA di cercare l'estrattore perché il link bridge (es. mysync.mov)
             // non appartiene a nessun estrattore specifico, ma il link risolto sì (es. filemoon).
-            if (link.contains("mysync.mov/stream/")) {
+            if (routeUrl(link)?.let { it.host.removePrefix("www.") == "mysync.mov" && it.encodedPath.startsWith("/stream/") } == true) {
                 try {
                     val client = okhttp3.OkHttpClient.Builder()
                         .followRedirects(true)

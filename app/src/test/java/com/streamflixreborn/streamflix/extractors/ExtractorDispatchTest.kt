@@ -96,4 +96,24 @@ class ExtractorDispatchTest {
             ),
         )
     }
+
+    @Test fun rejectAmbiguousOrMisleadingRoutes() {
+        val a = FixtureExtractor("Alpha", "https://a.test", listOf("https://shared.test"))
+        val b = FixtureExtractor("Beta", "https://b.test", listOf("https://shared.test"))
+        val routes = listOf(a, b)
+        for (url in listOf("https://a.test.invalid", "https://a.test@b.test", "https://alpha.test",
+            "https://shared.test", "https://other.test/?url=https://a.test", "file:///a.test")) {
+            assertNull(selectExtractor(url, null, routes))
+        }
+        assertNull(selectExtractor("https://other.test", Video.Server("id", "Alpha Beta"), routes))
+        assertNull(selectExtractor("https://other.test", Video.Server("id", "Alphabet"), routes))
+        assertEquals(a, selectExtractor("//WWW.A.TEST/embed", null, routes))
+        assertEquals(b, selectExtractor("https://b.test/", null, listOf(a, b)))
+    }
+
+    @Test fun rotationUsesHostOnly() {
+        val adapter = FixtureExtractor("Fixture", "https://fixture.test", rotatingDomain = listOf(Regex("^rotate[0-9]+[.]test$")))
+        assertEquals(adapter, selectExtractor("https://rotate12.test/path", null, listOf(adapter)))
+        assertNull(selectExtractor("https://other.test/rotate12.test", null, listOf(adapter)))
+    }
 }
