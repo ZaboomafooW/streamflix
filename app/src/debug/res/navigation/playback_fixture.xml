@@ -1,0 +1,6 @@
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/fixture_graph" app:startDestination="@id/fixture_start">
+    <fragment android:id="@+id/fixture_start" android:name="androidx.fragment.app.Fragment" />
+    <fragment android:id="@id/player" android:name="com.streamflixreborn.streamflix.fragments.player.PlayerTvFragment" />
+</navigation>

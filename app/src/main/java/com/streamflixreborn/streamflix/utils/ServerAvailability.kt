@@ -36,6 +36,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+internal interface FixtureValidation {
+    suspend fun validate(media: Video): Boolean
+}
+
 object ServerAvailability {
     enum class Availability { SEARCHING, PREPARED, NO_ELIGIBLE_MEDIA, TEMPORARY_FAILURE, CANCELLED, PLAYBACK_FAILED, CATALOG_ABSENT }
 
@@ -193,7 +197,7 @@ object ServerAvailability {
         val request = requestIds.incrementAndGet()
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
-            if (Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
+            if (provider !is FixtureValidation && Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
             result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
         }
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -213,11 +217,13 @@ object ServerAvailability {
                             // A primary lookup failure must not cancel fallback discovery or validation
                             // of an already published batch.
                             try {
+                                val enumStart = System.nanoTime()
                                 val candidates = withTimeoutOrNull(60_000L) {
                                     if (provider is TmdbProvider) {
                                         provider.discoverServers(id, videoType, { record(0, "discovery", it) }) { send(provider to it) }
                                     } else provider.getServers(id, videoType)
                                 } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
+                                timings?.invoke(Timing(request, 0, "enumeration", 0, (System.nanoTime() - enumStart) / 1000))
                                 send(provider to candidates)
                             } catch (cancel: CancellationException) {
                                 throw cancel
@@ -268,7 +274,8 @@ object ServerAvailability {
                                             continue
                                         }
                                         val prepared = bufferSlot.measure(request, index, "validation") {
-                                            playable(media) { record(index, "validation", it) }
+                                            if (owner is FixtureValidation) owner.validate(media)
+                                            else playable(media) { record(index, "validation", it) }
                                         }
                                         if (!prepared) {
                                             candidate.record(Outcome.FAILED)
@@ -337,7 +344,7 @@ object ServerAvailability {
             synchronized(this@ServerAvailability) {
                 if (active[key] === session) {
                     active.remove(key)
-                    if (cause == null && provider is TmdbProvider && result.value.error == null && result.value.servers.isNotEmpty()) {
+                    if (cause == null && (provider is TmdbProvider || provider is FixtureValidation) && result.value.error == null && result.value.servers.isNotEmpty()) {
                         cache[key] = session
                         if (cache.size > 4) cache.remove(cache.keys.first())
                     }

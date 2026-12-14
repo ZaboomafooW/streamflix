@@ -144,7 +144,7 @@ class PlayerTvFragment : Fragment() {
 
     private val args by navArgs<PlayerTvFragmentArgs>()
     private val database by lazy { AppDatabase.getInstance(requireContext()) }
-    private val viewModel by viewModelsFactory { PlayerViewModel(args.videoType, args.id) }
+    private val viewModel by viewModelsFactory { PlayerViewModel(args.videoType, args.id, activity as? PlaybackHost) }
 
     private lateinit var player: ExoPlayer
     private lateinit var httpDataSource: HttpDataSource.Factory
@@ -1773,6 +1773,7 @@ class PlayerTvFragment : Fragment() {
                         .build()
                 }
 
+            (activity as? PlaybackHost)?.event("player+")
             playerLive = true
             binding.pvPlayer.player = player
             binding.settings.seriesId = (args.videoType as? Video.Type.Episode)?.tvShow?.id
@@ -1786,6 +1787,7 @@ class PlayerTvFragment : Fragment() {
         private fun releasePlayer() {
             if (!playerLive) return
             playerLive = false
+            (activity as? PlaybackHost)?.event("player-")
             playback.clear()
             stopProgressHandler()
             binding.pvPlayer.player = null

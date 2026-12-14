@@ -78,6 +78,7 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                     player.playbackState != Player.STATE_ENDED
                 val position = player.currentPosition
                 model.observe(attempt, eligible && player.isPlaying, position)
+                if (model.host == null && model.discoveryProvider !is com.streamflixreborn.streamflix.providers.TmdbProvider) continue
                 watchdog.poll(android.os.SystemClock.elapsedRealtime(), eligible, attempt.tracker.rendered,
                     player.isPlaying, position)?.let { model.reportPlaybackFailure(attempt, it) }
             }
@@ -86,8 +87,10 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             monitor.cancel()
             model.endAttempt(attempt)
             player.removeListener(listener)
+            model.host?.event("detach", server)
             stopProgress()
         }
         player.addListener(listener)
+        model.host?.event("prepare", server)
     }
 }

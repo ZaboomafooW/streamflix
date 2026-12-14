@@ -31,12 +31,13 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import com.streamflixreborn.streamflix.utils.SubDL
 
-class PlayerViewModel(
+class PlayerViewModel internal constructor(
     videoType: Video.Type,
     id: String,
-    internal val deadlines: Deadlines = Deadlines(),
+    internal val host: PlaybackHost? = null,
 ) : ViewModel() {
 
+    internal val deadlines = host?.limits ?: Deadlines()
     private val _state = MutableStateFlow<State>(State.LoadingServers)
     val state: Flow<State> = _state
 
@@ -128,6 +129,7 @@ class PlayerViewModel(
     internal fun firstFrame(attempt: Attempt) {
         if (!owns(attempt) || attempt.tracker.rendered) return
         attempt.tracker.firstFrame()
+        host?.event("frame", attempt.server)
         ServerAvailability.outcome(attempt.server, Outcome.RENDERING)
         if (Log.isLoggable("Playback", Log.DEBUG)) {
             Log.d("Playback", "event=first_frame elapsedMs=${android.os.SystemClock.elapsedRealtime() - discoveryStarted}")
@@ -137,25 +139,32 @@ class PlayerViewModel(
     internal fun observe(attempt: Attempt, playing: Boolean, position: Long) {
         if (owns(attempt) && attempt.tracker.sample(playing, position)) {
             ServerAvailability.outcome(attempt.server, Outcome.CONFIRMED)
+            host?.event("confirmed", attempt.server)
         }
     }
 
     internal fun completed(attempt: Attempt) {
-        if (owns(attempt) && attempt.tracker.rendered)
+        if (!owns(attempt)) return
+        if (attempt.tracker.rendered) {
             ServerAvailability.outcome(attempt.server, Outcome.COMPLETED)
+            host?.event("completed", attempt.server)
+        } else if (host != null || discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider) {
+            reportPlaybackFailure(attempt, PlaybackTimeout(PlaybackTimeout.Stage.FIRST_FRAME))
+        }
     }
 
     private var subtitleSearch: Job? = null
     private var subtitleDownload: Job? = null
     fun audioLanguages(): List<String> {
         val provider = discoveryProvider
+        if (host != null) return audioOrder("ja", com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
         val original = lastVideoType?.let { com.streamflixreborn.streamflix.utils.TMDb3.originalAudioLanguage(it) }
         return if (provider is com.streamflixreborn.streamflix.providers.TmdbProvider)
             audioOrder(original, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
         else listOfNotNull(provider?.language)
     }
     private val requests = PlaybackRequestSessionGate()
-    val discoveryProvider: Provider? = UserPreferences.currentProvider
+    val discoveryProvider: Provider? = host?.provider ?: UserPreferences.currentProvider
 
     private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false) {
         discoveryStarted = android.os.SystemClock.elapsedRealtime()
@@ -183,6 +192,7 @@ class PlayerViewModel(
                         started = true
                         _state.value = State.SuccessLoadingServers(available)
                     } else if (!started && result.finished) {
+                        host?.event("unavailable")
                         _state.value = result.error?.let { State.FailedLoadingServers(it) }
                             ?: State.SuccessLoadingServers(emptyList())
                     }
@@ -194,14 +204,17 @@ class PlayerViewModel(
 
     init {
         getServers(videoType, id)
-        getSubtitles(videoType)
+        if (host == null) getSubtitles(videoType)
     }
 
     suspend fun recover(failure: State.FailedLoadingVideo): Boolean {
         if (_state.value !== failure) return true
         val next = nextServerAfterFailure(failure.server)
         if (_state.value !== failure) return true
-        if (next == null) return false
+        if (next == null) {
+            host?.event("exhausted", failure.server)
+            return false
+        }
         getVideo(next)
         return true
     }
@@ -224,6 +237,7 @@ class PlayerViewModel(
     internal fun reportPlaybackFailure(attempt: Attempt, error: Exception) {
         if (!owns(attempt)) return
         val server = attempt.server
+        host?.event((error as? PlaybackTimeout)?.stage?.name ?: "error", server)
         ServerAvailability.outcome(server, Outcome.FAILED)
         _state.value = State.FailedLoadingVideo(error, server)
     }

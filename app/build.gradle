@@ -28,6 +28,7 @@ android {
     properties.load(project.rootProject.file('local.properties').newDataInputStream())
 
     defaultConfig {
+        testInstrumentationRunner "com.streamflixreborn.streamflix.kids.PlaybackTest"
         applicationId "com.streamflixreborn.streamflix"
         minSdk 21
         targetSdk 35
@@ -82,7 +83,6 @@ android {
     productFlavors {
         streamflix { dimension 'edition' }
         kidflix {
-            testInstrumentationRunner "com.streamflixreborn.streamflix.kids.PlaybackTest"
             versionCode 161
             versionNameSuffix "-kidflix.2"
             dimension 'edition'
