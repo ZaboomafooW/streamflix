@@ -13,7 +13,7 @@ internal object KidPolicy {
         RegexOption.IGNORE_CASE
     )
     private val blockedTitles = Regex(
-        """\b(go jetters|(?:the )?stinky (?:and|&) dirty show|rabbids invasion|doc mcstuffins|cats (?:and|&) dogs\W+the revenge|horrible histories|tumble leaf|doozie.s doghouse|gabby.s dollhouse|creeped out|random\W+cartoons|wolf\s*blood|sofia the first\W+royal magic|sheriff callie.s wild west|cuqu[ií]n|bea.s block|abby hatcher|doug unplugs?|my little pony|equestria girls|holly hobbie|butterbean.s caf[eé]|littlest pet shop)\b""",
+        """\b(go jetters|(?:the )?stinky (?:and|&) dirty show|rabbids invasion|doc mcstuffins|cats (?:and|&) dogs\W+the revenge|horrible histories|tumble leaf|doozie.s doghouse|gabby.s dollhouse|creeped out|random\W+cartoons|wolf\s*blood|sofia the first\W+royal magic|sheriff callie.s wild west|cuqu[ií]n|bea.s block|abby hatcher|doug unplugs?|my little pony|equestria girls|holly hobbie|butterbean.s caf[eé]|littlest pet shop)(?![\p{L}\p{N}_])""",
         RegexOption.IGNORE_CASE
     )
     private val formats = Regex(
