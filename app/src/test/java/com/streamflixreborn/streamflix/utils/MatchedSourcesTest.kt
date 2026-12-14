@@ -23,6 +23,9 @@ class MatchedSourcesTest {
                 "getTvShow" -> series
                 "getServers" -> {
                     assertEquals("local-ep", args[0])
+                    val native = args[1] as Video.Type.Episode
+                    assertEquals("local", native.tvShow.id)
+                    assertEquals("local-ep", native.id)
                     listOf(Video.Server("fixture", "Fixture"))
                 }
                 else -> error(method.name)
@@ -46,5 +49,25 @@ class MatchedSourcesTest {
         assertTrue(MatchedSources.matches("Danny Go!", 2019, null, "Danny Go", 2019, null))
         assertFalse(MatchedSources.matches("Danny Go!", 2019, null, "Danny Go Shorts", 2019, null))
         assertFalse(MatchedSources.matches("Danny Go!", 2019, null, "Danny Go", null, null))
+    }
+
+    @Test fun multipleNativeIdsCannotWinByOrder() = runBlocking {
+        val first = Movie("first", "Fixture", imdbId = "tt123")
+        val second = Movie("second", "Fixture", imdbId = "tt123")
+        var results = listOf(first, second)
+        val provider = Proxy.newProxyInstance(Provider::class.java.classLoader, arrayOf(Provider::class.java)) { _, method, args ->
+            when (method.name) {
+                "search" -> results
+                "getServers" -> {
+                    assertEquals("first", (args[1] as Video.Type.Movie).id)
+                    listOf(Video.Server("ok", "fixture"))
+                }
+                else -> error(method.name)
+            }
+        } as Provider
+        val type = Video.Type.Movie("other", "Fixture", "2025", "", "tt123")
+        assertTrue(runCatching { MatchedSources.lookup(provider, type) }.exceptionOrNull() is IllegalArgumentException)
+        results = listOf(first, first)
+        assertEquals("ok", MatchedSources.lookup(provider, type).single().id)
     }
 }

@@ -22,37 +22,53 @@ internal object MatchedSources {
         return year != null && year == date && normalized(title).isNotEmpty() && normalized(title) == normalized(candidate)
     }
 
+    // Never decide a tie by search order, or issue unbounded detail requests.
+    private fun <T> candidates(items: List<T>, id: (T) -> String): List<T> {
+        val unique = items.distinctBy(id)
+        require(unique.size <= 2) { "Ambiguous provider search" }
+        return unique
+    }
+
+    private fun <T> List<T>.uniqueMatch(): T? {
+        require(size <= 1) { "Ambiguous provider identity" }
+        return singleOrNull()
+    }
+
     internal suspend fun lookup(provider: Provider, type: Video.Type): List<Video.Server> {
-        val id = when (type) {
+        val native = when (type) {
             is Video.Type.Movie -> {
                 val year = type.releaseDate.take(4).toIntOrNull()
-                val match = provider.search(type.title).filterIsInstance<Movie>()
-                    .filter { normalized(it.title) == normalized(type.title) }
-                    .take(2).firstOrNull {
-                        val movie = if (it.released == null && it.imdbId.isNullOrBlank()) provider.getMovie(it.id) else it
-                        matches(type.title, year, type.imdbId, movie.title, movie.released?.get(Calendar.YEAR), movie.imdbId)
-                    } ?: return emptyList()
-                match.id
+                val results = provider.search(type.title).filterIsInstance<Movie>()
+                    .filter { it.id.isNotBlank() && normalized(it.title) == normalized(type.title) }
+                val match = candidates(results) { it.id }.filter {
+                    val movie = if (it.released == null && it.imdbId.isNullOrBlank()) provider.getMovie(it.id) else it
+                    matches(type.title, year, type.imdbId, movie.title, movie.released?.get(Calendar.YEAR), movie.imdbId)
+                }.uniqueMatch() ?: return emptyList()
+                type.copy(id = match.id)
             }
             is Video.Type.Episode -> {
                 val target = type.tvShow
-                val show = provider.search(target.title).filterIsInstance<TvShow>()
-                    .filter { normalized(it.title) == normalized(target.title) }
-                    .take(2).map { it.id }
-                    .firstNotNullOfOrNull { id ->
-                        val full = provider.getTvShow(id)
-                        full.takeIf { matches(target.title, target.releaseDate?.take(4)?.toIntOrNull(),
-                            target.imdbId, it.title, it.released?.get(Calendar.YEAR), it.imdbId) }
-                    } ?: return emptyList()
-                val season = show.seasons.singleOrNull { it.number == type.season.number } ?: return emptyList()
+                val results = provider.search(target.title).filterIsInstance<TvShow>()
+                    .filter { it.id.isNotBlank() && normalized(it.title) == normalized(target.title) }
+                val show = candidates(results) { it.id }.map { provider.getTvShow(it.id) }
+                    .filter { it.id.isNotBlank() && matches(target.title, target.releaseDate?.take(4)?.toIntOrNull(),
+                        target.imdbId, it.title, it.released?.get(Calendar.YEAR), it.imdbId) }
+                    .uniqueMatch() ?: return emptyList()
+                val season = show.seasons.filter { it.number == type.season.number }.uniqueMatch() ?: return emptyList()
                 val episodes = season.episodes.ifEmpty { provider.getEpisodesBySeason(season.id) }
-                episodes.singleOrNull { it.number == type.number }?.id ?: return emptyList()
+                val episode = episodes.filter { it.number == type.number && it.id.isNotBlank() }
+                    .uniqueMatch() ?: return emptyList()
+                type.copy(id = episode.id, tvShow = target.copy(id = show.id))
             }
         }
-        return provider.getServers(id, type)
+        val id = when (native) {
+            is Video.Type.Movie -> native.id
+            is Video.Type.Episode -> native.id
+        }
+        return provider.getServers(id, native)
     }
 
-    suspend fun discover(type: Video.Type, needed: () -> Boolean, publish: suspend (Provider, List<Video.Server>) -> Unit) {
+    suspend fun discover(type: Video.Type, needed: () -> Boolean, failure: (Exception) -> Unit, publish: suspend (Provider, List<Video.Server>) -> Unit) {
         delay(1500)
         if (!needed()) return
         val candidates = Provider.providers.filter { (p, support) ->
@@ -66,15 +82,19 @@ internal object MatchedSources {
                     permits.withPermit {
                         if (!needed()) return@withPermit
                         val servers = try {
-                            withTimeoutOrNull(7000L) { lookup(provider, type) }
+                            withTimeoutOrNull(7000L) { lookup(provider, type) } ?: throw java.net.SocketTimeoutException()
                         } catch (e: CancellationException) {
                             currentCoroutineContext().ensureActive()
+                            failure(e)
                             null
-                        } catch (_: Exception) { null }
+                        } catch (e: Exception) {
+                            failure(e)
+                            null
+                        }
                         if (!servers.isNullOrEmpty()) publish(provider, servers)
                     }
                 }
             }
-        }
+        } ?: failure(java.net.SocketTimeoutException())
     }
 }

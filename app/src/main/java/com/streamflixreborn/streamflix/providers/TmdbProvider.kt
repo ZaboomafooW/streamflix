@@ -26,6 +26,7 @@ import com.streamflixreborn.streamflix.models.People
 import com.streamflixreborn.streamflix.models.Season
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
+import com.streamflixreborn.streamflix.utils.MatchedSources
 import com.streamflixreborn.streamflix.utils.TMDb3
 import com.streamflixreborn.streamflix.utils.TMDb3.original
 import com.streamflixreborn.streamflix.utils.TMDb3.w500
@@ -746,7 +747,8 @@ class TmdbProvider(override val language: String) : Provider {
         discoverServers(id, videoType) {}
 
     internal suspend fun discoverServers(
-        id: String, videoType: Video.Type, publish: suspend (List<Video.Server>) -> Unit
+        id: String, videoType: Video.Type, failure: (Exception) -> Unit = {},
+        publish: suspend (List<Video.Server>) -> Unit
     ): List<Video.Server> {
         val servers = mutableListOf<Video.Server>()
         val lang = language.lowercase().substringBefore("-")
@@ -803,80 +805,29 @@ class TmdbProvider(override val language: String) : Provider {
             "es" -> {
                 // TMDB Spagnolo: Utilizza ESCLUSIVAMENTE server certificati con audio spagnolo ([LAT] o [CAST])
                 
-                val targetTitle = when (videoType) {
-                    is Video.Type.Movie -> videoType.title
-                    is Video.Type.Episode -> videoType.tvShow.title
-                }
-                
-                Log.i("StreamFlixES", "[SEARCH START] -> Target: $targetTitle (${if (videoType is Video.Type.Movie) "Movie" else "TV Show"})")
-
-                // Funzione di matching rigorosa per i titoli e tipo
-                fun isMatch(item: AppAdapter.Item, target: String): Boolean {
-                    val isCorrectType = if (videoType is Video.Type.Movie) item is Movie else item is TvShow
-                    if (!isCorrectType) return false
-
-                    val itemTitle = if (item is Movie) item.title else (item as TvShow).title
-                    val nItem = itemTitle.lowercase().replace(Regex("[^a-z0-9]"), "")
-                    val nTarget = target.lowercase().replace(Regex("[^a-z0-9]"), "")
-                    
-                    // Match esatto (normalizzato) ha la priorità
-                    if (nItem == nTarget) return true
-                    
-                    // Match parziale se contenuto e differenza lunghezza minima
-                    if (nItem.contains(nTarget) || nTarget.contains(nItem)) {
-                        val diff = Math.abs(nItem.length - nTarget.length)
-                        if (diff <= 5) return true
-                    }
-                    
-                    // Match per parole (almeno una deve corrispondere esattamente se il target è corto, o tutte se lungo)
-                    val cleanWords: (String) -> Set<String> = { s ->
-                        s.lowercase()
-                            .replace(Regex("[^a-z0-9 ]"), " ")
-                            .split(Regex("\\s+"))
-                            .filter { it.length > 2 }
-                            .toSet()
-                    }
-                    val nItemWords = cleanWords(itemTitle)
-                    val nTargetWords = cleanWords(target)
-                    
-                    if (nItemWords.isEmpty() || nTargetWords.isEmpty()) return false
-                    
-                    // Se il target ha solo una parola importante, deve esserci
-                    if (nTargetWords.size == 1) return nItemWords.contains(nTargetWords.first())
-                    
-                    // Altrimenti tutte le parole del target devono essere presenti nell'item
-                    return nItemWords.containsAll(nTargetWords) || nTargetWords.containsAll(nItemWords)
-                }
-
                 coroutineScope {
                     val providers = listOf(CuevanaEuProvider, PelisplustoProvider, SoloLatinoProvider, CineCalidadProvider, PoseidonHD2Provider)
                     val deferred = providers.map { provider ->
                         async {
                             try {
-                                val searchResults = provider.search(targetTitle, 1)
-                                val bestMatch = searchResults.firstOrNull { isMatch(it, targetTitle) }
-                                val id = if (bestMatch is Movie) bestMatch.id else (bestMatch as? TvShow)?.id
-                                
-                                if (id != null) {
-                                    val matchTitle = if (bestMatch is Movie) bestMatch.title else (bestMatch as? TvShow)?.title
-                                    Log.i("StreamFlixES", "[MATCH FOUND] -> Provider: ${provider.name}, Matched: '$matchTitle', ID: $id")
-                                    
-                                    val allServers = provider.getServers(id, videoType)
-                                    val filtered = allServers.filter { s ->
-                                        val n = s.name.uppercase()
-                                        n.contains("[LAT]") || n.contains("[CAST]") || n.contains("[CAS]") || n.contains("[ES]") ||
-                                        n.contains("(LAT)") || n.contains("(ESP)") || n.contains("LATINO") || n.contains("CASTELLANO")
+                                val matches = kotlinx.coroutines.withTimeoutOrNull(7000L) {
+                                    MatchedSources.lookup(provider, videoType)
+                                } ?: throw java.net.SocketTimeoutException()
+                                matches.filter { server ->
+                                    val name = server.name.uppercase()
+                                    listOf("[LAT]", "[CAST]", "[CAS]", "[ES]", "(LAT)", "(ESP)",
+                                        "LATINO", "CASTELLANO").any { name.contains(it) }
+                                }.map { candidate ->
+                                    candidate.copy().also {
+                                        it.video = candidate.video
+                                        it.resolver = provider
                                     }
-                                    Log.i("StreamFlixES", "[SERVERS OK] -> ${provider.name}: ${filtered.size}/${allServers.size} servers kept")
-                                    filtered
-                                } else {
-                                    Log.d("StreamFlixES", "[NO MATCH] -> ${provider.name} did not find a valid match for '$targetTitle'")
-                                    emptyList()
                                 }
                             } catch (cancel: kotlinx.coroutines.CancellationException) {
                                 throw cancel
                             } catch (e: Exception) {
-                                emptyList() 
+                                failure(e)
+                                emptyList()
                             }
                         }
                     }
@@ -891,12 +842,14 @@ class TmdbProvider(override val language: String) : Provider {
                     suspend fun discover(name: String, lookup: suspend () -> List<Video.Server>): List<Video.Server> {
                         return try {
                             kotlinx.coroutines.withTimeoutOrNull(15_000) { lookup() } ?: run {
+                                failure(java.net.SocketTimeoutException())
                                 Log.w("TmdbProvider", "$name: discovery timed out")
                                 emptyList()
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            failure(e)
                             Log.w("TmdbProvider", "$name: discovery failed (${e.javaClass.simpleName})")
                             emptyList()
                         }
@@ -976,8 +929,7 @@ class TmdbProvider(override val language: String) : Provider {
             servers
         }
 
-        Log.i("StreamFlixES", "[SERVERS LIST] -> Found ${finalServers.size} servers: ${finalServers.joinToString { it.name }}")
-        return finalServers.distinctBy { it.id }
+        return finalServers.distinctBy { Triple(it.resolver?.name, it.id, it.src) }
     }
 
     override suspend fun getVideo(server: Video.Server): Video {
@@ -986,7 +938,7 @@ class TmdbProvider(override val language: String) : Provider {
         
         val video = when {
             server.video != null -> server.video!!
-            else -> Extractor.extract(url, server)
+            else -> server.resolver?.getVideo(server) ?: Extractor.extract(url, server)
         }
 
         // LOGICA SOTTOTITOLI FORZATI: Se siamo in spagnolo, attiviamo solo i forced di default
@@ -1002,7 +954,6 @@ class TmdbProvider(override val language: String) : Provider {
                 if (isSpanish && isForced) {
                     sub.default = true
                     forcedFound = true
-                    Log.i("StreamFlixES", "[SUBTITLE] -> TMDb (es): Selected FORCED subtitle: ${sub.label}")
                 } else {
                     sub.default = false
                 }
@@ -1010,11 +961,9 @@ class TmdbProvider(override val language: String) : Provider {
             
             if (!forcedFound) {
                 video.subtitles.forEach { it.default = false }
-                Log.i("StreamFlixES", "[SUBTITLE] -> TMDb (es): No forced subs found, keeping them OFF")
             }
         }
         
-        Log.i("StreamFlixES", "[VIDEO] -> Final source: ${video.source}")
         return video
     }
 

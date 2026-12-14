@@ -50,7 +50,11 @@ object ServerAvailability {
         val status = causes.filterIsInstance<retrofit2.HttpException>().firstOrNull()?.code() ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val kind = when {
             causes.any { it is CancellationException } -> "cancelled"
+            status == 401 || status == 403 -> "authorization"
+            status == 429 -> "rate-limit"
+            status == 404 || status == 410 -> "missing"
             status != null -> "http"
+            causes.any { it is com.google.gson.JsonParseException || it is java.io.EOFException } -> "malformed"
             causes.any { it is java.net.SocketTimeoutException } -> "timeout"
             causes.any { it is androidx.media3.common.ParserException } -> "format"
             causes.any { it is IllegalArgumentException } -> "metadata"
@@ -94,7 +98,7 @@ object ServerAvailability {
         val onlyMissing = java.util.concurrent.atomic.AtomicBoolean(true)
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
-            if (failure.status != 404 && failure.status != 410) onlyMissing.set(false)
+            if (failure.kind != "missing" || stage != "extraction") onlyMissing.set(false)
             if (Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
             result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
         }
@@ -103,11 +107,11 @@ object ServerAvailability {
             var attempted = false
             try {
                 coroutineScope {
-                    val seen = mutableSetOf<Pair<String, String>>()
+                    val seen = mutableSetOf<Triple<String, String, String>>()
                     channelFlow<Pair<Provider, List<Video.Server>>> {
                         if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
                             launch {
-                                MatchedSources.discover(videoType, { result.value.servers.isEmpty() }) { owner, matches ->
+                                MatchedSources.discover(videoType, { result.value.servers.isEmpty() }, { record(0, "fallback", it) }) { owner, matches ->
                                     send(owner to matches)
                                 }
                             }
@@ -117,7 +121,7 @@ object ServerAvailability {
                         try {
                             val candidates = withTimeoutOrNull(60_000L) {
                                 if (provider is TmdbProvider) {
-                                    provider.discoverServers(id, videoType) { send(provider to it) }
+                                    provider.discoverServers(id, videoType, { record(0, "discovery", it) }) { send(provider to it) }
                                 } else provider.getServers(id, videoType)
                             } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
                             send(provider to candidates)
@@ -138,7 +142,7 @@ object ServerAvailability {
                         }
                         candidates.forEach { server ->
                             val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
-                            if (!seen.add(server.id to label)) return@forEach
+                            if (!seen.add(Triple(server.id, label, server.src))) return@forEach
                             val index = seen.size
                             if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
                             attempted = true

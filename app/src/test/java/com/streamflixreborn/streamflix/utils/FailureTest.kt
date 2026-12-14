@@ -6,11 +6,12 @@ import org.junit.Test
 
 class FailureTest {
     @Test fun httpFailuresNeverExposeBodies() {
-        for (status in listOf(403, 404, 429, 500)) {
+        for ((status, expected) in mapOf(401 to "authorization", 403 to "authorization", 404 to "missing",
+            410 to "missing", 429 to "rate-limit", 500 to "http")) {
             val error = retrofit2.HttpException(retrofit2.Response.error<String>(status, "private-token".toResponseBody()))
             val failure = ServerAvailability.classify(3, 2, "validation", java.io.IOException("secret", error))
             assertEquals(status, failure.status)
-            assertEquals("http", failure.kind)
+            assertEquals(expected, failure.kind)
             assertFalse(failure.toString().contains("secret"))
             assertFalse(failure.toString().contains("private-token"))
         }

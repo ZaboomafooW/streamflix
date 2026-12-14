@@ -67,6 +67,8 @@ data class Video(
         val name: String,
         val src: String = "",
     ) : Serializable {
+        // Set only on delegated candidates, before validation attaches the video.
+        @Transient internal var resolver: com.streamflixreborn.streamflix.providers.Provider? = null
         var video: Video? = null
     }
 }
