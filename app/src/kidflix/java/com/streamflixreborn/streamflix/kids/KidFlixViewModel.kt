@@ -35,6 +35,38 @@ internal data class SearchResults(val titles: List<KidTitle>)
 internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private val context get() = com.streamflixreborn.streamflix.StreamFlixApp.instance
     private val hidden get() = context.getSharedPreferences("kidflix_hidden", Context.MODE_PRIVATE)
+    private val unavailable get() = context.getSharedPreferences("kidflix_missing_sources", Context.MODE_PRIVATE)
+    private var availabilityChanged = false
+    private var nextExpiry = unavailable.all.values.filterIsInstance<Long>().filter { it > System.currentTimeMillis() }.minOrNull() ?: Long.MAX_VALUE
+    private fun missing(key: String) = unavailable.getLong(key, 0L) > System.currentTimeMillis()
+
+    fun recordAvailability(title: KidTitle, type: Video.Type, result: ServerAvailability.Result?) {
+        if (result == null || !result.finished && result.servers.isEmpty()) return
+        val episode = type as? Video.Type.Episode
+        val key = if (episode == null) title.key else "${title.key}/${episode.id}"
+        if (result.servers.isNotEmpty()) {
+            unavailable.edit().remove(key).remove(title.key).apply()
+            return
+        }
+        // A timeout, provider outage or cancelled request is not evidence of a missing title.
+        if (!result.confirmedMissing) return
+        val now = System.currentTimeMillis()
+        val until = now + 30 * 60_000L
+        val edit = unavailable.edit()
+        unavailable.all.filterValues { (it as? Long ?: 0L) <= now }.keys.forEach { edit.remove(it) }
+        edit.putLong(key, until).apply()
+        if (episode != null) {
+            val series = (detail.value as? KidDetail.Series)?.show ?: return
+            val ids = seasons.filterKeys { it.first == title.id }.values.flatten().map { it.id }.distinct()
+            if (ids.size < series.numberOfEpisodes || ids.isEmpty()) return
+            val expiry = ids.minOf { unavailable.getLong("${title.key}/$it", 0L) }
+            if (expiry <= now) return
+            unavailable.edit().putLong(title.key, expiry).apply()
+        }
+        availabilityChanged = true
+        nextExpiry = minOf(nextExpiry, unavailable.getLong(title.key, until))
+    }
+
     var destination = Destination.HOME
         private set
     var sort = "Featured"
@@ -73,7 +105,9 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         KidCatalog.ready.await()
         val excluded = hidden.all.keys
         val source = KidCatalog.snapshot.orEmpty()
-        val titles = source.filterNot { it.key in excluded || KidDiscovery.excluded(it.key) }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val titles = source.filterNot { it.key in excluded || KidDiscovery.excluded(it.key) || missing(it.key) ||
+            (it.releaseDate.length == 10 && it.releaseDate > today) }
         val tabs = listOf(false, true).flatMap { movie ->
             val items = titles.filter { it.shelf.movie == movie }
             modes.map { mode -> (movie to mode) to viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) { sorted(items, mode) } }
@@ -223,7 +257,11 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     fun setApiKey(key: String) { UserPreferences.tmdbApiKey = key.trim() }
 
     fun navigate(entry: Destination) {
-        // Keep the prepared catalog stable across rail switches. Explicit visibility changes invalidate it.
+        if (availabilityChanged || System.currentTimeMillis() >= nextExpiry) {
+            nextExpiry = unavailable.all.values.filterIsInstance<Long>().filter { it > System.currentTimeMillis() }.minOrNull() ?: Long.MAX_VALUE
+            availabilityChanged = false
+            invalidatePages()
+        }
         closeDetail()
         channel = null
         resetBrowse()
@@ -416,8 +454,9 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
 
     suspend fun episodesFor(tvId: Int, season: TMDb3.Season): List<TMDb3.Episode> {
         val key = tvId to season.seasonNumber
-        return seasons[key] ?: TMDb3.TvSeasons.details(tvId, season.seasonNumber)
+        val all = seasons[key] ?: TMDb3.TvSeasons.details(tvId, season.seasonNumber)
             .episodes.orEmpty().sortedBy { it.episodeNumber }.also { seasons[key] = it }
+        return all.filterNot { missing("tv/$tvId/${it.id}") }
     }
 
     data class EpisodeChoice(val season: TMDb3.Season, val episode: TMDb3.Episode, val button: String, val remaining: Long)

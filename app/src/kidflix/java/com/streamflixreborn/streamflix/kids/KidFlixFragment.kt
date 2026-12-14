@@ -1146,6 +1146,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun closeDetailPage() {
+        availabilityCheck?.cancel()
         job?.cancel()
         stage.findViewWithTag<View>("detailPage")?.let(stage::removeView)
         stage.getChildAt(0).visibility = View.VISIBLE
@@ -1187,6 +1188,7 @@ class KidFlixFragment : Fragment() {
         info.addView(notice)
         val type = Video.Type.Movie(movie.id.toString(), movie.title, movie.releaseDate.orEmpty(),
             movie.posterPath?.w500.orEmpty(), movie.imdbId)
+        checkAvailability(title, type, type.id)
         val actions = LinearLayout(requireContext())
         info.addView(actions)
         val primary = button("Play") { play(title, type) }
@@ -1240,10 +1242,13 @@ class KidFlixFragment : Fragment() {
         panes.addView(episodes, LinearLayout.LayoutParams(0, -1, 1f))
         val series = Video.Type.Episode.TvShow(tv.id.toString(), tv.name, tv.posterPath?.w500,
             tv.backdropPath?.w500, tv.firstAirDate, tv.externalIds?.imdbId)
+        fun episodeType(season: TMDb3.Season, episode: TMDb3.Episode) =
+            Video.Type.Episode(episode.id.toString(), episode.episodeNumber, episode.name,
+                episode.stillPath?.w500, episode.overview, series, Video.Type.Episode.Season(season.seasonNumber, season.name))
+
         fun startEpisode(season: TMDb3.Season, episode: TMDb3.Episode, restart: Boolean = false) {
             model.seasonNumber = season.seasonNumber
-            play(title, Video.Type.Episode(episode.id.toString(), episode.episodeNumber, episode.name,
-                episode.stillPath?.w500, episode.overview, series, Video.Type.Episode.Season(season.seasonNumber, season.name)), restart)
+            play(title, episodeType(season, episode), restart)
         }
 
         fun loadSeason(season: TMDb3.Season) {
@@ -1369,6 +1374,7 @@ class KidFlixFragment : Fragment() {
                 episodeTitle.text = "S${season.seasonNumber} E${episode.episodeNumber} · ${episode.name.orEmpty()}"
                 synopsis.text = episode.overview?.takeIf { it.isNotBlank() } ?: tv.overview
                 heroStatus.text = if (remaining > 0) "${(remaining + 59999) / 60000} min remaining" else ""
+                checkAvailability(title, episodeType(season, episode), episode.id.toString())
                 primary.text = buttonText
                 primary.setOnClickListener { startEpisode(season, episode) }
                 restart.isEnabled = true
@@ -1446,21 +1452,34 @@ class KidFlixFragment : Fragment() {
         if (!model.select(title)) hideBusy()
     }
 
+    private var availabilityCheck: Job? = null
+    private fun checkAvailability(title: KidTitle, type: Video.Type, id: String) {
+        availabilityCheck?.cancel()
+        availabilityCheck = viewLifecycleOwner.lifecycleScope.launch {
+            val result = prefetch(type, id)?.first { it.finished || it.servers.isNotEmpty() }
+            model.recordAvailability(title, type, result)
+            if (result?.confirmedMissing == true && busyPanel == null) {
+                showStatus?.text = "No playable source found. Select Play to retry."
+            }
+        }
+    }
+
+    private fun prefetch(type: Video.Type, id: String) =
+        com.streamflixreborn.streamflix.utils.UserPreferences.currentProvider?.let {
+            com.streamflixreborn.streamflix.utils.ServerAvailability.prefetch(it, id, type)
+        }
+
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
         if (busyPanel != null || model.isHidden(title.key)) return
+        availabilityCheck?.cancel()
         showBusy("Searching for playback source…")
         val panel = busyPanel
         request {
             try {
                 val id = if (type is Video.Type.Episode) type.id else title.id.toString()
-                val provider = com.streamflixreborn.streamflix.utils.UserPreferences.currentProvider
-                val result = provider?.let {
-                    kotlinx.coroutines.withTimeoutOrNull(90_000L) {
-                        com.streamflixreborn.streamflix.utils.ServerAvailability.prefetch(it, id, type)
-                            .first { state -> state.finished || state.servers.isNotEmpty() }
-                    }
-                }
+                val result = prefetch(type, id)?.first { it.finished || it.servers.isNotEmpty() }
                 if (busyPanel !== panel || model.isHidden(title.key)) return@request
+                model.recordAvailability(title, type, result)
                 val server = result?.servers?.firstOrNull()
                 if (server == null) {
                     (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
