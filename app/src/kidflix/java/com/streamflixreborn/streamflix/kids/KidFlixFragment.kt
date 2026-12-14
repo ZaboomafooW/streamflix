@@ -1488,6 +1488,7 @@ class KidFlixFragment : Fragment() {
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
         if (busyPanel != null || model.isHidden(title.key)) return
         availabilityCheck?.cancel()
+        showStatus?.text = ""
         showBusy("Searching for playback source…")
         val panel = busyPanel
         request {
@@ -1498,7 +1499,9 @@ class KidFlixFragment : Fragment() {
                 model.recordAvailability(title, type, result)
                 val server = result?.servers?.firstOrNull()
                 if (server == null) {
-                    (showStatus ?: status).text = "No playable source for ${title.name}. Select the title to try again."
+                    (showStatus ?: status).text = if (result?.confirmedMissing == true)
+                        "No playable source found. Select Play to retry."
+                    else "Couldn’t load ${title.name} right now. Select Play to retry."
                     return@request
                 }
                 val args = Bundle().apply {

@@ -112,12 +112,23 @@ object ServerAvailability {
                                 }
                             }
                         }
-                        val candidates = withTimeoutOrNull(60_000L) {
-                            if (provider is TmdbProvider) {
-                                provider.discoverServers(id, videoType) { send(provider to it) }
-                            } else provider.getServers(id, videoType)
-                        } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
-                        send(provider to candidates)
+                        // A primary lookup failure must not cancel fallback discovery or validation
+                        // of an already published batch.
+                        try {
+                            val candidates = withTimeoutOrNull(60_000L) {
+                                if (provider is TmdbProvider) {
+                                    provider.discoverServers(id, videoType) { send(provider to it) }
+                                } else provider.getServers(id, videoType)
+                            } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
+                            send(provider to candidates)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            if (provider !is TmdbProvider || com.streamflixreborn.streamflix.BuildConfig.FLAVOR != "kidflix") throw error
+                            record(0, "discovery", error)
+                            onlyMissing.set(false)
+                            result.update { it.copy(error = error) }
+                        }
                     }.collect { (owner, candidates) ->
                         if (provider is SerienStreamProvider && candidates.any {
                                 android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
@@ -163,7 +174,17 @@ object ServerAvailability {
                         }
                     }
                 }
-                result.update { state -> state.copy(finished = true, confirmedMissing = state.servers.isEmpty() && onlyMissing.get() && (!attempted || state.failures.isNotEmpty()), error = if (attempted && state.servers.isEmpty()) java.io.IOException("All playback candidates failed") else state.error) }
+                result.update { state ->
+                    state.copy(
+                        finished = true,
+                        confirmedMissing = state.servers.isEmpty() && onlyMissing.get() && (!attempted || state.failures.isNotEmpty()),
+                        error = when {
+                            state.servers.isNotEmpty() -> null
+                            attempted -> java.io.IOException("All playback candidates failed")
+                            else -> state.error
+                        }
+                    )
+                }
             } catch (cancel: CancellationException) {
                 result.update { it.copy(finished = true, error = it.error ?: cancel) }
                 throw cancel
