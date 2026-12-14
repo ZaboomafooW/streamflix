@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import android.util.Log
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.trackselection.MappingTrackSelector.MappedTrackInfo
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
@@ -280,7 +283,7 @@ object ServerAvailability {
                                             if (owner is FixtureValidation) owner.validate(media).also {
                                                 if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
                                             }
-                                            else playable(media) { record(index, "validation", it) }
+                                            else playable(media, candidate) { record(index, "validation", it) }
                                         }
                                         if (!prepared) {
                                             candidate.record(Outcome.FAILED)
@@ -360,16 +363,42 @@ object ServerAvailability {
         return result
     }
 
-    private suspend fun playable(video: Video, failure: (Throwable) -> Unit): Boolean = withContext(Dispatchers.Main.immediate) {
+    private suspend fun playable(video: Video, candidate: PlaybackCandidate, failure: (Throwable) -> Unit): Boolean = withContext(Dispatchers.Main.immediate) {
         val context = StreamFlixApp.instance
         val http = PlaybackHttp.factory { video }
             .setDefaultRequestProperties(mapOf("User-Agent" to userAgent) + video.headers.orEmpty())
         val data = DefaultDataSource.Factory(context, http)
-        val preloadManager = DefaultPreloadManager.Builder(context) {
+        val builder = DefaultPreloadManager.Builder(context) {
             DefaultPreloadManager.PreloadStatus.TRACKS_SELECTED
         }
             .setMediaSourceFactory(DefaultMediaSourceFactory(data))
-            .build()
+        if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
+            // Inspect the tracks already mapped by Media3 without a second manifest request.
+            builder.setTrackSelectorFactory { ctx ->
+                object : DefaultTrackSelector(ctx) {
+                    override fun selectAllTracks(
+                        info: MappedTrackInfo, supports: Array<Array<IntArray>>,
+                        mixed: IntArray, params: DefaultTrackSelector.Parameters
+                    ) = super.selectAllTracks(info, supports, mixed, params).also {
+                        candidate.audio = audioEvidence(buildList {
+                            for (r in 0 until info.rendererCount) {
+                                if (info.getRendererType(r) != C.TRACK_TYPE_AUDIO) continue
+                                val groups = info.getTrackGroups(r)
+                                for (g in 0 until groups.length) {
+                                    val group = groups[g]
+                                    for (t in 0 until group.length) {
+                                        if (info.getTrackSupport(r, g, t) != C.FORMAT_HANDLED) continue
+                                        val format = group.getFormat(t)
+                                        add(format.language to format.label)
+                                    }
+                                }
+                            }
+                        })
+                    }
+                }
+            }
+        }
+        val preloadManager = builder.build()
         try {
             val ready = CompletableDeferred<Boolean>()
             preloadManager.addListener(object : PreloadManagerListener {

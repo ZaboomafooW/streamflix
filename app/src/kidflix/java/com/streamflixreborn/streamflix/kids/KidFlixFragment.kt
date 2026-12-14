@@ -24,6 +24,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.bumptech.glide.Glide
+import com.streamflixreborn.streamflix.utils.AudioEvidence
 import com.streamflixreborn.streamflix.R
 import com.streamflixreborn.streamflix.models.Movie
 import com.streamflixreborn.streamflix.models.TvShow
@@ -1576,7 +1577,20 @@ class KidFlixFragment : Fragment() {
         request {
             try {
                 val id = if (type is Video.Type.Episode) type.id else title.id.toString()
-                val result = prefetch(type, id, playing = true)?.first { it.finished || it.servers.isNotEmpty() }
+                val discovery = prefetch(type, id, playing = true)
+                var result = discovery?.first { it.finished || it.servers.isNotEmpty() }
+                if (discovery != null && result?.finished == false &&
+                    result.servers.firstOrNull()?.candidate?.audio == AudioEvidence.OTHER) {
+                    // Keep the playable fallback if discovery cannot establish a better option.
+                    var latest = result
+                    kotlinx.coroutines.withTimeoutOrNull(4000L) {
+                        discovery.first {
+                            latest = it
+                            it.finished || it.servers.firstOrNull()?.candidate?.audio == AudioEvidence.ENGLISH
+                        }
+                    }
+                    result = latest
+                }
                 if (busyPanel !== panel || model.isHidden(title.key)) return@request
                 model.recordAvailability(title, type, result)
                 val server = result?.servers?.firstOrNull()
