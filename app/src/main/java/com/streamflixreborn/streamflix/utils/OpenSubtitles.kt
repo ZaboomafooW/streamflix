@@ -3,18 +3,11 @@ package com.streamflixreborn.streamflix.utils
 import android.net.Uri
 import androidx.core.net.toUri
 import com.google.gson.annotations.SerializedName
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.net.URL
-import java.util.zip.GZIPInputStream
 
 object OpenSubtitles {
 
@@ -22,39 +15,9 @@ object OpenSubtitles {
 
     private val service = Service.build()
 
-    suspend fun download(
-        subtitle: Subtitle,
-    ): Uri = withContext(Dispatchers.IO) {
-        val zip = File.createTempFile(
-            "${File(subtitle.subFileName).nameWithoutExtension}-",
-            ".${File(subtitle.subDownloadLink).extension}"
-        )
-
-        URL(subtitle.subDownloadLink).openStream().use { input ->
-            FileOutputStream(zip).use { output -> input.copyTo(output) }
-        }
-
-        val subtitleFile = File("${zip.parent}${File.separator}${subtitle.subFileName}")
-
-        if (subtitleFile.exists()) {
-            subtitleFile.delete()
-        }
-
-        FileInputStream(zip).use { fileInputStream ->
-            GZIPInputStream(fileInputStream).use { gzipInputStream ->
-                // Writing to file using source charset and UTF_8 output
-                val sourceCharset = getCharsetFromEncoding(subtitle.subEncoding)
-                val reader = gzipInputStream.bufferedReader(sourceCharset)
-                subtitleFile.writer(Charsets.UTF_8).use { writer ->
-                    reader.copyTo(writer)
-                }
-            }
-        }
-
-        zip.delete()
-
-        subtitleFile.toUri()
-    }
+    suspend fun download(subtitle: Subtitle): Uri = SubtitleFiles.download(
+        subtitle.subDownloadLink, getCharsetFromEncoding(subtitle.subEncoding), subtitle.subFileName
+    ).toUri()
 
     suspend fun search(
         imdbId: String? = null,
@@ -62,12 +25,14 @@ object OpenSubtitles {
         season: Int? = null,
         episode: Int? = null,
         subLanguageId: String? = null,
+        year: Int? = null,
     ): List<Subtitle> {
+        val external = imdbId?.removePrefix("tt")?.toLongOrNull()?.takeIf { it > 0 }
         val params = mapOf(
             Params.Key.EPISODE to episode?.toString(),
             Params.Key.QUERY to query?.lowercase(),
             Params.Key.SEASON to season?.toString(),
-            Params.Key.IMDB_ID to imdbId,
+            Params.Key.IMDB_ID to external?.toString(),
             Params.Key.SUB_LANGUAGE_ID to subLanguageId,
         )
         return service.search(
@@ -75,7 +40,16 @@ object OpenSubtitles {
                 .filterNotNullValues()
                 .map { "${it.key}-${it.value}" }
                 .joinToString("/")
-        )
+        ).filter { row ->
+            if (episode != null) {
+                row.seriesSeason?.toIntOrNull() == season && row.seriesEpisode?.toIntOrNull() == episode &&
+                    (external == null || row.seriesIMDBParent?.removePrefix("tt")?.toLongOrNull() == external)
+            } else {
+                (row.seriesEpisode?.toIntOrNull() ?: 0) == 0 &&
+                    if (external != null) row.idMovieImdb?.removePrefix("tt")?.toLongOrNull() == external
+                    else year == null || row.movieYear?.toIntOrNull() == year
+            }
+        }
     }
 
     // Function to get charset from opensubtitles metadata

@@ -274,12 +274,14 @@ class PlayerViewModel(
                     is Video.Type.Episode -> {
                         OpenSubtitles.search(
                             query = videoType.tvShow.title,
+                            imdbId = videoType.tvShow.imdbId,
                             season = videoType.season.number,
                             episode = videoType.number,
                         )
                     }
                     is Video.Type.Movie -> {
-                        OpenSubtitles.search(query = videoType.title)
+                        OpenSubtitles.search(query = videoType.title, imdbId = videoType.imdbId,
+                            year = videoType.releaseDate.take(4).toIntOrNull())
                     }
                 }.sortedWith(compareBy({ it.languageName }, { it.subDownloadsCnt }))
                 
@@ -298,6 +300,8 @@ class PlayerViewModel(
                     is Video.Type.Episode -> {
                         SubDL.search(
                             filmName = videoType.tvShow.title,
+                            imdbId = videoType.tvShow.imdbId,
+                            year = videoType.tvShow.releaseDate?.take(4)?.toIntOrNull(),
                             seasonNumber = videoType.season.number,
                             episodeNumber = videoType.number,
                             type = "tv"
@@ -306,6 +310,8 @@ class PlayerViewModel(
                     is Video.Type.Movie -> {
                         SubDL.search(
                             filmName = videoType.title,
+                            imdbId = videoType.imdbId,
+                            year = videoType.releaseDate.take(4).toIntOrNull(),
                             type = "movie"
                         )
                     }

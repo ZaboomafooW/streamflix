@@ -3,18 +3,11 @@ package com.streamflixreborn.streamflix.utils
 import android.net.Uri
 import androidx.core.net.toUri
 import com.google.gson.annotations.SerializedName
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
-import java.io.File
-import java.io.FileOutputStream
-import java.net.URL
-import java.util.zip.ZipInputStream
-import com.streamflixreborn.streamflix.BuildConfig
 
 object SubDL {
 
@@ -23,46 +16,10 @@ object SubDL {
 
     private val service = Service.build()
 
-    suspend fun download(
-        subtitle: Subtitle,
-    ): Uri = withContext(Dispatchers.IO) {
-        val downloadUrl = "$DOWNLOAD_BASE_URL${subtitle.url}"
-        
-        val zip = File.createTempFile(
-            "subdl-${subtitle.releaseName ?: "subtitle"}-",
-            ".zip"
-        )
-
-        URL(downloadUrl).openStream().use { input ->
-            FileOutputStream(zip).use { output -> input.copyTo(output) }
-        }
-
-        var subtitleFile: File? = null
-
-        ZipInputStream(zip.inputStream()).use { zipInputStream ->
-            var entry = zipInputStream.nextEntry
-            while (entry != null) {
-                if (!entry.isDirectory) {
-                    val name = File(entry.name).name
-                    val file = File("${zip.parent}${File.separator}$name")
-                    
-                    if (file.exists()) {
-                        file.delete()
-                    }
-
-                    FileOutputStream(file).use { fileOutputStream ->
-                        zipInputStream.copyTo(fileOutputStream)
-                    }
-                    subtitleFile = file
-                    break
-                }
-                entry = zipInputStream.nextEntry
-            }
-        }
-
-        zip.delete()
-
-        subtitleFile?.toUri() ?: throw Exception("No subtitle found in zip")
+    suspend fun download(subtitle: Subtitle): Uri {
+        val path = subtitle.url ?: throw java.io.IOException("Missing subtitle path")
+        require(path.startsWith("/") && !path.startsWith("//"))
+        return SubtitleFiles.download("$DOWNLOAD_BASE_URL$path").toUri()
     }
 
     suspend fun search(
@@ -71,27 +28,23 @@ object SubDL {
         episodeNumber: Int? = null,
         type: String? = null,
         subsPerPage: Int = 30,
+        imdbId: String? = null,
+        year: Int? = null,
     ): List<Subtitle> {
-        
-        // If no API key is configured, do not search
-        if (UserPreferences.subdlApiKey.isEmpty()) {
-            return emptyList()
-        }
-        
-        return try {
-            val response = service.search(
-                apiKey = UserPreferences.subdlApiKey,
-                filmName = filmName,
-                seasonNumber = seasonNumber,
-                episodeNumber = episodeNumber,
-                type = type,
-                subsPerPage = subsPerPage
-            )
-            val subtitles = response.subtitles ?: emptyList()
-            subtitles
-        } catch (e: Exception) {
-            emptyList()
-        }
+        val key = configuredKey(UserPreferences.subdlApiKey)
+        val id = imdbId?.takeIf { it.matches(Regex("tt[0-9]+")) }
+        val response = service.search(
+            apiKey = key,
+            filmName = filmName.takeIf { id == null },
+            imdbId = id,
+            year = year.takeIf { id == null },
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+            fullSeason = if (episodeNumber != null) 0 else null,
+            type = type,
+            subsPerPage = subsPerPage.coerceIn(1, 30)
+        )
+        return response.checked(id, year, type, seasonNumber, episodeNumber)
     }
 
     private interface Service {
@@ -120,6 +73,9 @@ object SubDL {
         @GET("subtitles")
         suspend fun search(
             @Query("api_key") apiKey: String,
+            @Query("imdb_id") imdbId: String?,
+            @Query("year") year: Int?,
+            @Query("full_season") fullSeason: Int?,
             @Query("film_name") filmName: String? = null,
             @Query("season_number") seasonNumber: Int? = null,
             @Query("episode_number") episodeNumber: Int? = null,
@@ -129,16 +85,48 @@ object SubDL {
     }
 
     data class SearchResponse(
+        @SerializedName("results") val results: List<Identity>? = null,
         @SerializedName("status") val status: Boolean = false,
         @SerializedName("subtitles") val subtitles: List<Subtitle>? = null,
         @SerializedName("error") val error: String? = null
     )
 
+    data class Identity(
+        @SerializedName("imdb_id") val imdb: String? = null,
+        @SerializedName("type") val type: String? = null,
+        @SerializedName("year") val year: Int? = null,
+    )
+
     data class Subtitle(
+        @SerializedName("season") val season: Int? = null,
+        @SerializedName("episode") val episode: Int? = null,
+        @SerializedName("episode_from") val first: Int? = null,
+        @SerializedName("episode_end") val last: Int? = null,
+        @SerializedName("full_season") val pack: Boolean = false,
+        @SerializedName("hi") val hearingImpaired: Boolean = false,
+        @SerializedName("fps") val fps: String? = null,
         @SerializedName("release_name") val releaseName: String? = null,
         @SerializedName("name") val name: String? = null,
         @SerializedName("lang") val lang: String? = null,
         @SerializedName("language") val language: String? = null,
         @SerializedName("url") val url: String? = null,
     )
+}
+
+internal fun SubDL.SearchResponse.checked(
+    id: String?, year: Int?, type: String?, season: Int?, episode: Int?
+): List<SubDL.Subtitle> {
+    if (!status) throw java.io.IOException("SubDL rejected search")
+    val rows = subtitles ?: throw com.google.gson.JsonParseException("Missing subtitles")
+    if (rows.isEmpty()) return emptyList()
+    val item = results?.singleOrNull() ?: throw IllegalArgumentException("Ambiguous subtitle title")
+    if (type != null && item.type != type) return emptyList()
+    if (id != null && item.imdb != id) return emptyList()
+    if (id == null && year != null && item.year != year) return emptyList()
+    return rows.filter { row ->
+        !row.url.isNullOrBlank() && !row.pack &&
+            if (episode == null) (row.episode ?: 0) == 0
+            else row.season == season && row.episode == episode &&
+                (row.first ?: episode) == episode && (row.last ?: episode) == episode
+    }
 }
