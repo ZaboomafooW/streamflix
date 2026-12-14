@@ -1,0 +1,5 @@
+<resources>
+    <string name="tv_transport_previous_episode">Previous episode</string>
+    <string name="tv_transport_restart">Restart from beginning</string>
+    <string name="tv_transport_next_episode">Next episode</string>
+</resources>
