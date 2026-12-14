@@ -6,21 +6,21 @@ import org.junit.Test
 class KidIntroClockTest {
     @Test fun onlyTheLoadingWaveRepeatsAfterReveal() {
         val clock = KidIntroClock()
-        for (frame in 0..250) {
+        for (frame in 0..560) {
             val now = frame * 16L
             val reveal = clock.advance(now)
-            if (now < 1600L) {
+            if (now < 3200L) {
                 assertEquals(-1f, clock.loadingWave, 0f)
             } else {
                 assertEquals(1f, reveal, 0f)
-                assertEquals(((frame - 100) % 75) / 75f, clock.loadingWave, .00001f)
+                assertEquals(((frame - 200) % 180) / 180f, clock.loadingWave, .00001f)
             }
         }
     }
 
     @Test fun loadingWavePausesWhenWindowLosesFocus() {
         val clock = KidIntroClock()
-        for (frame in 0..125) clock.advance(frame * 16L)
+        for (frame in 0..275) clock.advance(frame * 16L)
         val phase = clock.loadingWave
         clock.pause()
         assertEquals(1f, clock.advance(20000L), 0f)
@@ -30,14 +30,14 @@ class KidIntroClockTest {
     @Test fun firstDrawAndStallsCannotSkipAnimation() {
         val clock = KidIntroClock()
         assertEquals(0f, clock.advance(9000), 0f)
-        assertEquals(.05f, clock.advance(15000), 0f)
+        assertEquals(.025f, clock.advance(15000), 0f)
         clock.pause()
-        assertEquals(.05f, clock.advance(60000), 0f)
+        assertEquals(.025f, clock.advance(60000), 0f)
     }
 
     @Test fun completesAfterVisibleFramesAndStaysComplete() {
         val clock = KidIntroClock()
-        for (i in 0..100) assertEquals(i / 100f, clock.advance(i * 16L), .00001f)
-        assertEquals(1f, clock.advance(2000), 0f)
+        for (i in 0..200) assertEquals(i / 200f, clock.advance(i * 16L), .00001f)
+        assertEquals(1f, clock.advance(4000), 0f)
     }
 }

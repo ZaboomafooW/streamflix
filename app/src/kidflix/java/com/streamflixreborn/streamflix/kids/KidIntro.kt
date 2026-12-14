@@ -66,9 +66,9 @@ internal class KidIntro(context: Context) : View(context) {
             val enter = if (i == 0) ease(t / .18f) else ease((t - .22f - .052f * i) / .18f)
             if (enter == 0f) continue
             val lift = sin(Math.PI * ((wave - x + 32f) / 64f).coerceIn(0f, 1f)).toFloat()
-            val scale = if (i == 0) .3f + 1.12f * enter - .42f * spread else .65f + .35f * enter
+            val scale = if (i == 0) .3f + .88f * enter - .18f * spread else .65f + .35f * enter
             canvas.save()
-            canvas.translate(if (i == 0) -82f * spread else x - 162f, 14f * (1f - enter) - 5f * lift)
+            canvas.translate(if (i == 0) -82f * spread else x - 162f, 7f * (1f - enter) - 1.5f * lift)
             canvas.scale(scale, scale)
             canvas.translate(-x, -89f)
             shift.setTranslate(wave, 89f)
@@ -82,7 +82,7 @@ internal class KidIntro(context: Context) : View(context) {
         brush.color = mint
         brush.style = Paint.Style.STROKE
         brush.strokeWidth = 1.5f
-        canvas.drawArc(spinner, (drawingTime % 900L) * .4f, 245f, false, brush)
+        canvas.drawArc(spinner, (drawingTime % 1800L) * .2f, 245f, false, brush)
         canvas.restore()
         if (t == 1f && !finished.isCompleted) post { finished.complete(Unit) }
         postInvalidateOnAnimation()
