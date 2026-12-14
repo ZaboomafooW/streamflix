@@ -230,6 +230,12 @@ class KidFlixFragment : Fragment() {
     private val detailOpen get() = model.detail.value is KidDetail.Film || model.detail.value is KidDetail.Series
 
     private val browseFocusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { old, current ->
+        val previousStrip = old?.parent as? HomeStrip
+        val currentStrip = current?.parent as? HomeStrip
+        if (previousStrip !== currentStrip) {
+            previousStrip?.trackFocus(false)
+            currentStrip?.trackFocus(true)
+        }
         val inside = current != null && current in destinations.values
         if (inside && !rail.expanded && old?.isShown == true && old !in destinations.values) previousContent = old.takeUnless { it.tag == "startup" }
         rail.expand(inside)
@@ -530,6 +536,13 @@ class KidFlixFragment : Fragment() {
 
     private class HomeStrip(context: Context) : RecyclerView(context) {
         lateinit var cursor: ShelfCursor
+
+        // Retain visited cards only for the active shelf. Release them back to
+        // the shared pool on vertical navigation instead of pinning every row.
+        fun trackFocus(active: Boolean) {
+            setItemViewCacheSize(if (active) FeaturedTitles.ROW_SIZE else 2)
+            requestLayout()
+        }
     }
 
     private val homeRepeatGate = HomeRepeatGate()
@@ -578,7 +591,14 @@ class KidFlixFragment : Fragment() {
             }
             var shelf: HomeShelf? = null
             val strip = HomeStrip(container.context).apply {
-                layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false).apply { initialPrefetchItemCount = 5 }
+                val ahead = dp(cardWidth) * 3
+                layoutManager = object : LinearLayoutManager(context, RecyclerView.HORIZONTAL, false) {
+                    override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+                        val buffer = if (this@apply.hasFocus()) ahead else 0
+                        extraLayoutSpace[0] = buffer
+                        extraLayoutSpace[1] = buffer
+                    }
+                }.apply { initialPrefetchItemCount = 5 }
                 setRecycledViewPool(pool)
                 setHasFixedSize(true)
                 itemAnimator = null
@@ -1161,8 +1181,18 @@ class KidFlixFragment : Fragment() {
             }
         }
 
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            // RecyclerView may reattach a cached holder without binding it.
+            val title = tag as? KidTitle ?: return
+            if (art.drawable == null) {
+                val choices = model.artworkChoices(title, false)
+                if (choices.isNotEmpty()) KidArtwork.bindTitle(art, choices, false)
+            }
+        }
+
         fun bind(title: KidTitle) {
-            if (tag === title) return
+            if (tag === title && art.drawable != null) return
             tag = title
             name.text = title.name
             caption.text = title.name
