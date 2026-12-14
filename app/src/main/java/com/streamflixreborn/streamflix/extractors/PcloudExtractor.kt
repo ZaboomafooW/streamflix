@@ -1,71 +1,63 @@
 package com.streamflixreborn.streamflix.extractors
 
-import com.google.gson.JsonParser
 import com.streamflixreborn.streamflix.models.Video
-import okhttp3.OkHttpClient
-import okhttp3.ResponseBody
+import com.streamflixreborn.streamflix.utils.ProviderRateLimit
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
+import java.io.IOException
 
 class PcloudExtractor : Extractor() {
-
     override val name = "Pcloud"
     override val mainUrl = "https://u.pcloud.link"
 
-    override suspend fun extract(link: String): Video {
-        val codeMatch = Regex("""code=([^&]+)""").find(link)
-        val code = codeMatch?.groupValues?.get(1)
-            ?: throw Exception("Code not found in URL")
-
-        val service = Service.build()
-        
-        val responseBody = service.getPublinkDownload(code)
-        val responseString = responseBody.string()
-        
-        val jsonObject = try {
-            JsonParser.parseString(responseString).asJsonObject
-        } catch (e: Exception) {
-            throw Exception("Failed to parse API response: ${e.message}")
-        }
-        
-        val path = jsonObject.get("path")?.asString
-            ?: throw Exception("Path not found in API response")
-        
-        val hostsArray = jsonObject.getAsJsonArray("hosts")
-            ?: throw Exception("Hosts not found in API response")
-        
-        if (hostsArray.size() == 0) {
-            throw Exception("Hosts array is empty")
-        }
-        
-        val firstHost = hostsArray.get(0).asString
-        
-        val downloadlink = "https://$firstHost$path"
-
-        return Video(
-            source = downloadlink
-        )
+    private interface Service {
+        @GET("getpublinkdownload")
+        suspend fun download(@Query("code") code: String, @Query("fileid") fileId: Long?): PcloudLink
     }
 
-    private interface Service {
-
-        companion object {
-            fun build(): Service {
-                val client = OkHttpClient.Builder()
-                    .build()
-
-                val retrofit = Retrofit.Builder()
-                    .baseUrl("https://api.pcloud.com/")
-                    .client(client)
-                    .build()
-
-                return retrofit.create(Service::class.java)
-            }
+    private companion object {
+        val service by lazy {
+            Retrofit.Builder().baseUrl("https://api.pcloud.com/")
+                .addConverterFactory(GsonConverterFactory.create())
+                .build().create(Service::class.java)
         }
+    }
 
-        @GET("getpublinkdownload")
-        suspend fun getPublinkDownload(@Query("code") code: String): ResponseBody
+    override suspend fun extract(link: String): Video {
+        val (code, id) = pcloudIdentity(link)
+        return service.download(code, id).video()
     }
 }
 
+internal fun pcloudIdentity(link: String): Pair<String, Long?> {
+    val url = requireNotNull(link.toHttpUrlOrNull())
+    require(url.host == "u.pcloud.link")
+    val code = requireNotNull(url.queryParameterValues("code").singleOrNull()?.takeIf { it.isNotBlank() })
+    val ids = url.queryParameterValues("fileid")
+    val id = if (ids.isEmpty()) null else requireNotNull(ids.singleOrNull()?.toLongOrNull()?.takeIf { it > 0 })
+    return code to id
+}
+
+internal data class PcloudLink(val result: Int?, val hosts: List<String>?, val path: String?) {
+    fun video(): Video {
+        when (result) {
+            0 -> Unit
+            1000, 2000 -> throw SecurityException("pCloud authorization required")
+            4000 -> throw ProviderRateLimit("pCloud rate limit")
+            2009 -> throw java.io.FileNotFoundException("pCloud file missing")
+            5002 -> throw IOException("pCloud temporarily unavailable")
+            else -> throw IllegalArgumentException("Invalid pCloud response")
+        }
+        require(path != null && path.startsWith("/") && !path.startsWith("//"))
+        val sources = hosts.orEmpty().distinct().take(3).map { host ->
+            require(host.matches(Regex("[a-zA-Z0-9.-]+")))
+            val url = requireNotNull("https://$host$path".toHttpUrlOrNull())
+            Video(source = url.toString())
+        }
+        require(sources.isNotEmpty())
+        return sources.first().copy(alternateSources = sources.drop(1))
+    }
+}
