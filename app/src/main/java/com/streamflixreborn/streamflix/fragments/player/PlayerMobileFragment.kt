@@ -404,6 +404,7 @@ class PlayerMobileFragment : Fragment() {
 
                     is PlayerViewModel.State.FailedLoadingVideo -> {
                         playback.clear()
+                        if (playerLive) player.stop()
                         if (!viewModel.recover(state)) {
                             val providerName = viewModel.discoveryProvider?.name ?: ""
                             val isTmdb = providerName.contains("TMDb", ignoreCase = true)

@@ -37,6 +37,7 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
         fun owns() = model.owns(attempt)
         valid = ::owns
         reinstall = { attach(player, owner, model, server, events) }
+        val watchdog = PlaybackWatchdog(model.deadlines)
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!owns()) return
@@ -58,7 +59,10 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 events.onIsPlayingChanged(isPlaying)
             }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (owns()) attempt.tracker.positionDiscontinuity()
+                if (!owns()) return
+                attempt.tracker.positionDiscontinuity()
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)
+                    watchdog.interrupt()
             }
             override fun onPlayerError(error: PlaybackException) {
                 model.reportPlaybackFailure(attempt, error)
@@ -69,7 +73,13 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 delay(250)
                 if (!owns()) break
                 val foreground = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                model.observe(attempt, foreground && player.isPlaying, player.currentPosition)
+                val eligible = foreground && player.playWhenReady && !player.isPlayingAd &&
+                    player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                    player.playbackState != Player.STATE_ENDED
+                val position = player.currentPosition
+                model.observe(attempt, eligible && player.isPlaying, position)
+                watchdog.poll(android.os.SystemClock.elapsedRealtime(), eligible, attempt.tracker.rendered,
+                    player.isPlaying, position)?.let { model.reportPlaybackFailure(attempt, it) }
             }
         }
         detach = {

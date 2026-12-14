@@ -32,6 +32,7 @@ import com.streamflixreborn.streamflix.utils.SubDL
 class PlayerViewModel(
     videoType: Video.Type,
     id: String,
+    internal val deadlines: Deadlines = Deadlines(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<State>(State.LoadingServers)
@@ -239,7 +240,9 @@ class PlayerViewModel(
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
 
             try {
-                val original = server.video?.takeIf { server.fresh() } ?: provider.getVideo(server)
+                val original = server.video?.takeIf { server.fresh() }
+                    ?: kotlinx.coroutines.withTimeoutOrNull(35_000L) { provider.getVideo(server) }
+                    ?: throw java.net.SocketTimeoutException("Resolution deadline")
                 val video = original.withSubtitleChoice(subtitleName, provider.language, disableAutoSubtitles)
                 if (video.source.isEmpty()) throw Exception("No source found")
 

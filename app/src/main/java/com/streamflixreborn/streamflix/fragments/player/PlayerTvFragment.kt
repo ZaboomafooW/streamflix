@@ -434,6 +434,7 @@ class PlayerTvFragment : Fragment() {
 
                         is PlayerViewModel.State.FailedLoadingVideo -> {
                             playback.clear()
+                            if (playerLive) player.stop()
                             if (!viewModel.recover(state)) {
                                 if (offerVidSrcAfterFailure()) return@collect
                                 val providerName = viewModel.discoveryProvider?.name ?: ""
