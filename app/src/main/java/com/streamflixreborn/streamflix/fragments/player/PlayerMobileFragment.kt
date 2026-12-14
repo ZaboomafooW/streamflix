@@ -1062,7 +1062,7 @@ class PlayerMobileFragment : Fragment() {
                 startActivity(Intent.createChooser(intent, getString(R.string.player_external_player_title)))
             }
         }
-        playback.attach(player, viewModel, server, object : Player.Listener {
+        playback.attach(player, viewLifecycleOwner, viewModel, server, object : Player.Listener {
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
                     (0 until group.length).map { index ->
@@ -1076,12 +1076,8 @@ class PlayerMobileFragment : Fragment() {
                 }
             }
 
-            override fun onRenderedFirstFrame() {
-                viewModel.firstFrame(server)
-            }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                viewModel.playing(server, isPlaying)
                 super.onIsPlayingChanged(isPlaying)
                 binding.pvPlayer.keepScreenOn = isPlaying || UserPreferences.keepScreenOnWhenPaused
 
@@ -1173,12 +1169,7 @@ class PlayerMobileFragment : Fragment() {
                 }
             }
 
-            override fun onPlayerError(error: PlaybackException) {
-                super.onPlayerError(error)
-                Log.e("PlayerMobileFragment", "playback failed code=${error.errorCode}")
-                
-                viewModel.reportPlaybackFailure(server, error)
-            }
+
         })
 
         if (currentPosition == 0L) {

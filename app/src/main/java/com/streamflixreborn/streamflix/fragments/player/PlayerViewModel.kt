@@ -2,6 +2,8 @@ package com.streamflixreborn.streamflix.fragments.player
 
 import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.utils.ServerAvailability
+import com.streamflixreborn.streamflix.utils.Outcome
+import com.streamflixreborn.streamflix.utils.fresh
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
@@ -101,15 +103,15 @@ class PlayerViewModel(
     }
 
     private var discoveryStarted = 0L
-    internal class Attempt(val state: State.SuccessLoadingVideo)
+    internal class Attempt(val state: State.SuccessLoadingVideo) {
+        val tracker = PlaybackConfirmationTracker()
+        val server get() = state.server
+    }
     private var activeAttempt: Attempt? = null
 
     internal fun beginAttempt(server: Video.Server): Attempt? {
         val state = _state.value as? State.SuccessLoadingVideo ?: return null
         if (state.server !== server) return null
-        rendered = false
-        confirmationJob?.cancel()
-        confirmation.reset()
         return Attempt(state).also { activeAttempt = it }
     }
 
@@ -118,17 +120,26 @@ class PlayerViewModel(
     internal fun endAttempt(attempt: Attempt) {
         if (activeAttempt !== attempt) return
         activeAttempt = null
-        confirmationJob?.cancel()
     }
 
-    private var rendered = false
-
-    fun firstFrame(server: Video.Server) {
-        if (rendered || (_state.value as? State.SuccessLoadingVideo)?.server !== server) return
-        rendered = true
+    internal fun firstFrame(attempt: Attempt) {
+        if (!owns(attempt) || attempt.tracker.rendered) return
+        attempt.tracker.firstFrame()
+        ServerAvailability.outcome(attempt.server, Outcome.RENDERING)
         if (Log.isLoggable("Playback", Log.DEBUG)) {
             Log.d("Playback", "event=first_frame elapsedMs=${android.os.SystemClock.elapsedRealtime() - discoveryStarted}")
         }
+    }
+
+    internal fun observe(attempt: Attempt, playing: Boolean, position: Long) {
+        if (owns(attempt) && attempt.tracker.sample(playing, position)) {
+            ServerAvailability.outcome(attempt.server, Outcome.CONFIRMED)
+        }
+    }
+
+    internal fun completed(attempt: Attempt) {
+        if (owns(attempt) && attempt.tracker.rendered)
+            ServerAvailability.outcome(attempt.server, Outcome.COMPLETED)
     }
 
     private var subtitleSearch: Job? = null
@@ -147,7 +158,6 @@ class PlayerViewModel(
         discoveryStarted = android.os.SystemClock.elapsedRealtime()
         val session = requests.beginDiscovery()
         discovery?.cancel()
-        confirmationJob?.cancel()
         videoRequest?.cancel()
         failedServers.clear()
         discoveryFinished.value = false
@@ -178,24 +188,10 @@ class PlayerViewModel(
         }
     }
 
-    private val confirmation = PlaybackConfirmationTracker()
-    private var confirmationJob: Job? = null
 
     init {
         getServers(videoType, id)
         getSubtitles(videoType)
-    }
-
-    fun playing(server: Video.Server, active: Boolean) {
-        val current = _state.value as? State.SuccessLoadingVideo ?: return
-        if (current.server !== server) return
-        confirmationJob?.cancel()
-        confirmation.sample(active)
-        if (active) confirmationJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(10_000L)
-            if (_state.value === current && confirmation.sample(true) && Log.isLoggable("Playback", Log.DEBUG))
-                Log.d("Playback", "event=confirmed")
-        }
     }
 
     suspend fun recover(failure: State.FailedLoadingVideo): Boolean {
@@ -222,9 +218,10 @@ class PlayerViewModel(
         return if (_state.value === failure) _availableServers.value.firstOrNull() else null
     }
 
-    fun reportPlaybackFailure(server: Video.Server, error: Exception) {
-        val state = _state.value as? State.SuccessLoadingVideo ?: return
-        if (state.server !== server) return
+    internal fun reportPlaybackFailure(attempt: Attempt, error: Exception) {
+        if (!owns(attempt)) return
+        val server = attempt.server
+        ServerAvailability.outcome(server, Outcome.FAILED)
         _state.value = State.FailedLoadingVideo(error, server)
     }
 
@@ -236,16 +233,13 @@ class PlayerViewModel(
         if (server in failedServers) return
         if ((_state.value as? State.LoadingVideo)?.server === server) return
         videoRequest?.cancel()
-        confirmationJob?.cancel()
-        rendered = false
-        confirmation.reset()
         val resolution = requests.beginResolution()
         val loading = State.LoadingVideo(server)
         _state.value = loading
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
 
             try {
-                val original = server.video ?: provider.getVideo(server)
+                val original = server.video?.takeIf { server.fresh() } ?: provider.getVideo(server)
                 val video = original.withSubtitleChoice(subtitleName, provider.language, disableAutoSubtitles)
                 if (video.source.isEmpty()) throw Exception("No source found")
 

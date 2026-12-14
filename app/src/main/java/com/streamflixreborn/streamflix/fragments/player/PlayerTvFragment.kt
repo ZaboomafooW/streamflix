@@ -1237,7 +1237,7 @@ class PlayerTvFragment : Fragment() {
                 }
             }
 
-            playback.attach(player, viewModel, server, object : Player.Listener {
+            playback.attach(player, viewLifecycleOwner, viewModel, server, object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     super.onPlaybackStateChanged(playbackState)
 
@@ -1278,12 +1278,8 @@ class PlayerTvFragment : Fragment() {
                     updatePlayerScale()
                 }
 
-                override fun onRenderedFirstFrame() {
-                    viewModel.firstFrame(server)
-                }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                viewModel.playing(server, isPlaying)
                     binding.pvPlayer.keepScreenOn = isPlaying
 
                     if (isPlaying) {
@@ -1377,12 +1373,7 @@ class PlayerTvFragment : Fragment() {
                     }
                 }
 
-                override fun onPlayerError(error: PlaybackException) {
-                    super.onPlayerError(error)
-                    Log.e("PlayerTvFragment", "playback failed code=${error.errorCode}")
 
-                    viewModel.reportPlaybackFailure(server, error)
-                }
             })
 
             if (arguments?.getBoolean("restartFromBeginning") == true) {

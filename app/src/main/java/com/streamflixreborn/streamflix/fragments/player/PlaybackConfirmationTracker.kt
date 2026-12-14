@@ -1,37 +1,37 @@
 package com.streamflixreborn.streamflix.fragments.player
 
+/** Count only observed, contiguous video progression. Discontinuities break the window. */
 internal class PlaybackConfirmationTracker(
     private val thresholdMs: Long = 10_000L,
     private val monotonicNowMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
-    private var playingSinceMs: Long? = null
-    private var confirmed = false
+    var rendered = false
+        private set
+    var confirmed = false
+        private set
+    private var since: Long? = null
+    private var startPosition = 0L
+    private var previous = 0L
 
-    fun sample(isPlaying: Boolean): Boolean {
-        if (confirmed) return false
+    fun firstFrame() { rendered = true }
+
+    fun sample(isPlaying: Boolean, position: Long): Boolean {
+        if (confirmed || !rendered) return false
         if (!isPlaying) {
-            playingSinceMs = null
+            positionDiscontinuity()
             return false
         }
-
-        val nowMs = monotonicNowMs()
-        val startedMs = playingSinceMs
-        if (startedMs == null) {
-            playingSinceMs = nowMs
-            return false
+        val now = monotonicNowMs()
+        val start = since
+        if (start == null || position <= previous) {
+            since = now
+            startPosition = position
         }
-        if (nowMs - startedMs < thresholdMs) return false
-
+        previous = position
+        if (now - (since ?: now) < thresholdMs || position - startPosition < thresholdMs / 4) return false
         confirmed = true
         return true
     }
 
-    fun positionDiscontinuity() {
-        playingSinceMs = null
-    }
-
-    fun reset() {
-        playingSinceMs = null
-        confirmed = false
-    }
+    fun positionDiscontinuity() { since = null }
 }

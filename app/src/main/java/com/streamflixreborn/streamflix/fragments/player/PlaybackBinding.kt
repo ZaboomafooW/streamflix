@@ -1,6 +1,11 @@
 package com.streamflixreborn.streamflix.fragments.player
 
 import androidx.media3.common.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.streamflixreborn.streamflix.models.Video
 
 /** Main-thread ownership. Each installation captures a distinct generation, even for subtitle reloads. */
@@ -26,15 +31,17 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
         install()
     }
 
-    fun attach(player: Player, model: PlayerViewModel, server: Video.Server, events: Player.Listener) {
+    fun attach(player: Player, owner: LifecycleOwner, model: PlayerViewModel, server: Video.Server, events: Player.Listener) {
         clear()
         val attempt = model.beginAttempt(server) ?: return
         fun owns() = model.owns(attempt)
         valid = ::owns
-        reinstall = { attach(player, model, server, events) }
+        reinstall = { attach(player, owner, model, server, events) }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (owns()) events.onPlaybackStateChanged(playbackState)
+                if (!owns()) return
+                if (playbackState == Player.STATE_ENDED) model.completed(attempt)
+                events.onPlaybackStateChanged(playbackState)
             }
             override fun onTracksChanged(tracks: Tracks) {
                 if (owns()) events.onTracksChanged(tracks)
@@ -43,16 +50,30 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 if (owns()) events.onVideoSizeChanged(videoSize)
             }
             override fun onRenderedFirstFrame() {
-                if (owns()) events.onRenderedFirstFrame()
+                model.firstFrame(attempt)
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (owns()) events.onIsPlayingChanged(isPlaying)
+                if (!owns()) return
+                if (!isPlaying) attempt.tracker.positionDiscontinuity()
+                events.onIsPlayingChanged(isPlaying)
+            }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (owns()) attempt.tracker.positionDiscontinuity()
             }
             override fun onPlayerError(error: PlaybackException) {
-                if (owns()) events.onPlayerError(error)
+                model.reportPlaybackFailure(attempt, error)
+            }
+        }
+        val monitor = owner.lifecycleScope.launch {
+            while (owns()) {
+                delay(250)
+                if (!owns()) break
+                val foreground = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                model.observe(attempt, foreground && player.isPlaying, player.currentPosition)
             }
         }
         detach = {
+            monitor.cancel()
             model.endAttempt(attempt)
             player.removeListener(listener)
             stopProgress()

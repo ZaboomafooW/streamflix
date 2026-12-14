@@ -38,7 +38,7 @@ object ServerAvailability {
                       val error: Exception? = null, val failures: List<Failure> = emptyList(), val confirmedMissing: Boolean = false)
 
     private data class Key(val provider: Any, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
-    private data class Session(val key: Key, val completed: Long, val result: MutableStateFlow<Result>, val job: Job)
+    private data class Session(val key: Key, val result: MutableStateFlow<Result>, val job: Job)
 
     private const val EXTRACTION_TIMEOUT_MS = 35_000L
     private const val PRELOAD_TIMEOUT_MS = 15_000L
@@ -75,6 +75,25 @@ object ServerAvailability {
     private val cache = LinkedHashMap<Key, Session>(4, 0.75f, true)
     private val discoverySlots = Semaphore(3)
 
+    @Synchronized internal fun outcome(server: Video.Server, value: Outcome) {
+        val candidate = server.candidate ?: return
+        candidate.record(value)
+        if (value != Outcome.FAILED) return
+        // Reference identity guards a newer resolution with identical descriptor fields.
+        (active.values + cache.values).forEach { session ->
+            session.result.update { state ->
+                if (state.servers.none { it === server }) state
+                else state.copy(servers = state.servers.filterNot { it === server })
+            }
+        }
+        cache.entries.removeAll { it.value.result.value.servers.isEmpty() }
+    }
+
+    private fun Session.prune(): StateFlow<Result> {
+        result.update { state -> state.copy(servers = state.servers.filter { it.fresh() }) }
+        return result
+    }
+
     @Synchronized fun invalidate() {
         cache.clear()
         val obsolete = active.values.toList()
@@ -86,9 +105,9 @@ object ServerAvailability {
     fun prefetch(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false): StateFlow<Result> {
         val episode = videoType as? Video.Type.Episode
         val key = Key(if (provider is TmdbProvider) provider.name else provider, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
-        active[key]?.let { return it.result }
+        active[key]?.let { return it.prune() }
         cache[key]?.let {
-            if (!refresh && System.nanoTime() / 1_000_000L - it.completed < 60_000L) return it.result
+            if (!refresh && it.prune().value.servers.isNotEmpty()) return it.result
             cache.remove(key)
         }
         if (active.size >= 8) {
@@ -151,6 +170,7 @@ object ServerAvailability {
                             if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
                             attempted = true
                             launch {
+                                val candidateState = PlaybackCandidate(index)
                                 val video = slots.withPermit {
                                     try {
                                         withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
@@ -166,6 +186,7 @@ object ServerAvailability {
                                     }
                                 } ?: return@launch
 
+                                candidateState.resolved(monotonicMs())
                                 if (video.source.isBlank()) {
                                     record(index, "extraction", IllegalArgumentException())
                                     return@launch
@@ -177,7 +198,11 @@ object ServerAvailability {
                                 }
                                 if (working != null) {
                                     if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index validated")
-                                    val checked = server.copy(name = label).also { it.video = working }
+                                    candidateState.record(Outcome.PREPARED)
+                                    val checked = server.copy(name = label).also {
+                                        it.video = working
+                                        it.candidate = candidateState
+                                    }
                                     result.update { it.copy(servers = it.servers + checked) }
                                 }
                             }
@@ -204,7 +229,7 @@ object ServerAvailability {
             }
         }
         }
-        val session = Session(key, 0L, result, job)
+        val session = Session(key, result, job)
         active[key] = session
         job.invokeOnCompletion { cause ->
             if (cause != null) result.update { if (it.finished) it else it.copy(finished = true,
@@ -213,7 +238,7 @@ object ServerAvailability {
                 if (active[key] === session) {
                     active.remove(key)
                     if (cause == null && provider is TmdbProvider && result.value.error == null && result.value.servers.isNotEmpty()) {
-                        cache[key] = session.copy(completed = System.nanoTime() / 1_000_000L)
+                        cache[key] = session
                         if (cache.size > 4) cache.remove(cache.keys.first())
                     }
                 }

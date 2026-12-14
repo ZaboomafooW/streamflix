@@ -11,13 +11,14 @@ class PlaybackConfirmationTrackerTest {
             thresholdMs = 10_000L,
             monotonicNowMs = { nowMs },
         )
+        tracker.firstFrame()
 
-        assertFalse(tracker.sample(isPlaying = true))
+        assertFalse(tracker.sample(true, nowMs))
         nowMs = 10_999L
-        assertFalse(tracker.sample(isPlaying = true))
+        assertFalse(tracker.sample(true, nowMs))
         nowMs = 11_000L
-        assertTrue(tracker.sample(isPlaying = true))
-        assertFalse(tracker.sample(isPlaying = true))
+        assertTrue(tracker.sample(true, nowMs))
+        assertFalse(tracker.sample(true, nowMs))
     }
 
     @Test fun `pause and position discontinuity require a fresh continuous interval`() {
@@ -26,21 +27,22 @@ class PlaybackConfirmationTrackerTest {
             thresholdMs = 10_000L,
             monotonicNowMs = { nowMs },
         )
+        tracker.firstFrame()
 
-        assertFalse(tracker.sample(isPlaying = true))
+        assertFalse(tracker.sample(true, nowMs))
         nowMs = 9_000L
-        assertFalse(tracker.sample(isPlaying = false))
+        assertFalse(tracker.sample(false, nowMs))
         nowMs = 60_000L // A large seek/timeline jump must be irrelevant to confirmation.
-        assertFalse(tracker.sample(isPlaying = true))
+        assertFalse(tracker.sample(true, nowMs))
         nowMs = 69_999L
-        assertFalse(tracker.sample(isPlaying = true))
+        assertFalse(tracker.sample(true, nowMs))
 
         tracker.positionDiscontinuity()
         nowMs = 70_000L
-        assertFalse(tracker.sample(isPlaying = true))
+        assertFalse(tracker.sample(true, nowMs))
         nowMs = 79_999L
-        assertFalse(tracker.sample(isPlaying = true))
+        assertFalse(tracker.sample(true, nowMs))
         nowMs = 80_000L
-        assertTrue(tracker.sample(isPlaying = true))
+        assertTrue(tracker.sample(true, nowMs))
     }
 }
