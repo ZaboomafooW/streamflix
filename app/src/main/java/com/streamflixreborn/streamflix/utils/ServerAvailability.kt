@@ -35,7 +35,7 @@ import kotlinx.coroutines.sync.withPermit
 
 object ServerAvailability {
     data class Result(val servers: List<Video.Server> = emptyList(), val finished: Boolean = false,
-                      val error: Exception? = null, val failures: List<Failure> = emptyList())
+                      val error: Exception? = null, val failures: List<Failure> = emptyList(), val confirmedMissing: Boolean = false)
 
     private data class Key(val provider: Any, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
     private data class Session(val key: Key, val completed: Long, val result: MutableStateFlow<Result>, val job: Job)
@@ -91,8 +91,10 @@ object ServerAvailability {
         }
         val result = MutableStateFlow(Result())
         val request = requestIds.incrementAndGet()
+        val onlyMissing = java.util.concurrent.atomic.AtomicBoolean(true)
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
+            if (failure.status != 404 && failure.status != 410) onlyMissing.set(false)
             if (Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
             result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
         }
@@ -102,14 +104,21 @@ object ServerAvailability {
             try {
                 coroutineScope {
                     val seen = mutableSetOf<Pair<String, String>>()
-                    channelFlow<List<Video.Server>> {
+                    channelFlow<Pair<Provider, List<Video.Server>>> {
+                        if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
+                            launch {
+                                MatchedSources.discover(videoType, { result.value.servers.isEmpty() }) { owner, matches ->
+                                    send(owner to matches)
+                                }
+                            }
+                        }
                         val candidates = withTimeoutOrNull(60_000L) {
                             if (provider is TmdbProvider) {
-                                provider.discoverServers(id, videoType) { send(it) }
+                                provider.discoverServers(id, videoType) { send(provider to it) }
                             } else provider.getServers(id, videoType)
                         } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
-                        send(candidates)
-                    }.collect { candidates ->
+                        send(provider to candidates)
+                    }.collect { (owner, candidates) ->
                         if (provider is SerienStreamProvider && candidates.any {
                                 android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
                             }) {
@@ -117,14 +126,15 @@ object ServerAvailability {
                             return@collect
                         }
                         candidates.forEach { server ->
-                            if (!seen.add(server.id to server.name)) return@forEach
+                            val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
+                            if (!seen.add(server.id to label)) return@forEach
                             val index = seen.size
                             attempted = true
                             launch {
                                 val video = slots.withPermit {
                                     try {
                                         withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                            provider.getVideo(server)
+                                            owner.getVideo(server)
                                         }.also {
                                             if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
                                         }
@@ -146,14 +156,14 @@ object ServerAvailability {
                                     bufferSlot.withPermit { playable(candidate) { record(index, "validation", it) } }
                                 }
                                 if (working != null) {
-                                    val checked = server.copy().also { it.video = working }
+                                    val checked = server.copy(name = label).also { it.video = working }
                                     result.update { it.copy(servers = it.servers + checked) }
                                 }
                             }
                         }
                     }
                 }
-                result.update { state -> state.copy(finished = true, error = if (attempted && state.servers.isEmpty()) java.io.IOException("All playback candidates failed") else state.error) }
+                result.update { state -> state.copy(finished = true, confirmedMissing = state.servers.isEmpty() && onlyMissing.get() && (!attempted || state.failures.isNotEmpty()), error = if (attempted && state.servers.isEmpty()) java.io.IOException("All playback candidates failed") else state.error) }
             } catch (cancel: CancellationException) {
                 result.update { it.copy(finished = true, error = it.error ?: cancel) }
                 throw cancel
