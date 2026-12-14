@@ -50,6 +50,8 @@ object ServerAvailability {
         val status = causes.filterIsInstance<retrofit2.HttpException>().firstOrNull()?.code() ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val kind = when {
             causes.any { it is CancellationException } -> "cancelled"
+            causes.any { it is MissingApiConfiguration } -> "configuration"
+            causes.any { it is ProviderRateLimit } -> "rate-limit"
             status == 401 || status == 403 -> "authorization"
             status == 429 -> "rate-limit"
             status == 404 || status == 410 -> "missing"

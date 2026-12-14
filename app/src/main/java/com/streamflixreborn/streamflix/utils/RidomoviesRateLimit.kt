@@ -2,13 +2,25 @@ package com.streamflixreborn.streamflix.utils
 
 import java.util.concurrent.TimeUnit
 
+internal class ProviderRateLimit(message: String) : java.io.IOException(message)
+
+internal fun retrySeconds(value: String?, nowMillis: Long = System.currentTimeMillis()): Long? {
+    val text = value?.trim() ?: return null
+    text.toLongOrNull()?.let { return it.takeIf { n -> n > 0 } }
+    val format = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", java.util.Locale.US)
+    format.isLenient = false
+    val date = try { format.parse(text) } catch (_: java.text.ParseException) { null } ?: return null
+    val remaining = date.time - nowMillis
+    return if (remaining > 0) 1 + (remaining - 1) / 1000 else null
+}
+
 internal object RidomoviesRateLimit {
 
     private val lock = Any()
     private var blockedUntilNanos = 0L
 
     fun recordRetryAfter(value: String?, nowNanos: Long = System.nanoTime()) {
-        val seconds = value?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: return
+        val seconds = retrySeconds(value) ?: return
         val durationNanos = runCatching { TimeUnit.SECONDS.toNanos(seconds) }.getOrNull() ?: return
         val until = nowNanos + durationNanos
         if (until < nowNanos) return

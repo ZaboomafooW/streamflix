@@ -20,6 +20,20 @@ import java.lang.reflect.Type
 import java.util.Calendar
 
 
+internal class MissingApiConfiguration : java.io.IOException("Missing API configuration")
+
+internal fun configuredKey(vararg options: String): String =
+    options.map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.equals("null", true) }
+        ?: throw MissingApiConfiguration()
+
+internal fun TMDb3.Season.Detail.checkedSeason(expected: Int): TMDb3.Season.Detail {
+    val rows = episodes.orEmpty()
+    if (seasonNumber != expected || rows.any { it.seasonNumber != expected || it.id <= 0 || it.episodeNumber <= 0 } ||
+        rows.distinctBy { it.id }.size != rows.size || rows.distinctBy { it.episodeNumber }.size != rows.size
+    ) throw com.google.gson.JsonParseException("Inconsistent season identity")
+    return this
+}
+
 object TMDb3 {
     private val originalLanguages = android.util.LruCache<String, String>(512)
 
@@ -33,7 +47,7 @@ object TMDb3 {
 
 
     private const val URL = "https://api.themoviedb.org/3/"
-    private var service = ApiService.build()
+    @Volatile private var service = ApiService.build()
 
     fun rebuildService() {
         service = ApiService.build()
@@ -718,7 +732,7 @@ object TMDb3 {
                 seriesId = seriesId,
                 seasonNumber = seasonNumber,
                 params = params.filterNotNullValues(),
-            )
+            ).checkedSeason(seasonNumber)
         }
     }
 
@@ -963,7 +977,7 @@ object TMDb3 {
 
         companion object {
             fun build(): ApiService {
-                val apiKey = UserPreferences.tmdbApiKey.ifEmpty { BuildConfig.TMDB_API_KEY }
+                val overrideKey = UserPreferences.tmdbApiKey
 
                 val client = OkHttpClient.Builder().addInterceptor { chain ->
                     val original = chain.request()
@@ -971,7 +985,7 @@ object TMDb3 {
                     val requestBuilder = original.newBuilder()
                         .url(
                             original.url.newBuilder()
-                                .addQueryParameter("api_key", apiKey)
+                                .setQueryParameter("api_key", configuredKey(overrideKey, BuildConfig.TMDB_API_KEY))
                                 .build()
                         )
 

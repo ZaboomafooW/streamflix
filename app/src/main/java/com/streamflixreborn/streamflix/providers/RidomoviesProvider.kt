@@ -17,6 +17,7 @@ import com.streamflixreborn.streamflix.models.Season
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.NetworkClient
+import com.streamflixreborn.streamflix.utils.ProviderRateLimit
 import com.streamflixreborn.streamflix.utils.RidomoviesRateLimit
 import com.streamflixreborn.streamflix.utils.TmdbUtils
 import com.streamflixreborn.streamflix.utils.UserPreferences
@@ -260,7 +261,7 @@ object RidomoviesProvider : Provider {
         val showDoc = document(showUrl)
         val metadata = metadata(showDoc, "TVSeries")
 
-        val ajax = runCatching {
+        val ajax = optionalMetadata {
             val html = json(
                 seasonUrl,
                 mapOf(
@@ -270,9 +271,9 @@ object RidomoviesProvider : Provider {
                 ),
             ).string("episodesHtml")
             html?.takeIf { it.isNotBlank() }?.let { Jsoup.parse(it, showUrl) }
-        }.getOrNull()
+        }
 
-        val seasonDoc = ajax ?: runCatching { document(seasonUrl) }.getOrDefault(showDoc)
+        val seasonDoc = ajax ?: optionalMetadata { document(seasonUrl) } ?: showDoc
         var resolvedEpisodes = episodes(seasonDoc, slug, season) { number ->
             cachedEpisodePoster(slug, season, number)
         }
@@ -360,7 +361,7 @@ object RidomoviesProvider : Provider {
 
     private suspend fun text(url: String, extraHeaders: Map<String, String>): String {
         if (RidomoviesRateLimit.remainingCooldownNanos() > 0L) {
-            throw Exception(RidomoviesRateLimit.message())
+            throw ProviderRateLimit(RidomoviesRateLimit.message())
         }
 
         val headers = linkedMapOf(
@@ -388,7 +389,7 @@ object RidomoviesProvider : Provider {
 
     private fun rateLimit(response: retrofit2.Response<ResponseBody>): Exception {
         RidomoviesRateLimit.recordRetryAfter(response.headers()["Retry-After"])
-        return Exception(RidomoviesRateLimit.message())
+        return ProviderRateLimit(RidomoviesRateLimit.message())
     }
 
     private fun responseBody(response: retrofit2.Response<ResponseBody>) =
@@ -589,19 +590,19 @@ object RidomoviesProvider : Provider {
         if (!UserPreferences.enableTmdb || title.isBlank()) return null
 
         val url = apiUrl("api/search", "q" to title, "lang" to "en", "limit" to "32")
-        val row = runCatching {
+        val match = optionalMetadata {
             json(url).array("data")
                 .mapNotNull { it.obj() }
-                .firstOrNull { candidate ->
+                .filter { candidate ->
                     candidate.string("type")?.equals(type, true) == true &&
                         listOfNotNull(
                             candidate.string("slug"),
                             candidate.string("slug_en"),
                         ).any { it.equals(slug, true) }
-                }
-        }.getOrNull() ?: return null
+                }.mapNotNull { it.int("tmdb_id") }.distinct().singleOrNull()
+        } ?: return null
 
-        return row.int("tmdb_id")?.also { rememberTmdbId(type, slug, it) }
+        return match.also { rememberTmdbId(type, slug, it) }
     }
 
     private fun item(card: Card): AppAdapter.Item = if (card.movie) movie(card) else tvShow(card)
@@ -879,4 +880,17 @@ object RidomoviesProvider : Provider {
 
     private fun JsonElement.stringValue(): String? =
         if (isJsonPrimitive) runCatching { asString }.getOrNull() else null
+}
+
+internal suspend fun <T> optionalMetadata(load: suspend () -> T): T? = try {
+    load()
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: ProviderRateLimit) {
+    throw e
+} catch (e: HttpException) {
+    if (e.code() in listOf(401, 403, 429)) throw e
+    null
+} catch (_: Exception) {
+    null
 }

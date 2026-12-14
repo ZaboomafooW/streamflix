@@ -21,6 +21,12 @@ internal object LinkedArchive {
     private val episodeCode = Regex("""(?i)(?<![a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})(?!\d)""")
     private fun key(text: String) = text.lowercase().filter(Char::isLetterOrDigit)
 
+    internal fun exactEpisode(stem: String, season: Int, episode: Int): Boolean {
+        val code = episodeCode.findAll(stem).singleOrNull() ?: return false
+        if (Regex("""(?i)^[ ._-]*(?:e[0-9]|-[ ]*[0-9])""").containsMatchIn(stem.substring(code.range.last + 1))) return false
+        return code.groupValues[1].toInt() == season && code.groupValues[2].toInt() == episode
+    }
+
     suspend fun servers(type: Video.Type): List<Video.Server> {
         val entity = when (type) {
             is Video.Type.Movie -> TMDb3.Movies.details(type.id.toIntOrNull() ?: return emptyList(),
@@ -32,6 +38,7 @@ internal object LinkedArchive {
         val claims = service.json("https://www.wikidata.org/wiki/Special:EntityData/$entity.json")
             .getAsJsonObject("entities")?.getAsJsonObject(entity)?.getAsJsonObject("claims")
             ?.getAsJsonArray("P724") ?: return emptyList()
+        val seen = mutableSetOf<String>()
         return buildList {
             for (claim in claims) {
                 val statement = claim.asJsonObject
@@ -39,9 +46,10 @@ internal object LinkedArchive {
                 val item = statement.getAsJsonObject("mainsnak")?.getAsJsonObject("datavalue")
                     ?.get("value")?.asString ?: continue
                 if (!item.matches(Regex("[A-Za-z0-9_.-]+"))) continue
+                if (item == "." || item == ".." || !seen.add(item)) continue
+                if (seen.size > 5) break
                 val record = try { service.json("metadata/$item") }
-                    catch (_: retrofit2.HttpException) { continue }
-                    catch (_: java.io.IOException) { continue }
+                    catch (e: retrofit2.HttpException) { if (e.code() == 404 || e.code() == 410) continue else throw e }
                 if (record.getAsJsonObject("metadata")?.get("mediatype")?.asString != "movies") continue
                 for (entry in record.getAsJsonArray("files") ?: continue) {
                     val file = entry.asJsonObject.get("name")?.asString ?: continue
@@ -49,9 +57,7 @@ internal object LinkedArchive {
                     val stem = file.substringAfterLast('/').dropLast(4).removeSuffix(".ia")
                     val match = when (type) {
                         is Video.Type.Movie -> key(stem) in setOf(key(type.title), key(type.title + type.releaseDate.take(4)))
-                        is Video.Type.Episode -> episodeCode.find(stem)?.destructured?.let { (s, e) ->
-                            s.toInt() == type.season.number && e.toInt() == type.number
-                        } == true
+                        is Video.Type.Episode -> exactEpisode(stem, type.season.number, type.number)
                     }
                     if (match) {
                         val url = "https://archive.org/download/$item/${Uri.encode(file, "/")}"
