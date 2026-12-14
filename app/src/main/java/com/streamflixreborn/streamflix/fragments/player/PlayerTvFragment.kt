@@ -156,6 +156,8 @@ class PlayerTvFragment : Fragment() {
     private var zoomToast: Toast? = null
 
     private var currentVideo: Video? = null
+    private val playback = PlaybackBinding(::stopProgressHandler)
+    private var playerLive = false
     private var currentServer: Video.Server? = null
     private var waitingForBypass = false
     private var bypassDone = false
@@ -206,7 +208,7 @@ class PlayerTvFragment : Fragment() {
                     .setSelectionFlags(0)
                     .build()
             } ?: listOf()
-        player.setMediaItem(
+        playback.replaceSubtitles(player,
             MediaItem.Builder()
                 .setUri(player.currentMediaItem?.localConfiguration?.uri)
                 .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
@@ -285,7 +287,7 @@ class PlayerTvFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.availableServers.flowWithLifecycle(lifecycle, Lifecycle.State.CREATED).collect { checked ->
-                if (!::player.isInitialized || checked.any { isSerienStreamBypassUrl(it.id) }) return@collect
+                if (!playerLive || checked.any { isSerienStreamBypassUrl(it.id) }) return@collect
                 servers = checked
                 player.playlistMetadata = player.playlistMetadata.buildUpon()
                     .setMediaServers(checked.map { MediaServer(id = it.id, name = it.name) })
@@ -420,6 +422,7 @@ class PlayerTvFragment : Fragment() {
                         }
 
                         is PlayerViewModel.State.LoadingVideo -> {
+                            playback.clear()
                             binding.playbackLoading.isVisible = true
                         }
 
@@ -430,6 +433,7 @@ class PlayerTvFragment : Fragment() {
                         }
 
                         is PlayerViewModel.State.FailedLoadingVideo -> {
+                            playback.clear()
                             if (!viewModel.recover(state)) {
                                 if (offerVidSrcAfterFailure()) return@collect
                                 val providerName = viewModel.discoveryProvider?.name ?: ""
@@ -495,7 +499,7 @@ class PlayerTvFragment : Fragment() {
                                             .setSelectionFlags(0)
                                             .build()
                                     } ?: listOf()
-                                player.setMediaItem(
+                                playback.replaceSubtitles(player,
                                     MediaItem.Builder()
                                         .setUri(player.currentMediaItem?.localConfiguration?.uri)
                                         .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
@@ -545,7 +549,7 @@ class PlayerTvFragment : Fragment() {
                                             .setSelectionFlags(0)
                                             .build()
                                     } ?: listOf()
-                                player.setMediaItem(
+                                playback.replaceSubtitles(player,
                                     MediaItem.Builder()
                                         .setUri(player.currentMediaItem?.localConfiguration?.uri)
                                         .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
@@ -1083,6 +1087,7 @@ class PlayerTvFragment : Fragment() {
             startPositionMs: Long? = null,
             shouldPlay: Boolean = true,
         ) {
+            playback.clear()
             currentVideo = video
             currentServer = server
             updatePlayerHeader()
@@ -1232,7 +1237,7 @@ class PlayerTvFragment : Fragment() {
                 }
             }
 
-            player.addListener(object : Player.Listener {
+            playback.attach(player, viewModel, server, object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     super.onPlaybackStateChanged(playbackState)
 
@@ -1564,8 +1569,10 @@ class PlayerTvFragment : Fragment() {
         }
 
         private fun startProgressHandler() {
+            stopProgressHandler()
             progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
             progressRunnable = Runnable {
+                if (!playback.current) return@Runnable
                 if (player.isPlaying) {
                     val show = player.currentPosition in 3000..120000
                     showSkipIntroButton(show)
@@ -1772,6 +1779,7 @@ class PlayerTvFragment : Fragment() {
                         .build()
                 }
 
+            playerLive = true
             binding.pvPlayer.player = player
             binding.settings.seriesId = (args.videoType as? Video.Type.Episode)?.tvShow?.id
             binding.settings.player = player
@@ -1782,6 +1790,9 @@ class PlayerTvFragment : Fragment() {
         }
 
         private fun releasePlayer() {
+            if (!playerLive) return
+            playerLive = false
+            playback.clear()
             stopProgressHandler()
             binding.pvPlayer.player = null
             binding.settings.player = null
@@ -1951,6 +1962,7 @@ class PlayerTvFragment : Fragment() {
         val extraBuffering = PlayerSettingsView.Settings.ExtraBuffering.isEnabled
         currentExtraBuffering = extraBuffering
 
+        releasePlayer()
         val okHttpClient = NetworkClient.default
         httpDataSource = OkHttpDataSource.Factory(okHttpClient)
 
@@ -1967,6 +1979,7 @@ class PlayerTvFragment : Fragment() {
             }
 
         // Bind new player to UI view
+        playerLive = true
         binding.pvPlayer.player = player
         binding.settings.seriesId = (args.videoType as? Video.Type.Episode)?.tvShow?.id
         binding.settings.player = player

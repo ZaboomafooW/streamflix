@@ -136,6 +136,8 @@ class PlayerMobileFragment : Fragment() {
     private var zoomToast: Toast? = null
 
     private var currentVideo: Video? = null
+    private val playback = PlaybackBinding(::stopProgressHandler)
+    private var playerLive = false
     private var currentServer: Video.Server? = null
     private var isIgnoringPip = false
     private var waitingForBypass = false
@@ -205,7 +207,7 @@ class PlayerMobileFragment : Fragment() {
                     .setSelectionFlags(0)
                     .build()
             } ?: listOf()
-        player.setMediaItem(
+        playback.replaceSubtitles(player,
             MediaItem.Builder()
                 .setUri(player.currentMediaItem?.localConfiguration?.uri)
                 .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
@@ -287,7 +289,7 @@ class PlayerMobileFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.availableServers.flowWithLifecycle(lifecycle, Lifecycle.State.CREATED).collect { checked ->
-                if (!::player.isInitialized || checked.any { isSerienStreamBypassUrl(it.id) }) return@collect
+                if (!playerLive || checked.any { isSerienStreamBypassUrl(it.id) }) return@collect
                 servers = checked
                 player.playlistMetadata = player.playlistMetadata.buildUpon()
                     .setMediaServers(checked.map { MediaServer(id = it.id, name = it.name) })
@@ -381,6 +383,7 @@ class PlayerMobileFragment : Fragment() {
                     }
 
                     is PlayerViewModel.State.LoadingVideo -> {
+                        playback.clear()
                         player.setMediaItem(
                             MediaItem.Builder()
                                 .setUri("".toUri())
@@ -400,6 +403,7 @@ class PlayerMobileFragment : Fragment() {
                     }
 
                     is PlayerViewModel.State.FailedLoadingVideo -> {
+                        playback.clear()
                         if (!viewModel.recover(state)) {
                             val providerName = viewModel.discoveryProvider?.name ?: ""
                             val isTmdb = providerName.contains("TMDb", ignoreCase = true)
@@ -450,7 +454,7 @@ class PlayerMobileFragment : Fragment() {
                                 .setSelectionFlags(0)
                                 .build()
                         } ?: listOf()
-                        player.setMediaItem(
+                        playback.replaceSubtitles(player,
                             MediaItem.Builder()
                                 .setUri(player.currentMediaItem?.localConfiguration?.uri)
                                 .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
@@ -490,7 +494,7 @@ class PlayerMobileFragment : Fragment() {
                                 .setSelectionFlags(0)
                                 .build()
                         } ?: listOf()
-                        player.setMediaItem(
+                        playback.replaceSubtitles(player,
                             MediaItem.Builder()
                                 .setUri(player.currentMediaItem?.localConfiguration?.uri)
                                 .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
@@ -560,7 +564,7 @@ class PlayerMobileFragment : Fragment() {
 
     override fun onStop() {
         super.onStop()
-        if (::player.isInitialized) {
+        if (playerLive) {
             player.pause()
         }
     }
@@ -931,6 +935,7 @@ class PlayerMobileFragment : Fragment() {
 
 
     private fun displayVideo(video: Video, server: Video.Server) {
+        playback.clear()
         currentVideo = video
         currentServer = server
         updatePlayerHeader()
@@ -1057,7 +1062,7 @@ class PlayerMobileFragment : Fragment() {
                 startActivity(Intent.createChooser(intent, getString(R.string.player_external_player_title)))
             }
         }
-        player.addListener(object : Player.Listener {
+        playback.attach(player, viewModel, server, object : Player.Listener {
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
                     (0 until group.length).map { index ->
@@ -1364,8 +1369,10 @@ class PlayerMobileFragment : Fragment() {
         UserDataCache.syncEpisodeToCache(requireContext(), provider, persistedNextEpisode)
     }
     private fun startProgressHandler() {
+        stopProgressHandler()
         progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
         progressRunnable = Runnable {
+            if (!playback.current) return@Runnable
             if (player.isPlaying) {
                 val show = player.currentPosition in 3000..120000
                 showSkipIntroButton(show)
@@ -1556,6 +1563,7 @@ class PlayerMobileFragment : Fragment() {
                     .build()
             }
 
+        playerLive = true
         binding.pvPlayer.player = player
         binding.settings.seriesId = (args.videoType as? Video.Type.Episode)?.tvShow?.id
         binding.settings.player = player
@@ -1566,6 +1574,9 @@ class PlayerMobileFragment : Fragment() {
     }
 
     private fun releasePlayer() {
+        if (!playerLive) return
+        playerLive = false
+        playback.clear()
         stopProgressHandler()
         binding.pvPlayer.player = null
         binding.settings.player = null

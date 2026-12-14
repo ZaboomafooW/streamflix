@@ -101,6 +101,26 @@ class PlayerViewModel(
     }
 
     private var discoveryStarted = 0L
+    internal class Attempt(val state: State.SuccessLoadingVideo)
+    private var activeAttempt: Attempt? = null
+
+    internal fun beginAttempt(server: Video.Server): Attempt? {
+        val state = _state.value as? State.SuccessLoadingVideo ?: return null
+        if (state.server !== server) return null
+        rendered = false
+        confirmationJob?.cancel()
+        confirmation.reset()
+        return Attempt(state).also { activeAttempt = it }
+    }
+
+    internal fun owns(attempt: Attempt) = activeAttempt === attempt && _state.value === attempt.state
+
+    internal fun endAttempt(attempt: Attempt) {
+        if (activeAttempt !== attempt) return
+        activeAttempt = null
+        confirmationJob?.cancel()
+    }
+
     private var rendered = false
 
     fun firstFrame(server: Video.Server) {
