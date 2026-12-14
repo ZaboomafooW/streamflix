@@ -1480,9 +1480,10 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private fun prefetch(type: Video.Type, id: String) =
+    private fun prefetch(type: Video.Type, id: String, playing: Boolean = false) =
         com.streamflixreborn.streamflix.utils.UserPreferences.currentProvider?.let {
-            com.streamflixreborn.streamflix.utils.ServerAvailability.prefetch(it, id, type)
+            if (playing) com.streamflixreborn.streamflix.utils.ServerAvailability.playback(it, id, type)
+            else com.streamflixreborn.streamflix.utils.ServerAvailability.prefetch(it, id, type)
         }
 
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
@@ -1494,7 +1495,7 @@ class KidFlixFragment : Fragment() {
         request {
             try {
                 val id = if (type is Video.Type.Episode) type.id else title.id.toString()
-                val result = prefetch(type, id)?.first { it.finished || it.servers.isNotEmpty() }
+                val result = prefetch(type, id, playing = true)?.first { it.finished || it.servers.isNotEmpty() }
                 if (busyPanel !== panel || model.isHidden(title.key)) return@request
                 model.recordAvailability(title, type, result)
                 val server = result?.servers?.firstOrNull()

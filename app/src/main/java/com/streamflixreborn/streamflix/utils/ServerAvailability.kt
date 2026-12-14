@@ -1,6 +1,9 @@
 package com.streamflixreborn.streamflix.utils
 
-import android.os.SystemClock
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
@@ -38,7 +41,32 @@ object ServerAvailability {
                       val error: Exception? = null, val failures: List<Failure> = emptyList(), val confirmedMissing: Boolean = false)
 
     private data class Key(val provider: Any, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
-    private data class Session(val key: Key, val result: MutableStateFlow<Result>, val job: Job)
+    private class Session(val key: Key, val result: MutableStateFlow<Result>, val job: Job) {
+        var players = 0
+        var promoted = false
+        val idle get() = players == 0 && result.subscriptionCount.value == 0
+    }
+
+    internal data class Budget(val totalMs: Long = 90_000, val speculativeMs: Long = 12_000, val handoffMs: Long = 2_000)
+    internal var budget = Budget()
+    internal data class Timing(val request: Long, val candidate: Int, val stage: String, val queuedUs: Long, val executionUs: Long)
+    @Volatile internal var timings: ((Timing) -> Unit)? = null
+
+    private suspend inline fun <T> Semaphore.measure(request: Long, index: Int, stage: String, block: () -> T): T {
+        val queued = System.nanoTime()
+        var started = 0L
+        try {
+            return withPermit {
+                started = System.nanoTime()
+                block()
+            }
+        } finally {
+            val end = System.nanoTime()
+            val start = if (started == 0L) end else started
+            val sample = Timing(request, index, stage, (start - queued) / 1000, (end - start) / 1000)
+            timings?.invoke(sample)
+        }
+    }
 
     private const val EXTRACTION_TIMEOUT_MS = 35_000L
     private const val PRELOAD_TIMEOUT_MS = 15_000L
@@ -98,7 +126,39 @@ object ServerAvailability {
         cache.clear()
         val obsolete = active.values.toList()
         active.clear()
-        obsolete.forEach { it.job.cancel() }
+        obsolete.forEach { terminate(it, CancellationException("Provider invalidated")) }
+    }
+
+    private fun terminate(session: Session, error: Exception) {
+        if (active[session.key] === session) active.remove(session.key)
+        session.result.update {
+            if (it.finished) it else it.copy(finished = true, error = error,
+                servers = if (error is CancellationException) emptyList() else it.servers)
+        }
+        session.job.cancel()
+    }
+
+    /** Acquire before collecting. A KidFlix preflight may release just before the fragment joins. */
+    fun playback(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false) = flow {
+        val (result, lease) = synchronized(this@ServerAvailability) {
+            val result = prefetch(provider, id, videoType, refresh)
+            val lease = active.values.firstOrNull { it.result === result }
+            if (lease != null) {
+                lease.players++
+                lease.promoted = true
+                if (active.size > 2) {
+                    active.values.filter { it !== lease && it.idle && !it.promoted }.forEach {
+                        terminate(it, CancellationException("Playback priority"))
+                    }
+                }
+            }
+            result to lease
+        }
+        try {
+            emitAll(result)
+        } finally {
+            synchronized(this@ServerAvailability) { if (lease != null) lease.players-- }
+        }
     }
 
     @Synchronized
@@ -111,10 +171,9 @@ object ServerAvailability {
             cache.remove(key)
         }
         if (active.size >= 8) {
-            val idle = active.values.firstOrNull { it.result.subscriptionCount.value == 0 }
+            val idle = active.values.firstOrNull { it.idle && !it.promoted }
                 ?: return MutableStateFlow(Result(finished = true, error = java.io.IOException("Discovery busy")))
-            active.remove(idle.key)
-            idle.job.cancel()
+            terminate(idle, CancellationException("Capacity"))
         }
         val result = MutableStateFlow(Result())
         val request = requestIds.incrementAndGet()
@@ -126,112 +185,133 @@ object ServerAvailability {
             result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
         }
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            discoverySlots.withPermit {
-            var attempted = false
-            try {
-                coroutineScope {
-                    val seen = mutableSetOf<Triple<String, String, String>>()
-                    channelFlow<Pair<Provider, List<Video.Server>>> {
-                        if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
-                            launch {
-                                MatchedSources.discover(videoType, { result.value.servers.isEmpty() }, { record(0, "fallback", it) }) { owner, matches ->
-                                    send(owner to matches)
+            discoverySlots.measure(request, 0, "session") {
+                var attempted = false
+                try {
+                    coroutineScope {
+                        val seen = mutableSetOf<Triple<String, String, String>>()
+                        channelFlow<Pair<Provider, List<Video.Server>>> {
+                            if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
+                                launch {
+                                    MatchedSources.discover(videoType, { result.value.servers.isEmpty() }, { record(0, "fallback", it) }) { owner, matches ->
+                                        send(owner to matches)
+                                    }
                                 }
                             }
-                        }
-                        // A primary lookup failure must not cancel fallback discovery or validation
-                        // of an already published batch.
-                        try {
-                            val candidates = withTimeoutOrNull(60_000L) {
-                                if (provider is TmdbProvider) {
-                                    provider.discoverServers(id, videoType, { record(0, "discovery", it) }) { send(provider to it) }
-                                } else provider.getServers(id, videoType)
-                            } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
-                            send(provider to candidates)
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (error: Exception) {
-                            if (provider !is TmdbProvider || com.streamflixreborn.streamflix.BuildConfig.FLAVOR != "kidflix") throw error
-                            record(0, "discovery", error)
-                            onlyMissing.set(false)
-                            result.update { it.copy(error = error) }
-                        }
-                    }.collect { (owner, candidates) ->
-                        if (provider is SerienStreamProvider && candidates.any {
-                                android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
-                            }) {
-                            result.value = Result(candidates, finished = true)
-                            return@collect
-                        }
-                        candidates.forEach { server ->
-                            val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
-                            if (!seen.add(Triple(server.id, label, server.src))) return@forEach
-                            val index = seen.size
-                            if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
-                            attempted = true
-                            launch {
-                                val candidateState = PlaybackCandidate(index)
-                                val video = slots.withPermit {
-                                    try {
-                                        withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                            owner.getVideo(server)
-                                        }.also {
-                                            if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
+                            // A primary lookup failure must not cancel fallback discovery or validation
+                            // of an already published batch.
+                            try {
+                                val candidates = withTimeoutOrNull(60_000L) {
+                                    if (provider is TmdbProvider) {
+                                        provider.discoverServers(id, videoType, { record(0, "discovery", it) }) { send(provider to it) }
+                                    } else provider.getServers(id, videoType)
+                                } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
+                                send(provider to candidates)
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (error: Exception) {
+                                if (provider !is TmdbProvider || com.streamflixreborn.streamflix.BuildConfig.FLAVOR != "kidflix") throw error
+                                record(0, "discovery", error)
+                                onlyMissing.set(false)
+                                result.update { if (it.finished) it else it.copy(error = error) }
+                            }
+                        }.collect { (owner, candidates) ->
+                            if (provider is SerienStreamProvider && candidates.any {
+                                    android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
+                                }) {
+                                result.update { if (it.finished) it else Result(candidates, finished = true) }
+                                return@collect
+                            }
+                            candidates.forEach { server ->
+                                val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
+                                if (!seen.add(Triple(server.id, label, server.src))) return@forEach
+                                val index = seen.size
+                                if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
+                                attempted = true
+                                launch {
+                                    val candidateState = PlaybackCandidate(index)
+                                    val video = slots.measure(request, index, "resolution") {
+                                        try {
+                                            withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
+                                                owner.getVideo(server)
+                                            }.also {
+                                                if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
+                                            }
+                                        } catch (cancel: CancellationException) {
+                                            throw cancel
+                                        } catch (error: Exception) {
+                                            record(index, "extraction", error)
+                                            null
                                         }
-                                    } catch (cancel: CancellationException) {
-                                        throw cancel
-                                    } catch (error: Exception) {
-                                        record(index, "extraction", error)
-                                        null
-                                    }
-                                } ?: return@launch
+                                    } ?: return@launch
 
-                                candidateState.resolved(monotonicMs())
-                                if (video.source.isBlank()) {
-                                    record(index, "extraction", IllegalArgumentException())
-                                    return@launch
-                                }
-
-                                val sources = sequenceOf(video) + video.alternateSources.asSequence()
-                                val working = sources.firstOrNull { candidate ->
-                                    bufferSlot.withPermit { playable(candidate) { record(index, "validation", it) } }
-                                }
-                                if (working != null) {
-                                    if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index validated")
-                                    candidateState.record(Outcome.PREPARED)
-                                    val checked = server.copy(name = label).also {
-                                        it.video = working
-                                        it.candidate = candidateState
+                                    candidateState.resolved(monotonicMs())
+                                    if (video.source.isBlank()) {
+                                        record(index, "extraction", IllegalArgumentException())
+                                        return@launch
                                     }
-                                    result.update { it.copy(servers = it.servers + checked) }
+
+                                    val sources = sequenceOf(video) + video.alternateSources.asSequence()
+                                    val working = sources.firstOrNull { candidate ->
+                                        bufferSlot.measure(request, index, "validation") { playable(candidate) { record(index, "validation", it) } }
+                                    }
+                                    if (working != null) {
+                                        if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index validated")
+                                        candidateState.record(Outcome.PREPARED)
+                                        val checked = server.copy(name = label).also {
+                                            it.video = working
+                                            it.candidate = candidateState
+                                        }
+                                        result.update { if (it.finished) it else it.copy(servers = it.servers + checked) }
+                                    }
                                 }
                             }
                         }
                     }
+                    result.update { state ->
+                        if (state.finished) state else state.copy(
+                            finished = true,
+                            confirmedMissing = state.servers.isEmpty() && onlyMissing.get() && (!attempted || state.failures.isNotEmpty()),
+                            error = when {
+                                state.servers.isNotEmpty() -> null
+                                attempted -> java.io.IOException("All playback candidates failed")
+                                else -> state.error
+                            }
+                        )
+                    }
+                } catch (cancel: CancellationException) {
+                    result.update { if (it.finished) it else it.copy(finished = true, error = it.error ?: cancel) }
+                    throw cancel
+                } catch (error: Exception) {
+                    record(0, "discovery", error)
+                    result.update { if (it.finished) it else it.copy(finished = true, error = error) }
                 }
-                result.update { state ->
-                    state.copy(
-                        finished = true,
-                        confirmedMissing = state.servers.isEmpty() && onlyMissing.get() && (!attempted || state.failures.isNotEmpty()),
-                        error = when {
-                            state.servers.isNotEmpty() -> null
-                            attempted -> java.io.IOException("All playback candidates failed")
-                            else -> state.error
-                        }
-                    )
-                }
-            } catch (cancel: CancellationException) {
-                result.update { it.copy(finished = true, error = it.error ?: cancel) }
-                throw cancel
-            } catch (error: Exception) {
-                record(0, "discovery", error)
-                result.update { it.copy(finished = true, error = error) }
             }
-        }
         }
         val session = Session(key, result, job)
         active[key] = session
+        val limits = budget
+        // A separate timer publishes the terminal result even when a provider blocks cancellation.
+        val deadline = scope.launch {
+            delay(limits.totalMs)
+            synchronized(this@ServerAvailability) {
+                if (active[key] === session) terminate(session, java.net.SocketTimeoutException("Discovery budget"))
+            }
+        }
+        val ownership = scope.launch {
+            result.subscriptionCount.collectLatest { count ->
+                if (count != 0) return@collectLatest
+                val promoted = synchronized(this@ServerAvailability) { session.promoted }
+                delay(if (promoted) limits.handoffMs else limits.speculativeMs)
+                synchronized(this@ServerAvailability) {
+                    if (active[key] === session && session.idle)
+                        terminate(session, CancellationException("Unobserved discovery"))
+                }
+            }
+        }
         job.invokeOnCompletion { cause ->
+            deadline.cancel()
+            ownership.cancel()
             if (cause != null) result.update { if (it.finished) it else it.copy(finished = true,
                 error = cause as? Exception ?: java.io.IOException("Discovery stopped")) }
             synchronized(this@ServerAvailability) {

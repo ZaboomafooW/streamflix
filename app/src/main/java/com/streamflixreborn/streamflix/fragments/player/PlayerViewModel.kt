@@ -172,7 +172,7 @@ class PlayerViewModel(
         }
         discovery = viewModelScope.launch {
             var started = false
-            ServerAvailability.prefetch(provider, id, videoType, refresh).collect { result ->
+            ServerAvailability.playback(provider, id, videoType, refresh).collect { result ->
                 requests.runIfCurrent(session) {
                     val available = result.servers.filterNot { it in failedServers }
                     _availableServers.value = available
