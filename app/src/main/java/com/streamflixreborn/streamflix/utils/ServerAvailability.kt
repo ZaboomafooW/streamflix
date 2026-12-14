@@ -37,8 +37,22 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 object ServerAvailability {
+    enum class Availability { SEARCHING, PREPARED, NO_ELIGIBLE_MEDIA, TEMPORARY_FAILURE, CANCELLED, PLAYBACK_FAILED, CATALOG_ABSENT }
+
     data class Result(val servers: List<Video.Server> = emptyList(), val finished: Boolean = false,
-                      val error: Exception? = null, val failures: List<Failure> = emptyList(), val confirmedMissing: Boolean = false)
+                      val error: Exception? = null, val failures: List<Failure> = emptyList(), val playbackFailed: Boolean = false,
+                      val catalogAbsent: Boolean = false) {
+        val availability get() = when {
+            error is CancellationException -> Availability.CANCELLED
+            servers.isNotEmpty() -> Availability.PREPARED
+            !finished -> Availability.SEARCHING
+            playbackFailed -> Availability.PLAYBACK_FAILED
+            error != null || failures.isNotEmpty() -> Availability.TEMPORARY_FAILURE
+            catalogAbsent -> Availability.CATALOG_ABSENT
+            else -> Availability.NO_ELIGIBLE_MEDIA
+        }
+        val confirmedMissing get() = availability == Availability.CATALOG_ABSENT
+    }
 
     private data class Key(val provider: Any, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
     private class Session(val key: Key, val result: MutableStateFlow<Result>, val job: Job) {
@@ -111,7 +125,7 @@ object ServerAvailability {
         (active.values + cache.values).forEach { session ->
             session.result.update { state ->
                 if (state.servers.none { it === server }) state
-                else state.copy(servers = state.servers.filterNot { it === server })
+                else state.copy(playbackFailed = true, servers = state.servers.filterNot { it === server })
             }
         }
         cache.entries.removeAll { it.value.result.value.servers.isEmpty() }
@@ -177,10 +191,8 @@ object ServerAvailability {
         }
         val result = MutableStateFlow(Result())
         val request = requestIds.incrementAndGet()
-        val onlyMissing = java.util.concurrent.atomic.AtomicBoolean(true)
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
-            if (failure.kind != "missing" || stage != "extraction") onlyMissing.set(false)
             if (Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
             result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
         }
@@ -189,7 +201,7 @@ object ServerAvailability {
                 var attempted = false
                 try {
                     coroutineScope {
-                        val seen = mutableSetOf<Triple<String, String, String>>()
+                        val seen = mutableSetOf<String>()
                         channelFlow<Pair<Provider, List<Video.Server>>> {
                             if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
                                 launch {
@@ -212,7 +224,6 @@ object ServerAvailability {
                             } catch (error: Exception) {
                                 if (provider !is TmdbProvider || com.streamflixreborn.streamflix.BuildConfig.FLAVOR != "kidflix") throw error
                                 record(0, "discovery", error)
-                                onlyMissing.set(false)
                                 result.update { if (it.finished) it else it.copy(error = error) }
                             }
                         }.collect { (owner, candidates) ->
@@ -224,12 +235,13 @@ object ServerAvailability {
                             }
                             candidates.forEach { server ->
                                 val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
-                                if (!seen.add(Triple(server.id, label, server.src))) return@forEach
+                                val descriptor = identity(owner.javaClass.name, owner.language, server.resolver?.name.orEmpty(),
+                                    server.id, server.src, server.video?.source.orEmpty())
+                                if (!seen.add(descriptor)) return@forEach
                                 val index = seen.size
                                 if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
                                 attempted = true
                                 launch {
-                                    val candidateState = PlaybackCandidate(index)
                                     val video = slots.measure(request, index, "resolution") {
                                         try {
                                             withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
@@ -245,24 +257,33 @@ object ServerAvailability {
                                         }
                                     } ?: return@launch
 
-                                    candidateState.resolved(monotonicMs())
-                                    if (video.source.isBlank()) {
-                                        record(index, "extraction", IllegalArgumentException())
-                                        return@launch
-                                    }
-
-                                    val sources = sequenceOf(video) + video.alternateSources.asSequence()
-                                    val working = sources.firstOrNull { candidate ->
-                                        bufferSlot.measure(request, index, "validation") { playable(candidate) { record(index, "validation", it) } }
-                                    }
-                                    if (working != null) {
-                                        if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index validated")
-                                        candidateState.record(Outcome.PREPARED)
-                                        val checked = server.copy(name = label).also {
-                                            it.video = working
-                                            it.candidate = candidateState
+                                    val resolvedAt = monotonicMs()
+                                    for ((variant, media) in video.representations().withIndex()) {
+                                        val token = identity(descriptor, media.source, media.type.orEmpty(),
+                                            media.headers.orEmpty().toSortedMap().toString())
+                                        val candidate = PlaybackCandidate(index, variant, token)
+                                        candidate.resolved(resolvedAt)
+                                        if (media.source.isBlank()) {
+                                            record(index, "extraction", IllegalArgumentException())
+                                            continue
                                         }
-                                        result.update { if (it.finished) it else it.copy(servers = it.servers + checked) }
+                                        val prepared = bufferSlot.measure(request, index, "validation") {
+                                            playable(media) { record(index, "validation", it) }
+                                        }
+                                        if (!prepared) {
+                                            candidate.record(Outcome.FAILED)
+                                            continue
+                                        }
+                                        candidate.record(Outcome.PREPARED)
+                                        if (!candidate.reusable(monotonicMs())) continue
+                                        val checked = server.copy(name = label).also {
+                                            it.video = media
+                                            it.candidate = candidate
+                                        }
+                                        result.update { state ->
+                                            if (state.finished) state else state.copy(
+                                                servers = (state.servers + checked).sortedWith(selectionOrder))
+                                        }
                                     }
                                 }
                             }
@@ -271,7 +292,6 @@ object ServerAvailability {
                     result.update { state ->
                         if (state.finished) state else state.copy(
                             finished = true,
-                            confirmedMissing = state.servers.isEmpty() && onlyMissing.get() && (!attempted || state.failures.isNotEmpty()),
                             error = when {
                                 state.servers.isNotEmpty() -> null
                                 attempted -> java.io.IOException("All playback candidates failed")

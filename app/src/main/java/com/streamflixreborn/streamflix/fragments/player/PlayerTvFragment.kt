@@ -1,5 +1,7 @@
 package com.streamflixreborn.streamflix.fragments.player
 
+import com.streamflixreborn.streamflix.utils.selectionId
+
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import com.streamflixreborn.streamflix.utils.TMDb3
 import com.streamflixreborn.streamflix.BuildConfig
@@ -290,7 +292,7 @@ class PlayerTvFragment : Fragment() {
                 if (!playerLive || checked.any { isSerienStreamBypassUrl(it.id) }) return@collect
                 servers = checked
                 player.playlistMetadata = player.playlistMetadata.buildUpon()
-                    .setMediaServers(checked.map { MediaServer(id = it.id, name = it.name) })
+                    .setMediaServers(checked.map { MediaServer(id = it.selectionId, name = it.name) })
                     .build()
             }
         }
@@ -398,13 +400,13 @@ class PlayerTvFragment : Fragment() {
                             .setTitle(args.title)
                             .setMediaServers(servers.map {
                                 MediaServer(
-                                    id = it.id,
+                                    id = it.selectionId,
                                     name = it.name,
                                 )
                             })
                             .build()
                         binding.settings.setOnServerSelectedListener { server ->
-                            servers.firstOrNull { server.id == it.id }?.let(viewModel::getVideo)
+                            servers.firstOrNull { server.id == it.selectionId }?.let(viewModel::getVideo)
                         }
                         val preferredServer = servers.firstOrNull {
                             it.name.equals(args.preferredServerName, ignoreCase = true)
@@ -797,7 +799,7 @@ class PlayerTvFragment : Fragment() {
                 .setTitle(resolvePlayerTitle())
                 .setMediaServers(servers.map {
                     MediaServer(
-                        id = it.id,
+                        id = it.selectionId,
                         name = it.name,
                     )
                 })
@@ -1102,7 +1104,7 @@ class PlayerTvFragment : Fragment() {
                     .setTitle(resolvePlayerTitle())
                     .setMediaServers(servers.map {
                         MediaServer(
-                            id = it.id,
+                            id = it.selectionId,
                             name = it.name,
                         )
                     })
@@ -1129,7 +1131,7 @@ class PlayerTvFragment : Fragment() {
                     })
                     .setMediaMetadata(
                         MediaMetadata.Builder()
-                            .setMediaServerId(server.id)
+                            .setMediaServerId(server.selectionId)
                             .build()
                     )
                     .build()

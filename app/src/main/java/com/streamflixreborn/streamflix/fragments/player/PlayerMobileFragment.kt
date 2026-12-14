@@ -1,5 +1,7 @@
 package com.streamflixreborn.streamflix.fragments.player
 
+import com.streamflixreborn.streamflix.utils.selectionId
+
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import com.streamflixreborn.streamflix.utils.TMDb3
 import com.streamflixreborn.streamflix.utils.PublisherEpisodes
@@ -292,7 +294,7 @@ class PlayerMobileFragment : Fragment() {
                 if (!playerLive || checked.any { isSerienStreamBypassUrl(it.id) }) return@collect
                 servers = checked
                 player.playlistMetadata = player.playlistMetadata.buildUpon()
-                    .setMediaServers(checked.map { MediaServer(id = it.id, name = it.name) })
+                    .setMediaServers(checked.map { MediaServer(id = it.selectionId, name = it.name) })
                     .build()
             }
         }
@@ -357,13 +359,13 @@ class PlayerMobileFragment : Fragment() {
                                 .setTitle(args.title)
                                 .setMediaServers(servers.map {
                                     MediaServer(
-                                        id = it.id,
+                                        id = it.selectionId,
                                         name = it.name,
                                     )
                                 })
                                 .build()
                             binding.settings.setOnServerSelectedListener { server ->
-                                servers.firstOrNull { server.id == it.id }?.let(viewModel::getVideo)
+                                servers.firstOrNull { server.id == it.selectionId }?.let(viewModel::getVideo)
                             }
                             val preferredServer = servers.firstOrNull {
                                 it.name.equals(args.preferredServerName, ignoreCase = true)
@@ -389,7 +391,7 @@ class PlayerMobileFragment : Fragment() {
                                 .setUri("".toUri())
                                 .setMediaMetadata(
                                     MediaMetadata.Builder()
-                                        .setMediaServerId(state.server.id)
+                                        .setMediaServerId(state.server.selectionId)
                                         .build()
                                 )
                                 .build()
@@ -952,7 +954,7 @@ class PlayerMobileFragment : Fragment() {
                 .setTitle(resolvePlayerTitle())
                 .setMediaServers(servers.map {
                     MediaServer(
-                        id = it.id,
+                        id = it.selectionId,
                         name = it.name,
                     )
                 })
@@ -980,7 +982,7 @@ class PlayerMobileFragment : Fragment() {
                 })
                 .setMediaMetadata(
                     MediaMetadata.Builder()
-                        .setMediaServerId(server.id)
+                        .setMediaServerId(server.selectionId)
                         .build()
                 )
                 .build()

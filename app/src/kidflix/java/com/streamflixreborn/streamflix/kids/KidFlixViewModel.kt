@@ -35,7 +35,7 @@ internal data class SearchResults(val titles: List<KidTitle>)
 internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private val context get() = com.streamflixreborn.streamflix.StreamFlixApp.instance
     private val hidden get() = context.getSharedPreferences("kidflix_hidden", Context.MODE_PRIVATE)
-    private val unavailable get() = context.getSharedPreferences("kidflix_missing_sources", Context.MODE_PRIVATE)
+    private val unavailable get() = context.getSharedPreferences("kidflix_catalog_absence", Context.MODE_PRIVATE)
     private var availabilityChanged = false
     private var nextExpiry = unavailable.all.values.filterIsInstance<Long>().filter { it > System.currentTimeMillis() }.minOrNull() ?: Long.MAX_VALUE
     private fun missing(key: String) = unavailable.getLong(key, 0L) > System.currentTimeMillis()
@@ -55,14 +55,8 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         val edit = unavailable.edit()
         unavailable.all.filterValues { (it as? Long ?: 0L) <= now }.keys.forEach { edit.remove(it) }
         edit.putLong(key, until).apply()
-        if (episode != null) {
-            val series = (detail.value as? KidDetail.Series)?.show ?: return
-            val ids = seasons.filterKeys { it.first == title.id }.values.flatten().map { it.id }.distinct()
-            if (ids.size < series.numberOfEpisodes || ids.isEmpty()) return
-            val expiry = ids.minOf { unavailable.getLong("${title.key}/$it", 0L) }
-            if (expiry <= now) return
-            unavailable.edit().putLong(title.key, expiry).apply()
-        }
+        // An episode record never establishes series-level catalog absence.
+        if (episode != null) return
         availabilityChanged = true
         nextExpiry = minOf(nextExpiry, unavailable.getLong(title.key, until))
     }

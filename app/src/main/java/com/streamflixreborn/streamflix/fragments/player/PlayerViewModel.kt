@@ -1,5 +1,7 @@
 package com.streamflixreborn.streamflix.fragments.player
 
+import com.streamflixreborn.streamflix.utils.selectionId
+
 import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.utils.ServerAvailability
 import com.streamflixreborn.streamflix.utils.Outcome
@@ -47,7 +49,7 @@ class PlayerViewModel(
     val availableServers = _availableServers.asStateFlow()
     private var discovery: Job? = null
     private var videoRequest: Job? = null
-    private val failedServers = mutableSetOf<Video.Server>()
+    private val failedServers = mutableSetOf<String>()
     private val discoveryFinished = MutableStateFlow(false)
     private var lastVideoType: Video.Type? = null
     private var lastId: String? = null
@@ -174,7 +176,7 @@ class PlayerViewModel(
             var started = false
             ServerAvailability.playback(provider, id, videoType, refresh).collect { result ->
                 requests.runIfCurrent(session) {
-                    val available = result.servers.filterNot { it in failedServers }
+                    val available = result.servers.filterNot { it.selectionId in failedServers }
                     _availableServers.value = available
                     discoveryFinished.value = result.finished
                     if (!started && available.isNotEmpty()) {
@@ -205,12 +207,12 @@ class PlayerViewModel(
     }
 
     private fun isCurrentFailure(server: Video.Server): Boolean =
-        (_state.value as? State.FailedLoadingVideo)?.server == server
+        (_state.value as? State.FailedLoadingVideo)?.server === server
 
     private suspend fun nextServerAfterFailure(server: Video.Server): Video.Server? {
         if (!isCurrentFailure(server)) return null
-        failedServers.add(server)
-        _availableServers.value = _availableServers.value.filterNot { it in failedServers }
+        failedServers.add(server.selectionId)
+        _availableServers.value = _availableServers.value.filterNot { it.selectionId in failedServers }
 
         val failure = _state.value
         combine(_availableServers, discoveryFinished, _state) { available, finished, state ->
@@ -229,9 +231,14 @@ class PlayerViewModel(
     fun getVideo(server: Video.Server) {
         val provider = discoveryProvider ?: return
         if (_availableServers.value.none { it === server }) return
+        if (!server.fresh()) {
+            // Never ask TMDb to resolve the expired copy. It returns server.video verbatim.
+            getServers(lastVideoType ?: return, lastId ?: return, refresh = true)
+            return
+        }
         val subtitleName = UserPreferences.subtitleName
         val disableAutoSubtitles = UserPreferences.serverAutoSubtitlesDisabled
-        if (server in failedServers) return
+        if (server.selectionId in failedServers) return
         if ((_state.value as? State.LoadingVideo)?.server === server) return
         videoRequest?.cancel()
         val resolution = requests.beginResolution()
@@ -240,7 +247,7 @@ class PlayerViewModel(
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
 
             try {
-                val original = server.video?.takeIf { server.fresh() }
+                val original = server.video
                     ?: kotlinx.coroutines.withTimeoutOrNull(35_000L) { provider.getVideo(server) }
                     ?: throw java.net.SocketTimeoutException("Resolution deadline")
                 val video = original.withSubtitleChoice(subtitleName, provider.language, disableAutoSubtitles)
