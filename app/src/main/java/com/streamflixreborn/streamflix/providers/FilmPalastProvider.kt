@@ -396,7 +396,7 @@ object FilmPalastProvider : Provider {
                         id = epId,
                         number = episodeIndex + 1,
                         title = epTitle
-                    )
+                    ).also { it.numberIsExplicit = false }
                 )
             }
             
@@ -508,7 +508,7 @@ object FilmPalastProvider : Provider {
                             title = tmdbEp?.title ?: epTitle,
                             poster = tmdbEp?.poster,
                             overview = tmdbEp?.overview
-                        )
+                        ).also { it.numberIsExplicit = false }
                     )
                 }
             }

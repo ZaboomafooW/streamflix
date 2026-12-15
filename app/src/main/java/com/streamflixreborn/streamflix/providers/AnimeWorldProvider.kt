@@ -473,7 +473,7 @@ object AnimeWorldProvider : Provider {
                     id = id + "/" + it.attr("data-range-id"),
                     number = it.attr("data-range-id").toInt() + 1,
                     title = "Episodi: " + it.text()
-                )
+                ).also { it.numberIsExplicit = false }
             }.ifEmpty {
                 listOf(Season(
                     id = "$id/",

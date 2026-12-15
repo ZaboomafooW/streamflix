@@ -597,7 +597,7 @@ object UnJourUnFilmProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
                     poster = ep.selectFirst("img.lazyload")?.attr("data-src") ?: defaultPoster,
                     title = link?.text() ?: "",
                     overview = overview
-                )
+                ).also { it.numberIsExplicit = false }
             } ?: emptyList()
 
         return episodes

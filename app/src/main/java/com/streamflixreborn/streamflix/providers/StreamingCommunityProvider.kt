@@ -470,7 +470,7 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
             } ?: listOf(), 
             seasons = title.seasons?.map { s ->
                 val seasonNumber = s.number.toIntOrNull() ?: (title.seasons.indexOf(s) + 1)
-                Season(id = "$id/season-${s.number}", number = seasonNumber, title = s.name, poster = tmdbShow?.seasons?.find { ts -> ts.number == seasonNumber }?.poster)
+                Season(id = "$id/season-${s.number}", number = seasonNumber, title = s.name, poster = tmdbShow?.seasons?.find { ts -> ts.number == seasonNumber }?.poster).also { it.numberIsExplicit = s.number.toIntOrNull() != null }
         } ?: listOf())
     }
 
@@ -489,7 +489,7 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
             }
         }
         return res.props!!.loadedSeason.episodes.map {
-            Episode(id = "${seasonId.substringBefore("-")}?episode_id=${it.id}", number = it.number.toIntOrNull() ?: (res.props!!.loadedSeason.episodes.indexOf(it) + 1), title = it.name, poster = getImageLink(it.images.find { img -> img.type == "cover" }?.filename), overview = it.plot)
+            Episode(id = "${seasonId.substringBefore("-")}?episode_id=${it.id}", number = it.number.toIntOrNull() ?: (res.props!!.loadedSeason.episodes.indexOf(it) + 1), title = it.name, poster = getImageLink(it.images.find { img -> img.type == "cover" }?.filename), overview = it.plot).also { episode -> episode.numberIsExplicit = it.number.toIntOrNull() != null }
         }
     }
 

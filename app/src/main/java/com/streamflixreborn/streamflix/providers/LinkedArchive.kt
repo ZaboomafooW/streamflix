@@ -23,8 +23,55 @@ internal object LinkedArchive {
 
     internal fun exactEpisode(stem: String, season: Int, episode: Int): Boolean {
         val code = episodeCode.findAll(stem).singleOrNull() ?: return false
-        if (Regex("""(?i)^[ ._-]*(?:e[0-9]|-[ ]*[0-9])""").containsMatchIn(stem.substring(code.range.last + 1))) return false
+        if (Regex("""(?i)^[ ._-]*(?:e[0-9]|[-+&,/][ ]*(?:e)?[0-9])""").containsMatchIn(stem.substring(code.range.last + 1))) return false
         return code.groupValues[1].toInt() == season && code.groupValues[2].toInt() == episode
+    }
+
+    internal fun matchingFile(record: JsonObject, item: String, type: Video.Type): String? {
+        fun JsonObject.field(name: String) = get(name)?.takeIf { it.isJsonPrimitive }?.asString
+        fun JsonObject.restricted() = listOf("private", "access-restricted-item", "is_dark").any {
+            has(it) && field(it)?.lowercase() !in setOf("false", "0")
+        }
+        val metadata = record.get("metadata")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        if (metadata.field("identifier") != item || metadata.field("mediatype") != "movies" ||
+            metadata.restricted() || record.restricted()) return null
+        // A Wikidata claim alone establishes neither file ownership nor permission.
+        val license = metadata.field("licenseurl")?.trimEnd('/') ?: return null
+        if (!Regex("""https?://creativecommons\.org/(?:publicdomain/(?:zero|mark)/1\.0|licenses/by(?:-sa)?/[1-4]\.0)""")
+                .matches(license)) return null
+        val title = when (type) {
+            is Video.Type.Movie -> type.title
+            is Video.Type.Episode -> type.tvShow.title
+        }
+        val year = when (type) {
+            is Video.Type.Movie -> type.releaseDate
+            is Video.Type.Episode -> type.tvShow.releaseDate
+        }?.take(4)?.takeIf { it.matches(Regex("[0-9]{4}")) } ?: return null
+        if (key(title).isEmpty()) return null
+        val names = setOf(key(title), key(title + year))
+        val recordTitle = key(metadata.field("title") ?: return null)
+        val date = metadata.field("date")?.take(4)
+        if (recordTitle !in names || (date != null && date != year) ||
+            (date == null && recordTitle != key(title + year))) return null
+        val files = record.get("files")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+        return files.mapNotNull { row ->
+            val file = row.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val name = file.field("name") ?: return@mapNotNull null
+            if (file.restricted() || !name.endsWith(".mp4", true) ||
+                name.any { it.isISOControl() || it == '\\' } ||
+                name.split('/').any { it in setOf("", ".", "..") }) return@mapNotNull null
+            val stem = name.substringAfterLast('/').dropLast(4).removeSuffix(".ia")
+            when (type) {
+                is Video.Type.Movie -> name.takeIf { key(stem) in names }
+                is Video.Type.Episode -> {
+                    if (!exactEpisode(stem, type.season.number, type.number)) return@mapNotNull null
+                    val code = episodeCode.find(stem) ?: return@mapNotNull null
+                    val suffix = key(stem.substring(code.range.last + 1))
+                    name.takeIf { key(stem.take(code.range.first)) in names &&
+                        suffix.isNotEmpty() && suffix == key(type.title.orEmpty()) }
+                }
+            }
+        }.singleOrNull()
     }
 
     suspend fun servers(type: Video.Type): List<Video.Server> {
@@ -39,7 +86,7 @@ internal object LinkedArchive {
             .getAsJsonObject("entities")?.getAsJsonObject(entity)?.getAsJsonObject("claims")
             ?.getAsJsonArray("P724") ?: return emptyList()
         val seen = mutableSetOf<String>()
-        return buildList {
+        return buildList<Video.Server> {
             for (claim in claims) {
                 val statement = claim.asJsonObject
                 if (statement.get("rank")?.asString == "deprecated") continue
@@ -50,24 +97,12 @@ internal object LinkedArchive {
                 if (seen.size > 5) break
                 val record = try { service.json("metadata/$item") }
                     catch (e: retrofit2.HttpException) { if (e.code() == 404 || e.code() == 410) continue else throw e }
-                if (record.getAsJsonObject("metadata")?.get("mediatype")?.asString != "movies") continue
-                for (entry in record.getAsJsonArray("files") ?: continue) {
-                    val file = entry.asJsonObject.get("name")?.asString ?: continue
-                    if (!file.endsWith(".mp4", true)) continue
-                    val stem = file.substringAfterLast('/').dropLast(4).removeSuffix(".ia")
-                    val match = when (type) {
-                        is Video.Type.Movie -> key(stem) in setOf(key(type.title), key(type.title + type.releaseDate.take(4)))
-                        is Video.Type.Episode -> exactEpisode(stem, type.season.number, type.number)
-                    }
-                    if (match) {
-                        val url = "https://archive.org/download/$item/${Uri.encode(file, "/")}"
-                        add(Video.Server(url, "Internet Archive ($item)", url).apply {
-                            video = Video(source = url, type = MimeTypes.VIDEO_MP4)
-                        })
-                        break
-                    }
-                }
+                val file = matchingFile(record, item, type) ?: continue
+                val url = "https://archive.org/download/$item/${Uri.encode(file, "/")}"
+                add(Video.Server(url, "Internet Archive ($item)", url).apply {
+                    video = Video(source = url, type = MimeTypes.VIDEO_MP4)
+                })
             }
-        }
+        }.singleOrNull()?.let(::listOf).orEmpty()
     }
 }

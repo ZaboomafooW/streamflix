@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.models.Video
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.streamflixreborn.streamflix.utils.*
@@ -23,6 +24,36 @@ class CatalogContractTest {
     @Test fun noMissingKeySent() {
         assertEquals("fixture", configuredKey(" null ", " fixture "))
         assertThrows(MissingApiConfiguration::class.java) { configuredKey(" ", "null") }
+    }
+
+    @Test fun archiveRequiresOnePublicReleaseWithExactEpisodeTitle() {
+        val type = Video.Type.Episode("11", 1, "Pilot", null, null,
+            Video.Type.Episode.TvShow("7", "Example", null, null, "2018", null),
+            Video.Type.Episode.Season(1, null))
+        val name = "Example S01E01 - Pilot.mp4"
+        val record = com.google.gson.JsonParser.parseString("""
+            {"metadata":{"identifier":"test","title":"Example","date":"2018","mediatype":"movies",
+             "licenseurl":"https://creativecommons.org/publicdomain/zero/1.0/"},
+             "files":[{"name":"Example S01E01 - Pilot.mp4"}]}
+        """).asJsonObject
+        fun match() = LinkedArchive.matchingFile(record, "test", type)
+        assertEquals(name, match())
+        val files = record.getAsJsonArray("files")
+        val row = files[0].asJsonObject
+        for (bad in listOf("Other S01E01 - Pilot", "Example S01E01 - Finale",
+            "Example S01E01+02 - Pilot", "Example S01E02 - Pilot", "../Example S01E01 - Pilot")) {
+            row.addProperty("name", "$bad.mp4")
+            assertNull(match())
+        }
+        row.addProperty("name", name)
+        row.addProperty("private", true)
+        assertNull(match())
+        row.remove("private")
+        files.add(row.deepCopy())
+        assertNull(match())
+        files.remove(1)
+        record.getAsJsonObject("metadata").addProperty("access-restricted-item", "true")
+        assertNull(match())
     }
 
     @Test fun archiveRejectsConflictingCodes() {

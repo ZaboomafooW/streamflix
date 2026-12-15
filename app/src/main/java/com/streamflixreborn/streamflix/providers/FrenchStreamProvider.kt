@@ -437,7 +437,7 @@ object FrenchStreamProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
                     number = season.title?.substringAfter("Saison ")?.toIntOrNull() ?: (idx + 1),
                     title = season.title ?: "Saison ${idx + 1}",
                     poster = season.affiche
-                )
+                ).also { it.numberIsExplicit = season.id != null && season.title?.substringAfter("Saison ")?.toIntOrNull() != null }
             }
             ?.toMutableList()
             ?: mutableListOf()

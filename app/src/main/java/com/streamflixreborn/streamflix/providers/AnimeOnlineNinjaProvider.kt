@@ -427,10 +427,11 @@ object AnimeOnlineNinjaProvider : Provider {
             val link = element.selectFirst("a[href]") ?: return@mapIndexedNotNull null
             val href = link.absUrl("href").ifBlank { link.attr("href") }
             if (href.isBlank()) return@mapIndexedNotNull null
-            val number = parseEpisodeNumber(
+            val explicit = parseEpisodeNumber(
                 element.selectFirst(".numerando, .num, .numero")?.text()?.trim().orEmpty(),
-                index + 1,
+                0,
             )
+            val number = explicit.takeIf { it > 0 } ?: index + 1
             val title = link.text().trim().ifBlank {
                 element.selectFirst(".episodiotitle, .title, h3")?.text()?.trim().orEmpty()
             }
@@ -438,7 +439,7 @@ object AnimeOnlineNinjaProvider : Provider {
                 image.absUrl("data-src").ifBlank { image.absUrl("src") }.ifBlank { image.attr("src") }
             }?.takeIf(String::isNotBlank)?.let { artworkUrl(it, href) }
 
-            Episode(id = href, number = number, title = title.ifBlank { "Episodio $number" }, poster = poster)
+            Episode(id = href, number = number, title = title.ifBlank { "Episodio $number" }, poster = poster).also { it.numberIsExplicit = explicit > 0 }
         }.distinctBy { it.id }.sortedBy { it.number }
     }
 
@@ -789,13 +790,13 @@ object AnimeOnlineNinjaProvider : Provider {
         if (blocks.isEmpty()) {
             val episodes = parseSeasonEpisodes(document, 1)
             return if (episodes.isEmpty()) emptyList() else listOf(
-                Season("$pageUrl#season-1", 1, "Temporada 1", poster = poster, episodes = episodes)
+                Season("$pageUrl#season-1", 1, "Temporada 1", poster = poster, episodes = episodes).also { it.numberIsExplicit = false }
             )
         }
         return blocks.mapIndexed { index, block ->
-            val number = block.attr("data-season").toIntOrNull()
+            val explicit = block.attr("data-season").toIntOrNull()
                 ?: Regex("""\d+""").find(block.selectFirst(".se-t, .title, .season-title")?.text().orEmpty())?.value?.toIntOrNull()
-                ?: index + 1
+            val number = explicit ?: index + 1
             val title = block.selectFirst(".se-t, .title, .season-title")?.text()?.trim() ?: "Temporada $number"
             Season(
                 id = "$pageUrl#season-$number",
@@ -803,7 +804,7 @@ object AnimeOnlineNinjaProvider : Provider {
                 title = title,
                 poster = poster,
                 episodes = parseSeasonEpisodes(block, number),
-            )
+            ).also { it.numberIsExplicit = explicit != null }
         }.sortedBy { it.number }
     }
 
@@ -812,12 +813,13 @@ object AnimeOnlineNinjaProvider : Provider {
             val link = element.selectFirst("a[href]") ?: return@mapIndexedNotNull null
             val href = link.absUrl("href").ifBlank { link.attr("href") }
             if (href.isBlank()) return@mapIndexedNotNull null
-            val number = parseEpisodeNumber(element.selectFirst(".numerando, .num, .numero")?.text().orEmpty(), index + 1)
+            val explicit = parseEpisodeNumber(element.selectFirst(".numerando, .num, .numero")?.text().orEmpty(), 0)
+            val number = explicit.takeIf { it > 0 } ?: index + 1
             val title = link.text().trim().ifBlank { "Episodio $number" }
             val episodePoster = element.selectFirst("img")?.let { image ->
                 image.absUrl("data-src").ifBlank { image.absUrl("src") }.ifBlank { image.attr("src") }
             }?.takeIf(String::isNotBlank)?.let { artworkUrl(it, href) }
-            Episode(href, number, title, poster = episodePoster)
+            Episode(href, number, title, poster = episodePoster).also { it.numberIsExplicit = explicit > 0 }
         }.distinctBy { it.id }.sortedBy { it.number }
 
     private fun parseEpisodeNumber(value: String, fallback: Int): Int =

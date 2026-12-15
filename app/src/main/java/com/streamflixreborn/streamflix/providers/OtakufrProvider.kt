@@ -195,7 +195,7 @@ object OtakufrProvider : Provider {
                 title = it.ownText(),
                 released = it.selectFirst("span")
                     ?.text(),
-            )
+            ).also { it.numberIsExplicit = false }
         }
 
         return episodes

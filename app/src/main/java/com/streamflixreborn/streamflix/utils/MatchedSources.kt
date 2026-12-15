@@ -41,7 +41,7 @@ internal object MatchedSources {
                     .filter { it.id.isNotBlank() && normalized(it.title) == normalized(type.title) }
                 val match = candidates(results) { it.id }.filter {
                     val movie = if (it.released == null && it.imdbId.isNullOrBlank()) provider.getMovie(it.id) else it
-                    matches(type.title, year, type.imdbId, movie.title, movie.released?.get(Calendar.YEAR), movie.imdbId)
+                    movie.id == it.id && matches(type.title, year, type.imdbId, movie.title, movie.released?.get(Calendar.YEAR), movie.imdbId)
                 }.uniqueMatch() ?: return emptyList()
                 type.copy(id = match.id)
             }
@@ -49,15 +49,22 @@ internal object MatchedSources {
                 val target = type.tvShow
                 val results = provider.search(target.title).filterIsInstance<TvShow>()
                     .filter { it.id.isNotBlank() && normalized(it.title) == normalized(target.title) }
-                val show = candidates(results) { it.id }.map { provider.getTvShow(it.id) }
+                val show = candidates(results) { it.id }.mapNotNull { hit ->
+                    provider.getTvShow(hit.id).takeIf { it.id == hit.id }
+                }
                     .filter { it.id.isNotBlank() && matches(target.title, target.releaseDate?.take(4)?.toIntOrNull(),
                         target.imdbId, it.title, it.released?.get(Calendar.YEAR), it.imdbId) }
                     .uniqueMatch() ?: return emptyList()
                 val season = show.seasons.filter { it.number == type.season.number }.uniqueMatch()
                     ?.takeIf { it.numberIsExplicit } ?: return emptyList()
+                if (season.episodes.isEmpty() && season.id.isBlank()) return emptyList()
                 val episodes = season.episodes.ifEmpty { provider.getEpisodesBySeason(season.id) }
                 val episode = episodes.filter { it.number == type.number && it.id.isNotBlank() }
                     .uniqueMatch()?.takeIf { it.numberIsExplicit } ?: return emptyList()
+                val nativeTitle = normalized(episode.title.orEmpty())
+                val canonicalTitle = normalized(type.title.orEmpty())
+                if (nativeTitle.isNotEmpty() && canonicalTitle.isNotEmpty() && nativeTitle != canonicalTitle &&
+                    !nativeTitle.matches(Regex("episode0*${type.number}"))) return emptyList()
                 type.copy(id = episode.id, tvShow = target.copy(id = show.id))
             }
         }
