@@ -34,11 +34,13 @@ internal object SubtitleFiles {
         while (true) {
             val entry = zip.nextEntry ?: break
             if (++entries > 32) throw IOException("Too many archive entries")
+            if (!safeSubtitleArchiveEntry(entry.name)) throw IOException("Unsafe subtitle archive path")
             val data = zip.bounded()
             total += data.size
             if (total > limit) throw IOException("Subtitle archive too large")
             val ext = File(entry.name).extension.lowercase()
-            if (entry.isDirectory || ext !in extensions || data.isEmpty()) continue
+            if (entry.isDirectory || ext !in extensions) continue
+            if (!validSubtitlePayload(ext, data)) throw IOException("Invalid subtitle content")
             if (selected != null) throw IOException("Ambiguous subtitle archive")
             selected = ext to data
         }
@@ -65,7 +67,9 @@ internal object SubtitleFiles {
                                 val ext = File(name.orEmpty()).extension.lowercase()
                                 if (ext !in extensions) throw IOException("Unsupported subtitle")
                                 val data = GZIPInputStream(input).use { stream -> stream.bounded() }
-                                ext to String(data, gzipCharset).toByteArray(Charsets.UTF_8)
+                                val decoded = String(data, gzipCharset).toByteArray(Charsets.UTF_8)
+                                if (!validSubtitlePayload(ext, decoded)) throw IOException("Invalid subtitle content")
+                                ext to decoded
                             }
                         }
                         if (!continuation.isActive) return

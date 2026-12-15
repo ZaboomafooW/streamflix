@@ -46,6 +46,18 @@ class SubtitleContractTest {
         assertThrows(IOException::class.java) { SubtitleFiles.unpack(archive("readme.txt").inputStream()) }
     }
 
+    @Test fun rejectUnsafePathsAndNonSubtitleBodies() {
+        for (name in listOf("../one.srt", "/one.srt", "C:/one.srt", "nested/../one.srt")) {
+            assertThrows(IOException::class.java) { SubtitleFiles.unpack(archive(name).inputStream()) }
+        }
+        assertTrue(safeSubtitleArchiveEntry("nested/episode.srt"))
+        assertTrue(validSubtitlePayload("srt", "1\n00:00:01,000 --> 00:00:02,000\nHello".toByteArray()))
+        assertTrue(validSubtitlePayload("vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello".toByteArray()))
+        assertFalse(validSubtitlePayload("srt", "<html>Access denied</html>".toByteArray()))
+        assertFalse(validSubtitlePayload("vtt", "{\"error\":\"unavailable\"}".toByteArray()))
+        assertFalse(validSubtitlePayload("srt", byteArrayOf(0, 1, 2)))
+    }
+
     @Test fun redirectedZipAndCancelledDownload() = runBlocking {
         val server = ServerSocket().apply {
             bind(InetSocketAddress("127.0.0.1", 0))

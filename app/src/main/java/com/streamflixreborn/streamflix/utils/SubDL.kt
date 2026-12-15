@@ -18,7 +18,9 @@ object SubDL {
 
     suspend fun download(subtitle: Subtitle): Uri {
         val path = subtitle.url ?: throw java.io.IOException("Missing subtitle path")
-        require(path.startsWith("/") && !path.startsWith("//"))
+        require(path.startsWith("/") && !path.startsWith("//") && '\\' !in path)
+        val uri = java.net.URI(path)
+        require(!uri.isAbsolute && uri.rawAuthority == null && uri.rawPath.isNotBlank())
         return SubtitleFiles.download("$DOWNLOAD_BASE_URL$path").toUri()
     }
 
@@ -52,6 +54,10 @@ object SubDL {
         companion object {
             fun build(): Service {
                 val client = OkHttpClient.Builder()
+                    // The v1 key is sent in the query. Never follow a metadata redirect with it.
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
                     .addInterceptor { chain ->
                         val requestBuilder = chain.request().newBuilder()
                             .addHeader("Accept", "application/json")
