@@ -17,6 +17,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import android.util.Log
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.streamflixreborn.streamflix.providers.FrembedProvider
 import com.streamflixreborn.streamflix.utils.UserPreferences
 
@@ -75,9 +76,10 @@ class FrembedExtractor (var newUrl: String = "") : Extractor() {
                 val lang = when { index < 7 -> "French"
                                   index < 14 -> "VOSTFR"
                                   else -> "VO" }
-                (if (data.startsWith("/")) mainUrl.removeSuffix("/") + data else data).let {
-                    Video.Server(id = "link$index", name = "${getExtractorName(it)} ($lang)", src = it)
-                }
+                val resolved = mainUrl.toHttpUrlOrNull()?.resolve(data) ?: return@mapIndexedNotNull null
+                val url = resolved.toString()
+                if (!com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(url)) return@mapIndexedNotNull null
+                Video.Server(id = "link$index", name = "${getExtractorName(url)} ($lang)", src = url)
             }
     }
 
@@ -143,63 +145,38 @@ class FrembedExtractor (var newUrl: String = "") : Extractor() {
     }
 
     suspend fun servers(videoType: Video.Type): List<Video.Server> {
-        Log.d("FrembedExtractor", "Fetching servers for videoType: $videoType using mainUrl: $mainUrl")
-        return try {
-            val ret = when(videoType) { is Video.Type.Movie -> service.getMovieLinks( videoType.id)
-                                        is Video.Type.Episode -> service.getTvShowLinks(videoType.tvShow.id, videoType.season.number, videoType.number) }
-            val initialServers = ret.toServers()
-            Log.d("FrembedExtractor", "Initial servers found: ${initialServers.size}")
-
-            coroutineScope {
-                initialServers.map { server ->
-                    async(Dispatchers.IO) {
-                        try {
-                            Log.d("FrembedExtractor", "Resolving redirect for server: ${server.name} - src: ${server.src}")
-                            val response = service.getStreamLinks(server.src)
-                            val redirect = response.headers()["Location"]
-                            if (!redirect.isNullOrEmpty()) {
-                                val fullRedirect = if (redirect.startsWith("//")) "https:$redirect" else redirect
-                                val lang = server.name.substringAfter(" (").substringBefore(")")
-                                val resolvedName = "${getExtractorName(fullRedirect)} ($lang)"
-                                Log.d("FrembedExtractor", "Resolved server ${server.name} to: $resolvedName - redirect: $fullRedirect")
-                                server.copy(
-                                    name = resolvedName,
-                                    src = fullRedirect
-                                )
-                            } else {
-                                Log.d("FrembedExtractor", "No redirect for server: ${server.name}")
-                                server
-                            }
-                        } catch (e: Exception) {
-                            Log.w("FrembedExtractor", "Failed to resolve redirect for server ${server.name}: ${e.message}")
-                            server
-                        }
-                    }
-                }.awaitAll()
-            }
-        } catch (e: Exception) {
-            if (e is retrofit2.HttpException) {
-                val redirect = e.response()?.headers()?.get("Location")
-                if (!redirect.isNullOrEmpty()) {
-                    val fullRedirect = if (redirect.startsWith("//")) "https:$redirect" else redirect
-                    if (fullRedirect.startsWith("http")) {
-                        try {
-                            val uri = java.net.URI(fullRedirect)
-                            val newBaseUrl = "${uri.scheme}://${uri.host}/"
-                            Log.i("FrembedExtractor", "API redirected to a new domain. Updating cache to: $newBaseUrl")
-                            UserPreferences.setProviderCache(FrembedProvider, UserPreferences.PROVIDER_URL, newBaseUrl)
-                            UserPreferences.setProviderCache(FrembedProvider, UserPreferences.PROVIDER_LOGO, newBaseUrl + "favicon-32x32.png")
-                            FrembedProvider.rebuildService()
-                            
-                            return FrembedExtractor(newBaseUrl).servers(videoType)
-                        } catch (ex: Exception) {
-                            Log.e("FrembedExtractor", "Failed to parse URI from redirect Location: $fullRedirect", ex)
-                        }
+        val base = mainUrl.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
+            ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+        // Configured origin owns metadata. A response cannot change or persist that origin.
+        val ret = when(videoType) {
+            is Video.Type.Movie -> service.getMovieLinks(videoType.id)
+            is Video.Type.Episode -> service.getTvShowLinks(videoType.tvShow.id, videoType.season.number, videoType.number)
+        }
+        val initialServers = ret.toServers()
+        return coroutineScope {
+            initialServers.map { server ->
+                async(Dispatchers.IO) {
+                    val from = server.src.toHttpUrlOrNull() ?: return@async server
+                    if (from.host != base.host || from.port != base.port || from.scheme != base.scheme) return@async server
+                    try {
+                        val response = service.getStreamLinks(server.src)
+                        val location = response.headers()["Location"]
+                        response.errorBody()?.close()
+                        if (response.code() !in 300..399 || location.isNullOrBlank()) return@async server
+                        val target = from.resolve(location)?.toString()
+                            ?.takeIf { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
+                            ?: return@async server
+                        if (target == server.src) return@async server
+                        val lang = server.name.substringAfter(" (").substringBefore(")")
+                        server.copy(name = "${getExtractorName(target)} ($lang)", src = target)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (e: Exception) {
+                        Log.w("FrembedExtractor", "Optional redirect lookup failed (${e.javaClass.simpleName})")
+                        server
                     }
                 }
-            }
-            Log.e("FrembedExtractor", "Error fetching servers: ${e.message}", e)
-            emptyList()
+            }.awaitAll()
         }
     }
 

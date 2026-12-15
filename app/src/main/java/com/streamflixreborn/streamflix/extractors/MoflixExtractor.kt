@@ -25,23 +25,26 @@ class MoflixExtractor : Extractor() {
                 val id = Base64.encode("tmdb|series|${videoType.tvShow.id}".toByteArray(), Base64.NO_WRAP).toString(Charsets.UTF_8)
                 val mediaId = try {
                     service.getResponse(
-                        "$mainUrl/api/v1/titles/$id?loader=titlePage",
+                        "${mainUrl.trimEnd('/')}/api/v1/titles/$id?loader=titlePage",
                         referer = mainUrl
-                    ).title?.id ?: id
-                } catch (_: Exception) {
-                    id
+                    ).title?.id?.takeIf { it.isNotBlank() } ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
                 }
-                "$mainUrl/api/v1/titles/$mediaId/seasons/${videoType.season.number}/episodes/${videoType.number}?loader=episodePage"
+                "${mainUrl.trimEnd('/')}/api/v1/titles/$mediaId/seasons/${videoType.season.number}/episodes/${videoType.number}?loader=episodePage"
             }
             is Video.Type.Movie -> {
                 val id = Base64.encode("tmdb|movie|${videoType.id}".toByteArray(), Base64.NO_WRAP).toString(Charsets.UTF_8)
-                "$mainUrl/api/v1/titles/$id?loader=titlePage"
+                "${mainUrl.trimEnd('/')}/api/v1/titles/$id?loader=titlePage"
             }
         }
 
         return try {
             val response = service.getResponse(url, referer = mainUrl)
-            val videos = response.videos ?: response.title?.videos ?: response.episode?.videos ?: emptyList()
+            val videos = when (videoType) {
+                is Video.Type.Movie -> response.title?.videos.orEmpty().ifEmpty { response.videos.orEmpty() }
+                is Video.Type.Episode -> response.episode?.videos.orEmpty().ifEmpty { response.videos.orEmpty() }
+            }
             
             videos.mapNotNull { video ->
                 val src = video.src ?: ""
@@ -51,7 +54,7 @@ class MoflixExtractor : Extractor() {
                 // Skip entries locked behind a paywall
                 if (video.premium_locked == true) return@mapNotNull null
 
-                val finalSrc = if (resolveUrl.isNotBlank()) "$mainUrl/api/v1/$resolveUrl" else src
+                val finalSrc = if (resolveUrl.isNotBlank()) "${mainUrl.trimEnd('/')}/api/v1/$resolveUrl" else src
                 
                 Video.Server(
                     id = "Moflix-${video.id}",
@@ -59,8 +62,8 @@ class MoflixExtractor : Extractor() {
                     src = finalSrc
                 )
             }
-        } catch (e: Exception) {
-            emptyList()
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         }
     }
 
@@ -69,9 +72,10 @@ class MoflixExtractor : Extractor() {
             val source = if (link.contains("/playback")) {
                 val videoId = link.substringAfter("videos/").substringBefore("/playback")
                 try {
-                    Service.build(mainUrl).getPlayback(link, referer = "$mainUrl/watch/$videoId").src ?: ""
-                } catch (e: Exception) {
-                    ""
+                    Service.build(mainUrl).getPlayback(link, referer = "$mainUrl/watch/$videoId").src
+                        ?.takeIf { it.isNotBlank() } ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
                 }
             } else {
                 link
@@ -79,7 +83,7 @@ class MoflixExtractor : Extractor() {
 
             return Video(
                 source = source,
-                type = MimeTypes.APPLICATION_M3U8
+                type = com.streamflixreborn.streamflix.utils.mediaPathMime(source)
             )
         }
 

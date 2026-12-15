@@ -111,6 +111,17 @@ class ExtractorDispatchTest {
         assertEquals(b, selectExtractor("https://b.test/", null, listOf(a, b)))
     }
 
+    @Test fun recursiveDispatchCannotRepeatTheSameTarget() = runBlocking {
+        val adapter = object : Extractor() {
+            override val name = "Cycle"
+            override val mainUrl = "https://cycle.test"
+            override suspend fun extract(link: String): Video =
+                dispatchExtraction(link, null, listOf(this))
+        }
+        val failure = runCatching { dispatchExtraction("https://cycle.test/a", null, listOf(adapter)) }.exceptionOrNull()
+        org.junit.Assert.assertTrue(failure is com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse)
+    }
+
     @Test fun rotationUsesHostOnly() {
         val adapter = FixtureExtractor("Fixture", "https://fixture.test", rotatingDomain = listOf(Regex("^rotate[0-9]+[.]test$")))
         assertEquals(adapter, selectExtractor("https://rotate12.test/path", null, listOf(adapter)))

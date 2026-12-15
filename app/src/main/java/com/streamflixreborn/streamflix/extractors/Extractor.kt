@@ -43,6 +43,10 @@ internal fun selectExtractor(
     }
 }
 
+private class ExtractionTrace(val visited: Set<String>) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ExtractionTrace>
+}
+
 internal suspend fun dispatchExtraction(
     link: String,
     server: Video.Server?,
@@ -50,7 +54,11 @@ internal suspend fun dispatchExtraction(
 ): Video {
     val extractor = selectExtractor(link, server, candidates)
         ?: throw Exception("No extractors found for supplied link")
-    return extractor.extract(link, server)
+    val target = routeUrl(link) ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+    val key = com.streamflixreborn.streamflix.utils.identity(extractor.javaClass.name, target.toString())
+    val visited = kotlinx.coroutines.currentCoroutineContext()[ExtractionTrace]?.visited.orEmpty()
+    if (key in visited || visited.size >= 8) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+    return kotlinx.coroutines.withContext(ExtractionTrace(visited + key)) { extractor.extract(link, server) }
 }
 
 abstract class Extractor {

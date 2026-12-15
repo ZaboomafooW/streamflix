@@ -41,7 +41,7 @@ class AfterDarkExtractor( var newUrl: String = "" ) : Extractor() {
     }
 
     private fun buildPayload(title: String, type: String, tmdbId: String, imdbId: String, year: String, season: Int = 1, episode: Int = 1): String {
-        return """{"t":{"t":10,"i":0,"p":{"k":["data"],"v":[{"t":10,"i":1,"p":{"k":["title","type","tmdbId","imdbId","releaseYear","season","episode"],"v":[{"t":1,"s":"$title"},{"t":1,"s":"$type"},{"t":1,"s":"$tmdbId"},{"t":1,"s":"$imdbId"},{"t":1,"s":"$year"},{"t":2,"s":$season},{"t":2,"s":$episode}]},"o":0}]},"o":0},"f":63,"m":[]}"""
+        return """{"t":{"t":10,"i":0,"p":{"k":["data"],"v":[{"t":10,"i":1,"p":{"k":["title","type","tmdbId","imdbId","releaseYear","season","episode"],"v":[{"t":1,"s":${org.json.JSONObject.quote(title)}},{"t":1,"s":${org.json.JSONObject.quote(type)}},{"t":1,"s":${org.json.JSONObject.quote(tmdbId)}},{"t":1,"s":${org.json.JSONObject.quote(imdbId)}},{"t":1,"s":${org.json.JSONObject.quote(year)}},{"t":2,"s":$season},{"t":2,"s":$episode}]},"o":0}]},"o":0},"f":63,"m":[]}"""
     }
 
     override suspend fun extract(link: String): Video {
@@ -56,6 +56,8 @@ class AfterDarkExtractor( var newUrl: String = "" ) : Extractor() {
             is Video.Type.Episode -> buildPayload(videoType.tvShow.title, "tv", videoType.tvShow.id, videoType.tvShow.imdbId ?: "0", videoType.tvShow.releaseDate?.split("-")?.firstOrNull() ?: "", videoType.season.number, videoType.number)
         })
 
+        var lastFailure: Exception? = null
+        var validResponse = false
         for ((pName, pHash) in PROVIDER_HASHES) {
             currentCoroutineContext().ensureActive()
             val apiUrl = "$mainUrl/_serverFn/$pHash?payload=$encodedPayload"
@@ -69,10 +71,11 @@ class AfterDarkExtractor( var newUrl: String = "" ) : Extractor() {
                     .header("x-tsr-serverfn", "true")
                     .build()
 
-                val response = client.newCall(request).execute()
-                val body = response.body?.string() ?: continue
-                
-                if (body.contains("\"error\":") && body.contains("\"details\":")) continue
+                val body = com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(request)).text
+                if (body.isBlank() || body.contains("\"error\":") && body.contains("\"details\":")) {
+                    throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+                }
+                validResponse = true
 
                 val blockPattern = Pattern.compile("\"k\":\\[([^\\]]+)\\],\"v\":\\[([^\\]]+)\\]")
                 val matcher = blockPattern.matcher(body)
@@ -126,9 +129,9 @@ class AfterDarkExtractor( var newUrl: String = "" ) : Extractor() {
 
                     val resolvedProv = data["provider"] ?: pName.split(" ")[0]
                     val quality = data["quality"] ?: "hd"
-                    val language = data["language"] ?: "vf"
+                    val language = data["language"] ?: "Unknown"
 
-                    if (url.startsWith("http")) {
+                    if (com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(url)) {
                         val serverName = "$resolvedProv • $quality • $language"
                         
                         // Avoid duplicates if both url and embedUrl were parsed as separate blocks
@@ -140,7 +143,7 @@ class AfterDarkExtractor( var newUrl: String = "" ) : Extractor() {
                                 ).apply {
                                     video = Video(
                                         source = url,
-                                        type = if (url.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else MimeTypes.APPLICATION_MP4,
+                                        type = com.streamflixreborn.streamflix.utils.mediaPathMime(url),
                                         headers = mapOf(
                                             "Referer" to "$mainUrl/",
                                             "User-Agent" to USER_AGENT
@@ -151,9 +154,13 @@ class AfterDarkExtractor( var newUrl: String = "" ) : Extractor() {
                         }
                     }
                 }
-            } catch (e: Exception) { }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                lastFailure = e
+            }
         }
-        
+        if (!validResponse && allServers.isEmpty()) lastFailure?.let { throw it }
         return allServers
     }
 }
