@@ -1,6 +1,5 @@
 package com.streamflixreborn.streamflix.providers
 
-import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.adapters.AppAdapter
 import com.streamflixreborn.streamflix.extractors.Extractor
 import com.streamflixreborn.streamflix.extractors.FrembedExtractor
@@ -14,25 +13,20 @@ import com.streamflixreborn.streamflix.models.Show
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
 import java.util.concurrent.TimeUnit
-import android.util.Log
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
-import org.jsoup.nodes.Document
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
-import retrofit2.Response
 import com.streamflixreborn.streamflix.utils.DnsResolver
 import com.streamflixreborn.streamflix.utils.TMDb3.original
 import com.streamflixreborn.streamflix.utils.TMDb3.w500
 import com.streamflixreborn.streamflix.utils.UserPreferences
-import okhttp3.ResponseBody
 import retrofit2.converter.scalars.ScalarsConverterFactory
 import retrofit2.http.Header
 import retrofit2.http.Query
-import retrofit2.http.Url
 import kotlin.collections.map
 
 object FrembedProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
@@ -61,8 +55,8 @@ object FrembedProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
     override val language = "fr"
     override val changeUrlMutex = Mutex()
 
-    private lateinit var service: Service
-    private var serviceInitialized = false
+    @Volatile private lateinit var service: Service
+    @Volatile private var serviceInitialized = false
     private val initializationMutex = Mutex()
 
     private val genres: HashMap<String, String> = hashMapOf("28" to "Action",
@@ -444,80 +438,13 @@ object FrembedProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
         return FrembedExtractor(baseUrl).servers(videoType)
     }
 
-    /**
-     * Initializes the service with the current domain URL.
-     * This function is necessary because the provider's domain frequently changes.
-     * We fetch the latest URL from a dedicated website that tracks these changes.
-     */
-    override suspend fun onChangeUrl(forceRefresh: Boolean): String {
-        changeUrlMutex.withLock {
-            if (forceRefresh || UserPreferences.getProviderCache(this,UserPreferences.PROVIDER_AUTOUPDATE) != "false") {
-                val addressService = Service.buildAddressFetcher()
-                try {
-                    val document = addressService.getPortalHome()
-
-                    val newUrl = document.selectFirst("a")
-                        ?.attr("href")
-                        ?.trim()
-                    if (!newUrl.isNullOrEmpty()) {
-                        Log.d("FrembedProvider", "Fetched newUrl from portal: $newUrl")
-                        val raw = addressService.loadPageRaw(newUrl)
-
-                        if (raw.isSuccessful) {
-                            val resolvedUrl = raw.raw().request.url.toString()
-                            Log.d("FrembedProvider", "Portal resolved to: $resolvedUrl")
-
-                            UserPreferences.setProviderCache(
-                                this,
-                                UserPreferences.PROVIDER_URL,
-                                resolvedUrl
-                            )
-                            UserPreferences.setProviderCache(
-                                this,
-                                UserPreferences.PROVIDER_LOGO,
-                                resolvedUrl + "/favicon-32x32.png"
-                            )
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w("FrembedProvider", "Portal fetch failed: ${e.message}. Trying redirect fallback resolution.")
-                    try {
-                        val currentOrFallback = if (baseUrl.isNotEmpty()) baseUrl else defaultBaseUrl
-                        Log.d("FrembedProvider", "Trying fallback redirect resolution for: $currentOrFallback")
-                        val raw = addressService.loadPageRaw(currentOrFallback)
-                        if (raw.isSuccessful) {
-                            val finalUrl = raw.raw().request.url.toString()
-                            Log.d("FrembedProvider", "Fallback resolved to finalUrl: $finalUrl")
-                            if (finalUrl != baseUrl) {
-                                Log.i("FrembedProvider", "Updating cached URL from $baseUrl to $finalUrl")
-                                UserPreferences.setProviderCache(this, UserPreferences.PROVIDER_URL, finalUrl)
-                                UserPreferences.setProviderCache(this, UserPreferences.PROVIDER_LOGO, finalUrl.removeSuffix("/") + "/favicon-32x32.png")
-                            }
-                        }
-                    } catch (ex: Exception) {
-                        Log.w("FrembedProvider", "Fallback redirect resolution for current baseUrl ($baseUrl) failed: ${ex.message}. Trying defaultBaseUrl.")
-                        try {
-                            if (baseUrl != defaultBaseUrl) {
-                                Log.d("FrembedProvider", "Trying fallback redirect resolution for defaultBaseUrl: $defaultBaseUrl")
-                                val raw = addressService.loadPageRaw(defaultBaseUrl)
-                                if (raw.isSuccessful) {
-                                    val finalUrl = raw.raw().request.url.toString()
-                                    Log.i("FrembedProvider", "Resolved defaultBaseUrl redirect to finalUrl: $finalUrl. Saving to cache.")
-                                    UserPreferences.setProviderCache(this, UserPreferences.PROVIDER_URL, finalUrl)
-                                    UserPreferences.setProviderCache(this, UserPreferences.PROVIDER_LOGO, finalUrl.removeSuffix("/") + "/favicon-32x32.png")
-                                }
-                            }
-                        } catch (ex2: Exception) {
-                            Log.e("FrembedProvider", "All redirection fallbacks failed: ${ex2.message}")
-                        }
-                    }
-                }
-            }
-            service = Service.build(baseUrl)
-
-            serviceInitialized = true
-        }
-        return baseUrl
+    // Only the configured origin owns this client. A portal link or an HTTP
+    // redirect cannot authorize a permanent configuration change.
+    override suspend fun onChangeUrl(forceRefresh: Boolean): String = changeUrlMutex.withLock {
+        val configured = com.streamflixreborn.streamflix.utils.configuredBaseUrl(baseUrl)
+        service = Service.build(configured)
+        serviceInitialized = true
+        configured
     }
 
     private suspend fun initializeService() {
@@ -534,21 +461,11 @@ object FrembedProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
     private interface Service {
         companion object {
             private val client = OkHttpClient.Builder()
+                .followRedirects(false)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .dns(DnsResolver.doh)
                 .build()
-
-            fun buildAddressFetcher(): Service {
-                val addressRetrofit = Retrofit.Builder()
-                    .baseUrl(portalUrl)
-                    .addConverterFactory(JsoupConverterFactory.create())
-                    .client(client)
-
-                    .build()
-
-                return addressRetrofit.create(Service::class.java)
-            }
 
             fun build(baseUrl: String): Service {
                 val retrofit = Retrofit.Builder()
@@ -561,22 +478,6 @@ object FrembedProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
                 return retrofit.create(Service::class.java)
             }
         }
-
-        @GET("{url}")
-        suspend fun loadPage(
-            @Path("url") url: String,
-            @Header("user-agent") user_agent: String = "Mozilla"
-        ): Response<String>
-
-        @GET(".")
-        suspend fun getPortalHome(
-            @Header("user-agent") user_agent: String = "Mozilla"
-        ): Document
-
-        @GET
-        suspend fun loadPageRaw(
-            @Url url: String
-        ): Response<ResponseBody>
 
         @GET("api/public/movies/{section}")
         suspend fun getApiPublic(

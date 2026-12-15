@@ -9,6 +9,10 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Path
 
+internal fun subtitlePathValue(value: String): String =
+    okhttp3.HttpUrl.Builder().scheme("https").host("localhost").addPathSegment("value-$value")
+        .build().encodedPath.removePrefix("/value-")
+
 object OpenSubtitles {
 
     private const val URL = "https://rest.opensubtitles.org/"
@@ -38,9 +42,10 @@ object OpenSubtitles {
         return service.search(
             params = params
                 .filterNotNullValues()
-                .map { "${it.key}-${it.value}" }
+                .map { "${it.key}-${subtitlePathValue(it.value.toString())}" }
                 .joinToString("/")
         ).filter { row ->
+            if (!validRemoteMediaUrl(row.subDownloadLink)) return@filter false
             if (episode != null) {
                 row.seriesSeason?.toIntOrNull() == season && row.seriesEpisode?.toIntOrNull() == episode &&
                     (external == null || row.seriesIMDBParent?.removePrefix("tt")?.toLongOrNull() == external)
@@ -88,6 +93,8 @@ object OpenSubtitles {
         companion object {
             fun build(): Service {
                 val client = OkHttpClient.Builder()
+                    .followRedirects(false)
+                    .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
                     .addInterceptor { chain ->
                         val requestBuilder = chain.request().newBuilder()
                             .addHeader("User-Agent", "TemporaryUserAgent")

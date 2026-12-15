@@ -38,3 +38,10 @@ internal fun titleSourceRequest(base: String, endpoint: String, type: Video.Type
     } + listOfNotNull(language?.let { "language" to it })
     return encodedQueryUrl("$base/$endpoint/sources-with-title", *fields.toTypedArray())
 }
+
+internal fun configuredBaseUrl(raw: String): String {
+    val url = raw.trim().toHttpUrlOrNull() ?: throw UnsupportedProviderResponse()
+    if (!validRemoteMediaUrl(url.toString()) || url.query != null || url.fragment != null)
+        throw UnsupportedProviderResponse()
+    return url.toString().trimEnd('/') + "/"
+}

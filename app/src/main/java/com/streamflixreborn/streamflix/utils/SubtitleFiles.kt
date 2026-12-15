@@ -12,7 +12,7 @@ import java.util.zip.ZipInputStream
 import kotlin.coroutines.resumeWithException
 
 internal object SubtitleFiles {
-    private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().followRedirects(false).callTimeout(25, TimeUnit.SECONDS).build()
     private const val limit = 8 * 1024 * 1024
     private val extensions = setOf("srt", "vtt", "ass", "ssa", "ttml", "xml", "sub")
 
@@ -49,6 +49,7 @@ internal object SubtitleFiles {
 
     suspend fun download(url: String, gzipCharset: Charset? = null, name: String? = null): File =
         suspendCancellableCoroutine { continuation ->
+            if (!validRemoteMediaUrl(url)) throw UnsupportedProviderResponse()
             val request = Request.Builder().url(url).build()
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
@@ -61,7 +62,7 @@ internal object SubtitleFiles {
                     var output: File? = null
                     try {
                         val (extension, bytes) = response.use {
-                            if (!it.isSuccessful) throw IOException("Subtitle HTTP ${it.code}")
+                            if (!it.isSuccessful) throw MetadataHttpFailure(it.code)
                             val input = it.body?.byteStream() ?: throw IOException("Empty subtitle")
                             if (gzipCharset == null) unpack(input) else {
                                 val ext = File(name.orEmpty()).extension.lowercase()

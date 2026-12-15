@@ -138,7 +138,7 @@ class FrembedExtractor (var newUrl: String = "") : Extractor() {
         ): Response<listLinks>
     }
 
-    private val service = Service.build(mainUrl)
+    private val service by lazy { Service.build(com.streamflixreborn.streamflix.utils.configuredBaseUrl(mainUrl)) }
 
     override suspend fun extract(link: String): Video {
         throw Exception("None")
