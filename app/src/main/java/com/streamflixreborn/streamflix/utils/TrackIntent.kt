@@ -21,3 +21,20 @@ internal fun matchTrackIntent(saved: TrackIntent, tracks: List<TrackIntent>): In
         ?: pool.filter { tracks[it].channels == saved.channels }.singleOrNull()
         ?: pool.singleOrNull()
 }
+
+/** A single in-item correction before the first frame. Keep the renderer's
+ * choice on ties and leave all explicit roles available for manual selection. */
+internal fun ordinaryAudioCorrection(tracks: List<TrackIntent>, selected: Set<Int>,
+                                     languages: List<String>): Int? {
+    if (selected.isEmpty()) return null
+    val order = languages.map(::languageCode).filter(String::isNotBlank).distinct()
+    val accessibility = androidx.media3.common.C.ROLE_FLAG_DESCRIBES_VIDEO or
+        androidx.media3.common.C.ROLE_FLAG_COMMENTARY
+    fun rank(index: Int): Int {
+        val track = tracks[index]
+        if (track.role and accessibility != 0) return Int.MAX_VALUE
+        return order.indexOf(languageCode(track.language)).takeIf { it >= 0 } ?: order.size
+    }
+    val best = tracks.indices.minByOrNull(::rank) ?: return null
+    return best.takeIf { rank(it) < selected.minOf(::rank) }
+}

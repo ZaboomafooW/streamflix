@@ -101,6 +101,25 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             }
             if (count == 0) Log.d("PlaybackTracks", "$correlation event=$event elapsedMs=$elapsed audioText=unobserved")
         }
+        var correctedAudio = false
+        fun correctAudio(tracks: Tracks) {
+            if (correctedAudio || attempt.tracker.rendered || !owns()) return
+            val parameters = player.trackSelectionParameters
+            if (C.TRACK_TYPE_AUDIO in parameters.disabledTrackTypes ||
+                parameters.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }) return
+            val inventory = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
+                (0 until group.length).filter { group.isTrackSupported(it) }.map { group to it }
+            }
+            val selected = inventory.indices.filter { inventory[it].let { (g, i) -> g.isTrackSelected(i) } }.toSet()
+            val correction = com.streamflixreborn.streamflix.utils.ordinaryAudioCorrection(
+                inventory.map { (g, i) -> com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.describe(g.getTrackFormat(i)) },
+                selected, model.audioLanguages()) ?: return
+            val (group, index) = inventory[correction]
+            correctedAudio = true
+            player.trackSelectionParameters = parameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(index))).build()
+            logTracks("dialogue_correction", tracks)
+        }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!owns()) return
@@ -111,6 +130,10 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 if (!owns()) return
                 logTracks("tracks_changed", tracks)
                 events.onTracksChanged(tracks)
+                // Settings applies the owned explicit choice in onEvents first.
+            }
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_TRACKS_CHANGED)) correctAudio(player.currentTracks)
             }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (owns()) events.onVideoSizeChanged(videoSize)

@@ -16,4 +16,16 @@ class TrackIntentTest {
         assertEquals(1, matchTrackIntent(saved, listOf(saved.copy(channels = 6), saved)))
         assertNull(matchTrackIntent(saved, listOf(saved.copy(language = "und"))))
     }
+
+    @Test fun correctOnlyInferiorAutomaticDialogue() {
+        val commentary = TrackIntent("en", "English", androidx.media3.common.C.ROLE_FLAG_COMMENTARY, 0, 2)
+        val italian = TrackIntent("ita", "Italian", 0, 0, 2)
+        val english = TrackIntent("en-US", "English", 0, 0, 2)
+        val tracks = listOf(commentary, italian, english)
+        assertEquals(2, ordinaryAudioCorrection(tracks, setOf(0), listOf("en", "it")))
+        assertEquals(1, ordinaryAudioCorrection(tracks, setOf(2), listOf("it", "en")))
+        assertNull(ordinaryAudioCorrection(tracks, setOf(2), listOf("en")))
+        assertNull(ordinaryAudioCorrection(listOf(commentary), setOf(0), listOf("en")))
+        assertNull(ordinaryAudioCorrection(tracks, emptySet(), listOf("it")))
+    }
 }

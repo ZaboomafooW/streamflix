@@ -466,7 +466,7 @@ object ServerAvailability {
         val http = PlaybackHttp.factory { video }
             .setDefaultRequestProperties(mapOf("User-Agent" to userAgent) + video.headers.orEmpty())
         val data = DefaultDataSource.Factory(context, http)
-        var unsupportedAudio = false
+        val unsupportedAudio = java.util.concurrent.atomic.AtomicBoolean()
         val builder = DefaultPreloadManager.Builder(context) {
             DefaultPreloadManager.PreloadStatus.TRACKS_SELECTED
         }
@@ -499,7 +499,7 @@ object ServerAvailability {
                                 }
                             }
                         }
-                        unsupportedAudio = mappedAudio && inventory.isEmpty()
+                        unsupportedAudio.set(mappedAudio && inventory.isEmpty())
                         candidate.supportedAudioTracks = inventory.toList()
                         candidate.supportedAudioLanguages = tracks.mapNotNull { languageCode(it.first.orEmpty()).takeIf(String::isNotEmpty) }.toSet()
                         candidate.audio = audioEvidence(tracks)
@@ -528,7 +528,7 @@ object ServerAvailability {
             preloadManager.invalidate()
             val result = withTimeoutOrNull(PRELOAD_TIMEOUT_MS) { ready.await() }
             if (result == null) failure(java.net.SocketTimeoutException())
-            if (result == true && unsupportedAudio) {
+            if (result == true && unsupportedAudio.get()) {
                 failure(UnsupportedAudioFormat())
                 return@withContext false
             }
