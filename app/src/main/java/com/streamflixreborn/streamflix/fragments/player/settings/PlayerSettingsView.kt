@@ -38,29 +38,35 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : ConstraintLayout(context, attrs, defStyleAttr) {
 
-    var seriesId: String? = null
-        set(value) {
-            val provider = UserPreferences.currentProvider?.name
-            seriesKey = if (!value.isNullOrBlank() && provider != null) {
-                JSONArray().put(provider).put(value).toString()
-            } else null
-            field = value
-        }
-
     private var seriesKey: String? = null
-    private val seriesChoices by lazy {
-        context.getSharedPreferences("series_track_choices", Context.MODE_PRIVATE)
-    }
     private val appliedTypes = mutableSetOf<Int>()
+    private val seenGroups = mutableMapOf<Int, List<Pair<androidx.media3.common.TrackGroup, List<Int>>>>()
+    private var trackListener: Player.Listener? = null
+
+    internal fun bindSeries(provider: String?, seriesId: String?) {
+        val key = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.key(provider, seriesId)
+        if (key == seriesKey) return
+        seriesKey = key
+        resetTrackIntent()
+    }
+
+    /** Called before a new media item is installed, not for identical track callbacks. */
+    internal fun resetTrackIntent() {
+        appliedTypes.clear()
+        seenGroups.clear()
+        player?.let { current ->
+            val parameters = current.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setIgnoredTextSelectionFlags(0)
+                .build()
+            if (parameters != current.trackSelectionParameters) current.trackSelectionParameters = parameters
+        }
+    }
 
     private fun rememberTrack(type: Int, track: Format?) {
         val key = seriesKey ?: return
-        val choice = track?.let {
-            JSONArray().put(it.language.orEmpty()).put(it.label.orEmpty())
-                .put(it.roleFlags).put(it.selectionFlags and C.SELECTION_FLAG_FORCED)
-                .put(it.channelCount).toString()
-        } ?: "off"
-        seriesChoices.edit().putString("$key:$type", choice).apply()
+        com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.write(context, key, type, track)
         appliedTypes.add(type)
     }
 
@@ -68,37 +74,32 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
         val key = seriesKey ?: return
         val builder = player.trackSelectionParameters.buildUpon()
         for (type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)) {
-            if (type in appliedTypes) continue
-            val saved = seriesChoices.getString("$key:$type", null) ?: continue
             val groups = player.currentTracks.groups.filter { it.type == type }
-            if (groups.isEmpty()) continue
+            val signature = groups.map { group -> group.mediaTrackGroup to
+                (0 until group.length).map { group.getTrackSupport(it) } }
+            if (seenGroups.put(type, signature) != signature) {
+                appliedTypes.remove(type)
+                if (player.trackSelectionParameters.overrides.values.any { override ->
+                        override.type == type && groups.none { it.mediaTrackGroup == override.mediaTrackGroup }
+                    }) builder.clearOverridesOfType(type)
+            }
+            if (type in appliedTypes) continue
+            val saved = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.read(context, key, type) ?: continue
             if (saved == "off" && type == C.TRACK_TYPE_TEXT) {
                 builder.clearOverridesOfType(type)
                     .setIgnoredTextSelectionFlags(C.SELECTION_FLAG_FORCED.inv())
                 appliedTypes.add(type)
                 continue
             }
-
-            val choice = JSONArray(saved)
-            val language = choice.getString(0)
-            val label = choice.getString(1)
-            if (language.isBlank() && label.isBlank()) continue
+            val choice = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.decode(saved) ?: continue
             val candidates = groups.flatMap { group ->
-                group.supportedTrackFormats.filter { (_, format) ->
-                    format.language.orEmpty().equals(language, ignoreCase = true) &&
-                        format.roleFlags == choice.getInt(2) &&
-                        (format.selectionFlags and C.SELECTION_FLAG_FORCED) == choice.getInt(3)
-                }.map { (index, _) -> group to index }
+                group.supportedTrackFormats.map { (index, _) -> group to index }
             }
-            val exact = candidates.filter { (group, index) ->
-                group.getTrackFormat(index).label.orEmpty().equals(label, ignoreCase = true)
-            }
-            val sameChannels = exact.filter { (group, index) ->
-                group.getTrackFormat(index).channelCount == choice.getInt(4)
-            }
-            val match = sameChannels.singleOrNull() ?: exact.singleOrNull()
-                ?: candidates.singleOrNull()?.takeIf { language.isNotBlank() && label.isBlank() }
-                ?: continue
+            val index = com.streamflixreborn.streamflix.utils.matchTrackIntent(choice, candidates.map { (group, track) ->
+                com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.describe(group.getTrackFormat(track))
+            }) ?: continue
+            val match = candidates[index]
+            if (type == C.TRACK_TYPE_TEXT) builder.setIgnoredTextSelectionFlags(0)
             builder.setOverrideForType(TrackSelectionOverride(match.first.mediaTrackGroup, listOf(match.second)))
                 .setTrackTypeDisabled(type, false)
             appliedTypes.add(type)
@@ -110,39 +111,33 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
     var player: ExoPlayer? = null
         set(value) {
             if (field === value) return
-
+            trackListener?.let { field?.removeListener(it) }
+            trackListener = null
             appliedTypes.clear()
-            value?.let {
-                restoreSeriesTracks(it)
-                Settings.Server.init(it)
-                Settings.Quality.init(it, resources)
-                Settings.Audio.init(it, resources)
-                Settings.Subtitle.init(it, resources)
-                Settings.Speed.refresh(it)
-            }
-
-            value?.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) {
-                    if (this@PlayerSettingsView.player !== value) return
-                    if (events.contains(Player.EVENT_PLAYLIST_METADATA_CHANGED)) {
-                        Settings.Server.init(value)
-                    }
-                    if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                        Settings.Server.refresh(value)
-                    }
-                    if (events.contains(Player.EVENT_TRACKS_CHANGED)) {
-                        restoreSeriesTracks(value)
-                        Settings.Quality.init(value, resources)
-                        Settings.Audio.init(value, resources)
-                        Settings.Subtitle.init(value, resources)
-                    }
-                    if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
-                        Settings.Speed.refresh(value)
-                    }
-                }
-            })
-
+            seenGroups.clear()
             field = value
+            value?.let { current ->
+                restoreSeriesTracks(current)
+                Settings.Server.init(current)
+                Settings.Quality.init(current, resources)
+                Settings.Audio.init(current, resources)
+                Settings.Subtitle.init(current, resources)
+                Settings.Speed.refresh(current)
+                trackListener = object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        if (this@PlayerSettingsView.player !== current) return
+                        if (events.contains(Player.EVENT_PLAYLIST_METADATA_CHANGED)) Settings.Server.init(current)
+                        if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) Settings.Server.refresh(current)
+                        if (events.contains(Player.EVENT_TRACKS_CHANGED)) {
+                            restoreSeriesTracks(current)
+                            Settings.Quality.init(current, resources)
+                            Settings.Audio.init(current, resources)
+                            Settings.Subtitle.init(current, resources)
+                        }
+                        if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) Settings.Speed.refresh(current)
+                    }
+                }.also(current::addListener)
+            }
         }
     var subtitleView: SubtitleView? = null
     var openSubtitles: List<OpenSubtitles.Subtitle> = listOf()
@@ -261,6 +256,7 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
                     rememberTrack(C.TRACK_TYPE_TEXT, subtitle.trackGroup.getTrackFormat(subtitle.trackIndex))
                     player.trackSelectionParameters = player.trackSelectionParameters
                         .buildUpon()
+                        .setIgnoredTextSelectionFlags(0)
                         .setOverrideForType(
                             TrackSelectionOverride(
                                 subtitle.trackGroup.mediaTrackGroup,

@@ -8,6 +8,7 @@ internal enum class Outcome { DISCOVERED, RESOLVED, PREPARED, RENDERING, CONFIRM
 internal class PlaybackCandidate(val order: Int, val representation: Int, val selectionId: String) {
     @Volatile var audio = AudioEvidence.UNKNOWN
     @Volatile var supportedAudioLanguages: Set<String> = emptySet()
+    @Volatile var supportedAudioTracks: List<TrackIntent> = emptyList()
     @Volatile var outcome = Outcome.DISCOVERED
         private set
     private var resolvedAt = 0L

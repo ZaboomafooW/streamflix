@@ -959,6 +959,11 @@ class PlayerMobileFragment : Fragment() {
             ) + (video.headers ?: emptyMap())
         )
 
+        binding.settings.resetTrackIntent()
+
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguages(*viewModel.audioLanguages().toTypedArray()).build()
+
         player.setMediaItem(
             MediaItem.Builder()
                 .setUri(video.source.toUri())
@@ -1534,7 +1539,7 @@ class PlayerMobileFragment : Fragment() {
 
         playerLive = true
         binding.pvPlayer.player = player
-        binding.settings.seriesId = (args.videoType as? Video.Type.Episode)?.tvShow?.id
+        binding.settings.bindSeries(viewModel.discoveryProvider?.name, (args.videoType as? Video.Type.Episode)?.tvShow?.id)
         binding.settings.player = player
         binding.settings.subtitleView = binding.pvPlayer.subtitleView
         binding.settings.onSubtitlesClicked = {

@@ -381,6 +381,7 @@ object ServerAvailability {
                         info: MappedTrackInfo, supports: Array<Array<IntArray>>,
                         mixed: IntArray, params: DefaultTrackSelector.Parameters
                     ) = super.selectAllTracks(info, supports, mixed, params).also {
+                        val inventory = mutableListOf<TrackIntent>()
                         val tracks = buildList<Pair<String?, String?>> {
                             for (r in 0 until info.rendererCount) {
                                 if (info.getRendererType(r) != C.TRACK_TYPE_AUDIO) continue
@@ -390,6 +391,7 @@ object ServerAvailability {
                                     for (t in 0 until group.length) {
                                         if (info.getTrackSupport(r, g, t) != C.FORMAT_HANDLED) continue
                                         val format = group.getFormat(t)
+                                        inventory.add(SeriesTrackPreferences.describe(format))
                                         val nonDialogue = C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO
                                         if (format.roleFlags and nonDialogue != 0) continue
                                         add(format.language to format.label)
@@ -397,6 +399,7 @@ object ServerAvailability {
                                 }
                             }
                         }
+                        candidate.supportedAudioTracks = inventory.toList()
                         candidate.supportedAudioLanguages = tracks.mapNotNull { languageCode(it.first.orEmpty()).takeIf(String::isNotEmpty) }.toSet()
                         candidate.audio = audioEvidence(tracks)
                     }

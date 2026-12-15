@@ -165,13 +165,23 @@ class PlayerViewModel internal constructor(
 
     private var subtitleSearch: Job? = null
     private var subtitleDownload: Job? = null
+    private fun savedAudioIntent(): com.streamflixreborn.streamflix.utils.TrackIntent? {
+        if (host != null) return null
+        val series = (lastVideoType as? Video.Type.Episode)?.tvShow?.id
+        val preferences = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences
+        val key = preferences.key(discoveryProvider?.name, series)
+        return preferences.decode(preferences.read(com.streamflixreborn.streamflix.StreamFlixApp.instance, key, androidx.media3.common.C.TRACK_TYPE_AUDIO))
+    }
+
     fun audioLanguages(): List<String> {
         val provider = discoveryProvider
         if (host != null) return audioOrder(host.originalLanguage, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
         val original = lastVideoType?.let { com.streamflixreborn.streamflix.utils.TMDb3.originalAudioLanguage(it) }
-        return if (provider is com.streamflixreborn.streamflix.providers.TmdbProvider)
+        val defaults = if (provider is com.streamflixreborn.streamflix.providers.TmdbProvider)
             audioOrder(original, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
         else listOfNotNull(provider?.language)
+        val explicit = savedAudioIntent()?.let { com.streamflixreborn.streamflix.utils.normalizedLanguageTag(it.language) }
+        return (listOfNotNull(explicit?.takeIf { it.isNotEmpty() }) + defaults).distinct()
     }
     private val requests = PlaybackRequestSessionGate()
     val discoveryProvider: Provider? = host?.provider ?: UserPreferences.currentProvider
@@ -267,7 +277,9 @@ class PlayerViewModel internal constructor(
         val tmdb = discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider
         val preferences = if (tmdb) audioLanguages() else emptyList()
         val kids = kidsTmdb()
+        val intent = savedAudioIntent()
         return fresh.minWithOrNull(compareBy<Video.Server>(
+            { if (intent != null && com.streamflixreborn.streamflix.utils.matchTrackIntent(intent, it.candidate?.supportedAudioTracks.orEmpty()) != null) 0 else 1 },
             { if (tmdb) automaticAudioRank(it.candidate?.supportedAudioLanguages.orEmpty(), it.candidate?.audio ?: AudioEvidence.UNKNOWN, preferences, kids) else 0 },
             { if (hint != null && it.name.equals(hint, ignoreCase = true)) 0 else 1 },
             { it.candidate?.order ?: Int.MAX_VALUE }, { it.candidate?.representation ?: Int.MAX_VALUE }
@@ -280,9 +292,14 @@ class PlayerViewModel internal constructor(
         automaticSelection = viewModelScope.launch {
             val remaining = preferenceWaitMs(preferenceDeadline ?: 0L, android.os.SystemClock.elapsedRealtime())
             if (kidsTmdb() && remaining > 0) {
+                val intent = savedAudioIntent()
                 withTimeoutOrNull(remaining) {
                     combine(_availableServers, discoveryFinished, _state) { available, finished, state ->
-                        finished || state !== expected || available.any { it.fresh() && it.candidate?.audio == AudioEvidence.ENGLISH }
+                        finished || state !== expected || available.any { server ->
+                            server.fresh() && if (intent != null)
+                                com.streamflixreborn.streamflix.utils.matchTrackIntent(intent, server.candidate?.supportedAudioTracks.orEmpty()) != null
+                            else server.candidate?.audio == AudioEvidence.ENGLISH
+                        }
                     }.first { it }
                 }
             }
