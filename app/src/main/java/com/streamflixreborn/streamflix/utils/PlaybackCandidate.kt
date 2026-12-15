@@ -41,24 +41,6 @@ internal fun Video.representations(): List<Video> =
     (listOf(copy(alternateSources = emptyList())) + alternateSources)
         .distinctBy { Triple(it.source, it.type, it.headers) }
 
-internal enum class AudioEvidence { ENGLISH, UNKNOWN, OTHER }
-
-internal fun audioEvidence(tracks: List<Pair<String?, String?>>): AudioEvidence {
-    var unknown = tracks.isEmpty()
-    for ((tag, label) in tracks) {
-        val language = languageCode(tag.orEmpty()).ifEmpty {
-            label.orEmpty().trim().lowercase().substringBefore(" ").substringBefore("(")
-        }
-        when (language) {
-            "en", "eng", "english" -> return AudioEvidence.ENGLISH
-            "italiano", "italian", "spanish", "español", "french", "german", "japanese" -> Unit
-            else -> if (language.length !in 2..3 || language.any { it !in 'a'..'z' } ||
-                language in listOf("und", "mul", "zxx")) unknown = true
-        }
-    }
-    return if (unknown) AudioEvidence.UNKNOWN else AudioEvidence.OTHER
-}
-
 internal val selectionOrder = compareBy<Video.Server>(
     { it.candidate?.audio ?: AudioEvidence.UNKNOWN },
     { it.candidate?.order }, { it.candidate?.representation }

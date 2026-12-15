@@ -1,18 +1,5 @@
 package com.streamflixreborn.streamflix.utils
 
-internal fun languageCode(tag: String): String =
-    when (val code = tag.trim().lowercase().replace('_', '-').substringBefore('-')) {
-        "eng" -> "en"
-        "ita" -> "it"
-        "spa" -> "es"
-        "kor" -> "ko"
-        "jpn" -> "ja"
-        "fra", "fre" -> "fr"
-        "deu", "ger" -> "de"
-        "und", "zxx", "mul" -> ""
-        else -> code
-    }
-
 internal object HlsAudioPreference {
     private val attributes = Regex("""(?:^|,)([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
 

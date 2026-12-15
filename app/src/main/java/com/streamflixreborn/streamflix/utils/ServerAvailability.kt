@@ -389,6 +389,8 @@ object ServerAvailability {
                                     for (t in 0 until group.length) {
                                         if (info.getTrackSupport(r, g, t) != C.FORMAT_HANDLED) continue
                                         val format = group.getFormat(t)
+                                        val nonDialogue = C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO
+                                        if (format.roleFlags and nonDialogue != 0) continue
                                         add(format.language to format.label)
                                     }
                                 }

@@ -16,9 +16,24 @@ class AudioEvidenceTest {
 
     @Test fun englishBeatsItalianDefault() {
         assertEquals(AudioEvidence.ENGLISH, audioEvidence(listOf("ita" to null, "en-US" to null)))
-        assertEquals(AudioEvidence.ENGLISH, audioEvidence(listOf("und" to "English (Stereo)")))
+        assertEquals(AudioEvidence.UNKNOWN, audioEvidence(listOf("und" to "English (Stereo)")))
         assertEquals(AudioEvidence.OTHER, audioEvidence(listOf("it" to "English")))
-        assertEquals(AudioEvidence.OTHER, audioEvidence(listOf(null to "Italiano")))
+        assertEquals(AudioEvidence.UNKNOWN, audioEvidence(listOf(null to "Italiano")))
+    }
+
+    @Test fun validatedLanguageTagsPreserveRegionAndScript() {
+        val cases = mapOf("EN_us" to "en-US", "eng_GB" to "en-GB", "ita" to "it",
+            "kor" to "ko", "zh-Hant-TW" to "zh-Hant-TW", "fre" to "fr", "und" to "",
+            "mul" to "", "zxx" to "", "AAC" to "", "zz" to "", "English" to "",
+            "en--US" to "", "en/it" to "", "" to "")
+        cases.forEach { (input, expected) -> assertEquals(input, expected, normalizedLanguageTag(input)) }
+    }
+
+    @Test fun metadataCannotBeReplacedByDisplayLabels() {
+        assertEquals(AudioEvidence.UNKNOWN, audioEvidence(listOf("aac" to "English")))
+        assertEquals(AudioEvidence.UNKNOWN, audioEvidence(listOf("en--US" to null)))
+        assertEquals(AudioEvidence.OTHER, audioEvidence(listOf("kor" to null)))
+        assertEquals(AudioEvidence.ENGLISH, audioEvidence(listOf("eng" to "Italian")))
     }
 
     @Test fun unlabeledTracksAreNotEvidenceOfForeignAudio() {
