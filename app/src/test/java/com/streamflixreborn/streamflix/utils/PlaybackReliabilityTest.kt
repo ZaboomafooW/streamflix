@@ -207,6 +207,14 @@ class PlaybackReliabilityTest {
         assertEquals(8, provider.validations.get())
     }
 
+    @Test fun oneValidationExceptionCannotCancelItsSibling() = runBlocking {
+        provider.checkMedia = { if (it.source == "a") throw java.io.IOException() else true }
+        val result = open().done()
+        assertEquals(1, result.servers.size)
+        assertTrue(result.failures.any { it.stage == "validation" })
+        assertFalse(result.confirmedMissing)
+    }
+
     @Test fun syntheticColdWarmAndEviction() = runBlocking {
         val stages = java.util.concurrent.CopyOnWriteArrayList<ServerAvailability.Timing>()
         ServerAvailability.timings = { stages.add(it) }

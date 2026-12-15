@@ -77,6 +77,7 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
         reinstall = { attach(player, owner, model, server, events) }
         val watchdog = PlaybackWatchdog(model.deadlines)
         val diagnosticId = attemptIds.incrementAndGet()
+        val correlation = server.candidate.let { "request=${it?.requestId} candidate=${it?.order} variant=${it?.representation} attempt=$diagnosticId" }
         val startedAt = android.os.SystemClock.elapsedRealtime()
         fun logTracks(event: String, tracks: Tracks) {
             if (!BuildConfig.DEBUG || !owns()) return
@@ -91,14 +92,14 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                         .takeIf { safeTag.matches(it) } ?: "unknown"
                     val mime = format.sampleMimeType?.takeIf { it in knownMimeTypes } ?: "unknown"
                     val overridden = player.trackSelectionParameters.overrides.containsKey(group.mediaTrackGroup)
-                    Log.d("PlaybackTracks", "attempt=$diagnosticId event=$event elapsedMs=$elapsed " +
+                    Log.d("PlaybackTracks", "$correlation event=$event elapsedMs=$elapsed " +
                         "type=${group.type} group=$groupIndex track=$index language=$language " +
                         "labelPresent=${!format.label.isNullOrBlank()} roles=${format.roleFlags} " +
                         "flags=${format.selectionFlags} mime=$mime channels=${format.channelCount} " +
                         "support=${group.getTrackSupport(index)} selected=${group.isTrackSelected(index)} override=$overridden")
                 }
             }
-            if (count == 0) Log.d("PlaybackTracks", "attempt=$diagnosticId event=$event elapsedMs=$elapsed audioText=unobserved")
+            if (count == 0) Log.d("PlaybackTracks", "$correlation event=$event elapsedMs=$elapsed audioText=unobserved")
         }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -130,7 +131,12 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)
                     watchdog.interrupt()
             }
+            override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
+                if (owns()) logTracks("parameters", player.currentTracks)
+            }
             override fun onPlayerError(error: PlaybackException) {
+                if (!owns()) return
+                if (BuildConfig.DEBUG) Log.d("PlaybackTracks", "$correlation event=failure code=${error.errorCode}")
                 model.reportPlaybackFailure(attempt, error)
             }
         }
@@ -159,6 +165,7 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             }
         }
         detach = {
+            if (BuildConfig.DEBUG) Log.d("PlaybackTracks", "$correlation event=detach elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
             owner.lifecycle.removeObserver(lifecycle)
             monitor.cancel()
             model.endAttempt(attempt)

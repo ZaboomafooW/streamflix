@@ -93,6 +93,7 @@ object ServerAvailability {
         }
     }
 
+    private class UnsupportedAudioFormat : java.io.IOException("No supported mapped audio")
     private const val EXTRACTION_TIMEOUT_MS = 35_000L
     private const val PRELOAD_TIMEOUT_MS = 15_000L
     private const val TAG = "ServerAvailability"
@@ -104,6 +105,7 @@ object ServerAvailability {
             ?: causes.filterIsInstance<MetadataHttpFailure>().firstOrNull()?.status
             ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val kind = when {
+            causes.any { it is kotlinx.coroutines.TimeoutCancellationException } -> "timeout"
             causes.any { it is CancellationException } -> "cancelled"
             causes.any { it is MissingApiConfiguration } -> "configuration"
             causes.any { it is UnsupportedProviderResponse } -> "unsupported-response"
@@ -116,7 +118,7 @@ object ServerAvailability {
             status != null -> "http"
             causes.any { it is com.google.gson.JsonParseException || it is java.io.EOFException } -> "malformed"
             causes.any { it is java.net.SocketTimeoutException } -> "timeout"
-            causes.any { it is androidx.media3.common.ParserException } -> "format"
+            causes.any { it is androidx.media3.common.ParserException || it is UnsupportedAudioFormat } -> "format"
             causes.any { it is IllegalArgumentException } -> "metadata"
             causes.any { it is java.io.IOException } -> "transport"
             else -> stage
@@ -174,6 +176,7 @@ object ServerAvailability {
     internal fun playback(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false,
                           preferredIntent: TrackIntent? = null,
                           eligible: (Video.Server) -> Boolean = { true },
+                          onIntentChange: ((TrackIntent?) -> Unit) -> Unit = {},
                           onSnapshot: (StateFlow<Result>) -> Unit = {}) = flow {
         val demandId = requestIds.incrementAndGet()
         val (result, lease) = synchronized(this@ServerAvailability) {
@@ -192,6 +195,9 @@ object ServerAvailability {
             result to lease
         }
         try {
+            if (lease != null) onIntentChange { intent ->
+                lease.demand.update(demandId, intent)
+            }
             onSnapshot(result)
             emitAll(result)
         } finally {
@@ -303,17 +309,24 @@ object ServerAvailability {
                                     // Keep the already-published fresh object; don't replace it with an
                                     // equal descriptor merely because another discovery resolved it again.
                                     if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
-                                    val candidate = PlaybackCandidate(index, variant, token, affinity)
+                                    val candidate = PlaybackCandidate(index, variant, token, affinity, request)
                                     candidate.resolved(resolvedAt)
                                     if (media.source.isBlank()) {
                                         record(index, "extraction", IllegalArgumentException())
                                         continue
                                     }
-                                    val prepared = bufferSlot.measure(request, index, "validation") {
-                                        if (owner is FixtureValidation) owner.validate(media).also {
-                                            if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
+                                    val prepared = try {
+                                        bufferSlot.measure(request, index, "validation") {
+                                            if (owner is FixtureValidation) owner.validate(media).also {
+                                                if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
+                                            }
+                                            else playable(media, candidate) { record(index, "validation", it) }
                                         }
-                                        else playable(media, candidate) { record(index, "validation", it) }
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (error: Exception) {
+                                        record(index, "validation", error)
+                                        false
                                     }
                                     if (!prepared) {
                                         candidate.record(Outcome.FAILED)
@@ -453,6 +466,7 @@ object ServerAvailability {
         val http = PlaybackHttp.factory { video }
             .setDefaultRequestProperties(mapOf("User-Agent" to userAgent) + video.headers.orEmpty())
         val data = DefaultDataSource.Factory(context, http)
+        var unsupportedAudio = false
         val builder = DefaultPreloadManager.Builder(context) {
             DefaultPreloadManager.PreloadStatus.TRACKS_SELECTED
         }
@@ -465,6 +479,7 @@ object ServerAvailability {
                         info: MappedTrackInfo, supports: Array<Array<IntArray>>,
                         mixed: IntArray, params: DefaultTrackSelector.Parameters
                     ) = super.selectAllTracks(info, supports, mixed, params).also {
+                        var mappedAudio = false
                         val inventory = mutableListOf<TrackIntent>()
                         val tracks = buildList<Pair<String?, String?>> {
                             for (r in 0 until info.rendererCount) {
@@ -473,6 +488,7 @@ object ServerAvailability {
                                 for (g in 0 until groups.length) {
                                     val group = groups[g]
                                     for (t in 0 until group.length) {
+                                        mappedAudio = true
                                         if (info.getTrackSupport(r, g, t) != C.FORMAT_HANDLED) continue
                                         val format = group.getFormat(t)
                                         inventory.add(SeriesTrackPreferences.describe(format))
@@ -483,6 +499,7 @@ object ServerAvailability {
                                 }
                             }
                         }
+                        unsupportedAudio = mappedAudio && inventory.isEmpty()
                         candidate.supportedAudioTracks = inventory.toList()
                         candidate.supportedAudioLanguages = tracks.mapNotNull { languageCode(it.first.orEmpty()).takeIf(String::isNotEmpty) }.toSet()
                         candidate.audio = audioEvidence(tracks)
@@ -511,6 +528,10 @@ object ServerAvailability {
             preloadManager.invalidate()
             val result = withTimeoutOrNull(PRELOAD_TIMEOUT_MS) { ready.await() }
             if (result == null) failure(java.net.SocketTimeoutException())
+            if (result == true && unsupportedAudio) {
+                failure(UnsupportedAudioFormat())
+                return@withContext false
+            }
             if (result == true && Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "preload passed")
             result == true
         } catch (cancel: CancellationException) {

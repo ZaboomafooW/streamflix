@@ -7,6 +7,7 @@ import com.streamflixreborn.streamflix.models.Video
 internal interface PlaybackHost {
     val provider: Provider
     val originalLanguage: String? get() = null
+    fun nowMs(): Long = com.streamflixreborn.streamflix.utils.monotonicMs()
     val limits: Deadlines
     fun event(name: String, server: Video.Server? = null)
 }

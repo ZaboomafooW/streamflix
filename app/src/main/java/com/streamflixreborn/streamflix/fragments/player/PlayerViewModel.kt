@@ -60,6 +60,12 @@ class PlayerViewModel internal constructor(
     private var failedServers = newFailureSet()
     private val observedPrepared = mutableSetOf<String>()
     private var discoverySnapshot: StateFlow<ServerAvailability.Result>? = null
+    private var updateDemand: ((com.streamflixreborn.streamflix.utils.TrackIntent?) -> Unit)? = null
+
+    internal fun audioSelectionChanged() {
+        if (!transitioning) updateDemand?.invoke(savedAudioIntent())
+    }
+
     private var discoveryJoinedAt = 0L
     private var coverageRefreshRequested = false
     private var expiryRefreshRequested = false
@@ -125,6 +131,7 @@ class PlayerViewModel internal constructor(
         }
     }
 
+    private fun nowMs() = host?.nowMs() ?: monotonicMs()
     private var discoveryStarted = 0L
     internal class Attempt(val state: State.SuccessLoadingVideo) {
         val tracker = PlaybackConfirmationTracker()
@@ -164,8 +171,8 @@ class PlayerViewModel internal constructor(
         attempt.tracker.firstFrame()
         host?.event("frame", attempt.server)
         ServerAvailability.outcome(attempt.server, Outcome.RENDERING)
-        if (Log.isLoggable("Playback", Log.DEBUG)) {
-            Log.d("Playback", "event=first_frame elapsedMs=${android.os.SystemClock.elapsedRealtime() - discoveryStarted}")
+        if (host == null && Log.isLoggable("Playback", Log.DEBUG)) {
+            Log.d("Playback", "event=first_frame elapsedMs=${nowMs() - discoveryStarted}")
         }
     }
 
@@ -228,7 +235,7 @@ class PlayerViewModel internal constructor(
         val available = result.servers.filter(::eligible)
         if (kidsTmdb()) {
             val intent = savedAudioIntent()
-            val now = monotonicMs()
+            val now = nowMs()
             available.filterNot { it.meetsPreferredAudio(intent) }
                 .minOfOrNull { maxOf(discoveryJoinedAt, it.candidate?.preparedAtMs ?: now) }
                 ?.let(preferenceWindow::observeFallback)
@@ -247,7 +254,7 @@ class PlayerViewModel internal constructor(
         if (!result.finished || transitioning) return false
         val coverage = kidsTmdb() && result.fallbackSkipped && !result.coverageRefreshUsed &&
             !coverageRefreshRequested && options.none { it.meetsPreferredAudio(savedAudioIntent()) } &&
-            (options.isEmpty() || preferenceWindow.remaining(monotonicMs()) > 0)
+            (options.isEmpty() || preferenceWindow.remaining(nowMs()) > 0)
         val expired = options.isEmpty() && !expiryRefreshRequested &&
             observedPrepared.any { it !in failedServers }
         if (!coverage && !expired) return false
@@ -260,7 +267,7 @@ class PlayerViewModel internal constructor(
     }
 
     private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false, retainFailures: Boolean = false) {
-        discoveryStarted = android.os.SystemClock.elapsedRealtime()
+        discoveryStarted = nowMs()
         val session = requests.beginDiscovery()
         cancelSubtitleDownload()
         attempts.clear()
@@ -275,6 +282,7 @@ class PlayerViewModel internal constructor(
             expiryRefreshRequested = false
             transitioning = false
         }
+        updateDemand = null
         discoverySnapshot = null
         lastVideoType = videoType
         lastId = id
@@ -289,8 +297,9 @@ class PlayerViewModel internal constructor(
             var started = false
             ServerAvailability.playback(provider, id, videoType, refresh, savedAudioIntent(),
                 eligible = { it.selectionId !in exclusions },
+                onIntentChange = { update -> requests.runIfCurrent(session) { updateDemand = update } },
                 onSnapshot = { snapshot -> requests.runIfCurrent(session) {
-                    discoveryJoinedAt = monotonicMs()
+                    discoveryJoinedAt = nowMs()
                     discoverySnapshot = snapshot
                 } }
             ).collect { result ->
@@ -333,11 +342,13 @@ class PlayerViewModel internal constructor(
         _state.value = State.FailedLoadingVideo(error, server)
     }
 
+    private fun usesTmdbPolicy() = discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider || host != null
+
     private fun kidsTmdb() = com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" &&
-        discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider
+        usesTmdbPolicy()
 
     private fun automaticChoice(options: List<Video.Server>, hint: String?): Video.Server? {
-        val tmdb = discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider
+        val tmdb = usesTmdbPolicy()
         return bestAutomaticCandidate(options, if (tmdb) defaultAudioLanguages() else emptyList(),
             kidsTmdb(), tmdb, savedAudioIntent(), hint, ::eligible)
     }
@@ -351,11 +362,12 @@ class PlayerViewModel internal constructor(
             return !recovery
         }
         while (!transitioning && _state.value === expected) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val result = snapshot.value
             val options = updateAvailable(result)
             val intent = savedAudioIntent()
             val target = options.any { it.meetsPreferredAudio(intent) }
-            val now = monotonicMs()
+            val now = nowMs()
             if (refreshIfNeeded(result, options)) return true
             if (preferenceWindow.mayDispatch(now, options.isNotEmpty(), target, result.finished, kidsTmdb())) {
                 val chosen = automaticChoice(options, hint)
@@ -401,23 +413,30 @@ class PlayerViewModel internal constructor(
     }
 
     fun getVideo(server: Video.Server) {
-        if (dispatch(server)) automaticSelection?.cancel()
+        if (dispatch(server, manual = true)) automaticSelection?.cancel()
     }
 
-    private fun dispatch(server: Video.Server): Boolean {
+    private fun dispatch(server: Video.Server, manual: Boolean = false): Boolean {
         val provider = discoveryProvider ?: return false
         if (transitioning || !eligible(server)) return false
         if (discoverySnapshot?.value?.servers?.none { it === server } != false) return false
         if ((_state.value as? State.LoadingVideo)?.server === server) return true
-        if ((_state.value as? State.SuccessLoadingVideo)?.server === server) return true
+        if (!manual && (_state.value as? State.SuccessLoadingVideo)?.server === server) return true
         // Close once, including manual selection; refresh/recovery cannot reopen it.
         preferenceWindow.close()
-        val subtitleName = UserPreferences.subtitleName
-        val disableAutoSubtitles = UserPreferences.serverAutoSubtitlesDisabled
+        val subtitleName = if (host == null) UserPreferences.subtitleName else null
+        val disableAutoSubtitles = host == null && UserPreferences.serverAutoSubtitlesDisabled
         cancelSubtitleDownload()
         attempts.clear()
         videoRequest?.cancel()
         val resolution = requests.beginResolution()
+        if (host == null && com.streamflixreborn.streamflix.BuildConfig.DEBUG) {
+            val c = server.candidate
+            Log.d("PlaybackTracks", "event=dispatch request=${c?.requestId} candidate=${c?.order} " +
+                "variant=${c?.representation} manual=$manual elapsedMs=${nowMs() - discoveryStarted} " +
+                "preparedAgeMs=${c?.preparedAtMs?.let { nowMs() - it }}")
+        }
+        host?.event("dispatch", server)
         val loading = State.LoadingVideo(server)
         _state.value = loading
         videoRequest = viewModelScope.launch(Dispatchers.IO) {

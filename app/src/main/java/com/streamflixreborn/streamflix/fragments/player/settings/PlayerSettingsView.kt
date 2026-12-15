@@ -38,6 +38,7 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : ConstraintLayout(context, attrs, defStyleAttr) {
 
+    internal var audioSelectionChanged: () -> Unit = {}
     internal var cancelPendingSubtitle: () -> Unit = {}
     private var pendingText: Pair<String, String>? = null
 
@@ -258,6 +259,7 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
             val player = player ?: return
             if (audio !is Settings.Audio.AudioTrackInformation) return
             rememberTrack(C.TRACK_TYPE_AUDIO, audio.trackGroup.getTrackFormat(audio.trackIndex))
+            audioSelectionChanged()
 
             player.trackSelectionParameters = player.trackSelectionParameters
                 .buildUpon()

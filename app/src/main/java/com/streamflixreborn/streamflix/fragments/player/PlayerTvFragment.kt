@@ -821,6 +821,7 @@ class PlayerTvFragment : Fragment() {
                 updateNextEpisodeOverlayAlpha(hasFocus || binding.btnNextEpisodeAction.hasFocus())
             }
 
+            binding.settings.audioSelectionChanged = viewModel::audioSelectionChanged
             binding.settings.cancelPendingSubtitle = viewModel::cancelSubtitleDownload
             binding.settings.setOnLocalSubtitlesClickedListener {
                 localSubtitleOwner = playback.capture()

@@ -644,6 +644,7 @@ class PlayerMobileFragment : Fragment() {
             binding.settings.show()
         }
 
+        binding.settings.audioSelectionChanged = viewModel::audioSelectionChanged
         binding.settings.cancelPendingSubtitle = viewModel::cancelSubtitleDownload
         binding.settings.setOnLocalSubtitlesClickedListener {
             isIgnoringPip = true

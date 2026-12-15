@@ -6,7 +6,7 @@ internal enum class Outcome { DISCOVERED, RESOLVED, PREPARED, RENDERING, CONFIRM
 
 /** One resolution of one representation. Never shared across discovery keys or refreshes. */
 internal class PlaybackCandidate(val order: Int, val representation: Int, val selectionId: String,
-                                 val affinityId: String = selectionId) {
+                                 val affinityId: String = selectionId, val requestId: Long = 0L) {
     @Volatile var audio = AudioEvidence.UNKNOWN
     @Volatile var supportedAudioLanguages: Set<String> = emptySet()
     @Volatile var supportedAudioTracks: List<TrackIntent> = emptyList()
@@ -112,6 +112,10 @@ internal class PreferredAudioDemand(private val speculativeIntent: TrackIntent?)
     @Synchronized fun add(id: Long, intent: TrackIntent?, eligible: (Video.Server) -> Boolean = { true }) {
         leased = true
         targets[id] = Target(intent, eligible)
+    }
+
+    @Synchronized fun update(id: Long, intent: TrackIntent?) {
+        targets[id]?.let { targets[id] = it.copy(intent = intent) }
     }
 
     @Synchronized fun remove(id: Long) { targets.remove(id) }
