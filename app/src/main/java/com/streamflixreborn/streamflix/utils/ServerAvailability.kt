@@ -51,7 +51,7 @@ object ServerAvailability {
     data class Result(val servers: List<Video.Server> = emptyList(), val finished: Boolean = false,
                       val error: Exception? = null, val failures: List<Failure> = emptyList(), val playbackFailed: Boolean = false,
                       val catalogAbsent: Boolean = false, val fallbackSkipped: Boolean = false,
-                      val coverageRefreshUsed: Boolean = false) {
+                      val coverageRefreshUsed: Boolean = false, internal val publication: Long = 0L) {
         val availability get() = when {
             error is CancellationException -> Availability.CANCELLED
             servers.isNotEmpty() -> Availability.PREPARED
@@ -139,14 +139,18 @@ object ServerAvailability {
         (active.values + cache.values).forEach { session ->
             session.result.update { state ->
                 if (state.servers.none { it === server }) state
-                else state.copy(playbackFailed = true, servers = state.servers.filterNot { it === server })
+                else state.copy(playbackFailed = true, servers = state.servers.filterNot { it === server }, publication = state.publication + 1)
             }
         }
-        cache.entries.removeAll { it.value.result.value.servers.isEmpty() }
+        // Retain incomplete coverage metadata even when the failed target was the last candidate.
+        cache.entries.removeAll { it.value.result.value.let { result -> result.servers.isEmpty() && !result.fallbackSkipped } }
     }
 
     private fun Session.prune(): StateFlow<Result> {
-        result.update { state -> state.copy(servers = state.servers.filter { it.fresh() }) }
+        result.update { state ->
+            val fresh = state.servers.filter { it.fresh() }
+            if (fresh.size == state.servers.size) state else state.copy(servers = fresh, publication = state.publication + 1)
+        }
         return result
     }
 
@@ -168,14 +172,16 @@ object ServerAvailability {
 
     /** Acquire before collecting. A KidFlix preflight may release just before the fragment joins. */
     internal fun playback(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false,
-                          preferredIntent: TrackIntent? = null) = flow {
+                          preferredIntent: TrackIntent? = null,
+                          eligible: (Video.Server) -> Boolean = { true },
+                          onSnapshot: (StateFlow<Result>) -> Unit = {}) = flow {
         val demandId = requestIds.incrementAndGet()
         val (result, lease) = synchronized(this@ServerAvailability) {
-            val result = prefetchInternal(provider, id, videoType, refresh, preferredIntent)
+            val result = prefetchInternal(provider, id, videoType, refresh, preferredIntent, eligible)
             val lease = active.values.firstOrNull { it.result === result }
             if (lease != null) {
                 lease.players++
-                lease.demand.add(demandId, preferredIntent)
+                lease.demand.add(demandId, preferredIntent, eligible)
                 lease.promoted = true
                 if (active.size > 2) {
                     active.values.filter { it !== lease && it.idle && !it.promoted }.forEach {
@@ -186,6 +192,7 @@ object ServerAvailability {
             result to lease
         }
         try {
+            onSnapshot(result)
             emitAll(result)
         } finally {
             synchronized(this@ServerAvailability) {
@@ -202,18 +209,29 @@ object ServerAvailability {
         prefetchInternal(provider, id, videoType, refresh, null)
 
     private fun prefetchInternal(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean,
-                                 preferredIntent: TrackIntent?): StateFlow<Result> {
+                                 preferredIntent: TrackIntent?, eligible: (Video.Server) -> Boolean = { true }): StateFlow<Result> {
         val episode = videoType as? Video.Type.Episode
         val key = Key(if (provider is TmdbProvider) provider.name else provider, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
-        active[key]?.let { return it.prune() }
+        // A terminal result can be observed before invokeOnCompletion acquires this lock.
+        // Reconcile it here as well; never join a finished producer as if it were active.
+        active[key]?.let { session ->
+            if (!session.result.value.finished) return session.prune()
+            active.remove(key)
+            val terminal = session.prune().value
+            if ((provider is TmdbProvider || provider is CacheableFixture) &&
+                terminal.error !is CancellationException &&
+                (terminal.servers.isNotEmpty() || terminal.fallbackSkipped)) cache[key] = session
+            else if (!refresh) return session.result
+        }
         var seed = emptyList<Video.Server>()
         var coverageRefreshUsed = false
         cache[key]?.let {
             val cached = it.prune().value
-            if (!refresh && cached.servers.isNotEmpty()) {
-                val incomplete = provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" &&
-                    cached.fallbackSkipped && !cached.coverageRefreshUsed && cached.servers.none { server -> server.meetsPreferredAudio(preferredIntent) }
-                if (!incomplete) return it.result
+            val incomplete = provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" &&
+                cached.fallbackSkipped && !cached.coverageRefreshUsed &&
+                cached.servers.none { server -> eligible(server) && server.meetsPreferredAudio(preferredIntent) }
+            if (!refresh && !incomplete && cached.servers.any(eligible)) return it.result
+            if (incomplete) {
                 seed = cached.servers
                 coverageRefreshUsed = true
             }
@@ -276,8 +294,11 @@ object ServerAvailability {
                             }
                             candidates.forEach { server ->
                                 val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
-                                val descriptor = identity(owner.javaClass.name, owner.language, server.resolver?.name.orEmpty(),
-                                    server.id, server.src, server.video?.source.orEmpty(),
+                                val affinity = identity(owner.javaClass.name, owner.name, owner.language,
+                                    server.resolver?.name.orEmpty())
+                                val descriptor = identity(key.language, key.id, key.series.orEmpty(),
+                                    key.season?.toString().orEmpty(), key.episode?.toString().orEmpty(), affinity,
+                                    server.id, server.src, server.video?.presentationIdentity().orEmpty(),
                                     if (server.src.isBlank()) server.name else "")
                                 if (!seen.add(descriptor)) return@forEach
                                 val index = seen.size
@@ -301,11 +322,11 @@ object ServerAvailability {
 
                                     val resolvedAt = monotonicMs()
                                     for ((variant, media) in video.representations().withIndex()) {
-                                        val token = identity(descriptor, media.source, media.type.orEmpty(),
-                                            media.headers.orEmpty().toSortedMap().entries.joinToString("") { identity(it.key, it.value) },
-                                            media.segmentToken?.encodedQuery.orEmpty(), media.extraBuffering.toString(),
-                                            media.useServerSubtitleSetting.toString(), variant.toString())
-                                        val candidate = PlaybackCandidate(index, variant, token)
+                                        val token = identity(descriptor, media.presentationIdentity())
+                                        // Keep the already-published fresh object; don't replace it with an
+                                        // equal descriptor merely because another discovery resolved it again.
+                                        if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
+                                        val candidate = PlaybackCandidate(index, variant, token, affinity)
                                         candidate.resolved(resolvedAt)
                                         if (media.source.isBlank()) {
                                             record(index, "extraction", IllegalArgumentException())
@@ -323,14 +344,17 @@ object ServerAvailability {
                                         }
                                         candidate.record(Outcome.PREPARED)
                                         if (!candidate.reusable(monotonicMs())) continue
-                                        val checked = server.copy(name = label).also {
+                                        val checked = server.copy(name = label, preparedSelectionId = token).also {
                                             it.video = media
+                                            it.resolver = server.resolver
                                             it.candidate = candidate
                                         }
                                         result.update { state ->
-                                            if (state.finished) state else state.copy(
+                                            if (state.finished || state.servers.any { it.selectionId == token && it.fresh() }) state
+                                            else state.copy(
                                                 servers = (state.servers.filterNot { it.selectionId == checked.selectionId } + checked)
-                                                    .sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder))
+                                                    .sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder),
+                                                publication = state.publication + 1)
                                         }
                                     }
                                 }
@@ -385,7 +409,9 @@ object ServerAvailability {
             synchronized(this@ServerAvailability) {
                 if (active[key] === session) {
                     active.remove(key)
-                    if (cause == null && (provider is TmdbProvider || provider is CacheableFixture) && result.value.error == null && result.value.servers.isNotEmpty()) {
+                    if (cause == null && (provider is TmdbProvider || provider is CacheableFixture) &&
+                        (result.value.servers.isNotEmpty() || result.value.fallbackSkipped) &&
+                        result.value.error !is CancellationException) {
                         cache[key] = session
                         if (cache.size > 4) cache.remove(cache.keys.first())
                     }

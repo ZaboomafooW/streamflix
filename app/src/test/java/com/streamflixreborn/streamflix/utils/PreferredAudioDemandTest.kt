@@ -14,6 +14,19 @@ class PreferredAudioDemandTest {
         }
     }
 
+    @Test fun failedIdExclusionIsLeaseLocalAndReleaseStopsDemand() {
+        val english = TrackIntent("en", "English", 0, 0, 2)
+        val a = server(english, AudioEvidence.ENGLISH)
+        val demand = PreferredAudioDemand(null)
+        demand.add(1, null) { it !== a }
+        demand.add(2, null)
+        assertTrue(demand.needs(listOf(a)))
+        demand.remove(1)
+        assertFalse(demand.needs(listOf(a)))
+        demand.remove(2)
+        assertFalse(demand.needs(emptyList()))
+    }
+
     @Test fun eachConsumerRetainsItsOwnDemand() {
         val italian = TrackIntent("it", "Italian", 0, 0, 2)
         val english = TrackIntent("en", "English", 0, 0, 2)

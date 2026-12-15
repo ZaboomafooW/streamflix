@@ -70,6 +70,8 @@ data class Video(
         val id: String,
         val name: String,
         val src: String = "",
+        // Distinguish prepared variants even when the provider descriptor is identical.
+        @Transient internal val preparedSelectionId: String? = null,
     ) : Serializable {
         // Set only on delegated candidates, before validation attaches the video.
         @Transient internal var resolver: com.streamflixreborn.streamflix.providers.Provider? = null
