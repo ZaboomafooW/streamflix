@@ -73,6 +73,16 @@ class PlaybackReliabilityTest {
         assertNotSame(first.last(), fresh.last())
     }
 
+    @Test fun terminalHandoffKeepsExactPreparedObjectsAndDoesNotRepeatDiscovery() = runBlocking {
+        val first = open().done()
+        // This deliberately reacquires as soon as the terminal publication is visible;
+        // job completion/cache insertion need not have run yet.
+        val second = open().done()
+        assertEquals(1, provider.calls.get())
+        assertEquals(first.servers.map { it.selectionId }, second.servers.map { it.selectionId })
+        first.servers.zip(second.servers).forEach { (before, after) -> assertSame(before, after) }
+    }
+
     @Test fun t08AgeStartsAtResolution() {
         val candidate = PlaybackCandidate(1, 0, "one")
         candidate.resolved(20)

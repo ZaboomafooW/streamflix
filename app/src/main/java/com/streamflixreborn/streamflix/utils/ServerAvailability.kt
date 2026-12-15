@@ -271,7 +271,7 @@ object ServerAvailability {
                         }
                         candidates.forEach { server ->
                             val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
-                            val affinity = identity(owner.javaClass.name, owner.name, owner.language,
+                            val affinity = identity(owner.javaClass.name, owner.language,
                                 server.resolver?.name.orEmpty())
                             val descriptor = identity(key.language, key.id, key.series.orEmpty(),
                                 key.season?.toString().orEmpty(), key.episode?.toString().orEmpty(), affinity,
