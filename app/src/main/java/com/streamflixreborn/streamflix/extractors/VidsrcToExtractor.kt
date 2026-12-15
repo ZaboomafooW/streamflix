@@ -74,14 +74,14 @@ class VidsrcToExtractor : Extractor() {
             }
         }
 
-        return video.copy(
-            subtitles = service.getSubtitles(mediaId).map {
-                Video.Subtitle(
-                    it.label,
-                    it.file,
-                )
-            }
-        )
+        val parentSubtitles = try {
+            service.getSubtitles(mediaId).map { Video.Subtitle(it.label, it.file) }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return video.copy(subtitles = com.streamflixreborn.streamflix.utils.mergeSubtitles(video.subtitles, parentSubtitles))
     }
 
     private fun decryptUrl(key: String, encUrl: String): String {

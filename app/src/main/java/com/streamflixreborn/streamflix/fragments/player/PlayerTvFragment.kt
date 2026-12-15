@@ -1125,11 +1125,7 @@ class PlayerTvFragment : Fragment() {
                     .setUri(video.source.toUri())
                     .setMimeType(video.type)
                     .setSubtitleConfigurations(video.subtitles.map { subtitle ->
-                        MediaItem.SubtitleConfiguration.Builder(subtitle.file.toUri())
-                            .setMimeType(subtitle.file.toSubtitleMimeType())
-                            .setLabel(subtitle.label)
-                            .setSelectionFlags(if (subtitle.default) C.SELECTION_FLAG_DEFAULT else 0)
-                            .build()
+                        com.streamflixreborn.streamflix.utils.subtitleConfiguration(subtitle)
                     })
                     .setMediaMetadata(
                         MediaMetadata.Builder()

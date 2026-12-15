@@ -39,9 +39,18 @@ internal fun identity(vararg fields: String): String =
 
 internal val Video.Server.selectionId: String get() = candidate?.selectionId ?: id
 
+private data class RepresentationKey(
+    val source: String, val type: String?, val headers: Map<String, String>?,
+    val segmentToken: Video.SegmentToken?, val extraBuffering: Boolean, val useServerSubtitleSetting: Boolean
+)
+
 internal fun Video.representations(): List<Video> =
     (listOf(copy(alternateSources = emptyList())) + alternateSources)
-        .distinctBy { Triple(it.source, it.type, it.headers) }
+        .groupBy { RepresentationKey(it.source, it.type, it.headers, it.segmentToken, it.extraBuffering, it.useServerSubtitleSetting) }
+        .values.map { group ->
+            group.first().copy(alternateSources = emptyList(),
+                subtitles = group.fold(emptyList<Video.Subtitle>()) { acc, video -> mergeSubtitles(acc, video.subtitles) })
+        }
 
 internal val sourceOrder = compareBy<Video.Server>({ it.candidate?.order }, { it.candidate?.representation })
 

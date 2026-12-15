@@ -33,11 +33,10 @@ class VidflixExtractor : Extractor() {
         val videoUrl = response.video_url
         
         // Delegate to RpmvidExtractor as requested
-        return RpmvidExtractor().extract(videoUrl).copy(
-            subtitles = response.subtitles.map { 
-                Video.Subtitle(it.label, it.url, it.default)
-            }
-        )
+        val child = RpmvidExtractor().extract(videoUrl)
+        return child.copy(subtitles = com.streamflixreborn.streamflix.utils.mergeSubtitles(
+            child.subtitles, response.subtitles.map { Video.Subtitle(it.label, it.url, it.default) }
+        ))
     }
 
     private interface Service {

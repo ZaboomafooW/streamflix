@@ -273,7 +273,9 @@ object ServerAvailability {
                                     val resolvedAt = monotonicMs()
                                     for ((variant, media) in video.representations().withIndex()) {
                                         val token = identity(descriptor, media.source, media.type.orEmpty(),
-                                            media.headers.orEmpty().toSortedMap().toString())
+                                            media.headers.orEmpty().toSortedMap().entries.joinToString("") { identity(it.key, it.value) },
+                                            media.segmentToken?.encodedQuery.orEmpty(), media.extraBuffering.toString(),
+                                            media.useServerSubtitleSetting.toString(), variant.toString())
                                         val candidate = PlaybackCandidate(index, variant, token)
                                         candidate.resolved(resolvedAt)
                                         if (media.source.isBlank()) {

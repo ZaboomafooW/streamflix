@@ -59,7 +59,11 @@ data class Video(
         val label: String,
         val file: String,
         var default: Boolean = false,
-        val initialDefault: Boolean = false
+        val initialDefault: Boolean = false,
+        val language: String? = null,
+        val mimeType: String? = null,
+        val roleFlags: Int = 0,
+        val forced: Boolean = false
     ) : Serializable
 
     data class Server(
