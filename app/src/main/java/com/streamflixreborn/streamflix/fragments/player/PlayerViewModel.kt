@@ -6,12 +6,10 @@ import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.utils.ServerAvailability
 import com.streamflixreborn.streamflix.utils.Outcome
 import com.streamflixreborn.streamflix.utils.fresh
-import com.streamflixreborn.streamflix.utils.AudioEvidence
-import com.streamflixreborn.streamflix.utils.automaticAudioRank
+import com.streamflixreborn.streamflix.utils.bestAutomaticCandidate
+import com.streamflixreborn.streamflix.utils.monotonicMs
 import com.streamflixreborn.streamflix.utils.AudioPreferenceWindow
 import com.streamflixreborn.streamflix.utils.awaitDecisionChange
-import com.streamflixreborn.streamflix.utils.sourceAffinityId
-import com.streamflixreborn.streamflix.utils.matchTrackIntent
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.StateFlow
 import com.streamflixreborn.streamflix.utils.meetsPreferredAudio
@@ -62,6 +60,7 @@ class PlayerViewModel internal constructor(
     private var failedServers = newFailureSet()
     private val observedPrepared = mutableSetOf<String>()
     private var discoverySnapshot: StateFlow<ServerAvailability.Result>? = null
+    private var discoveryJoinedAt = 0L
     private var coverageRefreshRequested = false
     private var expiryRefreshRequested = false
     private var transitioning = false
@@ -220,8 +219,10 @@ class PlayerViewModel internal constructor(
         val available = result.servers.filter(::eligible)
         if (kidsTmdb()) {
             val intent = savedAudioIntent()
-            if (available.any { !it.meetsPreferredAudio(intent) })
-                preferenceWindow.observeFallback(android.os.SystemClock.elapsedRealtime())
+            val now = monotonicMs()
+            available.filterNot { it.meetsPreferredAudio(intent) }
+                .minOfOrNull { maxOf(discoveryJoinedAt, it.candidate?.preparedAtMs ?: now) }
+                ?.let(preferenceWindow::observeFallback)
         }
         _availableServers.value = available
         return available
@@ -237,7 +238,7 @@ class PlayerViewModel internal constructor(
         if (!result.finished || transitioning) return false
         val coverage = kidsTmdb() && result.fallbackSkipped && !result.coverageRefreshUsed &&
             !coverageRefreshRequested && options.none { it.meetsPreferredAudio(savedAudioIntent()) } &&
-            (options.isEmpty() || preferenceWindow.remaining(android.os.SystemClock.elapsedRealtime()) > 0)
+            (options.isEmpty() || preferenceWindow.remaining(monotonicMs()) > 0)
         val expired = options.isEmpty() && !expiryRefreshRequested &&
             observedPrepared.any { it !in failedServers }
         if (!coverage && !expired) return false
@@ -278,7 +279,10 @@ class PlayerViewModel internal constructor(
             var started = false
             ServerAvailability.playback(provider, id, videoType, refresh, savedAudioIntent(),
                 eligible = { it.selectionId !in exclusions },
-                onSnapshot = { snapshot -> requests.runIfCurrent(session) { discoverySnapshot = snapshot } }
+                onSnapshot = { snapshot -> requests.runIfCurrent(session) {
+                    discoveryJoinedAt = monotonicMs()
+                    discoverySnapshot = snapshot
+                } }
             ).collect { result ->
                 requests.runIfCurrent(session) {
                     if (transitioning) return@runIfCurrent
@@ -324,16 +328,8 @@ class PlayerViewModel internal constructor(
 
     private fun automaticChoice(options: List<Video.Server>, hint: String?): Video.Server? {
         val tmdb = discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider
-        val preferences = if (tmdb) defaultAudioLanguages() else emptyList()
-        val kids = kidsTmdb()
-        val intent = savedAudioIntent()
-        return options.filter(::eligible).minWithOrNull(compareBy<Video.Server>(
-            { if (intent != null && matchTrackIntent(intent, it.candidate?.supportedAudioTracks.orEmpty()) != null) 0 else 1 },
-            { if (tmdb) automaticAudioRank(it.candidate?.supportedAudioLanguages.orEmpty(), it.candidate?.audio ?: AudioEvidence.UNKNOWN, preferences, kids) else 0 },
-            { if (hint != null && (it.sourceAffinityId == hint || it.selectionId == hint)) 0 else 1 },
-            { it.candidate?.order ?: Int.MAX_VALUE }, { it.candidate?.representation ?: Int.MAX_VALUE },
-            { it.selectionId }
-        ))
+        return bestAutomaticCandidate(options, if (tmdb) defaultAudioLanguages() else emptyList(),
+            kidsTmdb(), tmdb, savedAudioIntent(), hint, ::eligible)
     }
 
     /** Use the producer's current publication, not the last asynchronously collected
@@ -349,7 +345,7 @@ class PlayerViewModel internal constructor(
             val options = updateAvailable(result)
             val intent = savedAudioIntent()
             val target = options.any { it.meetsPreferredAudio(intent) }
-            val now = android.os.SystemClock.elapsedRealtime()
+            val now = monotonicMs()
             if (refreshIfNeeded(result, options)) return true
             if (preferenceWindow.mayDispatch(now, options.isNotEmpty(), target, result.finished, kidsTmdb())) {
                 val chosen = automaticChoice(options, hint)

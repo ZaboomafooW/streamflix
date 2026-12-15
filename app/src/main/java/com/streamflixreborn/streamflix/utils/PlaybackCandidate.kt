@@ -13,14 +13,18 @@ internal class PlaybackCandidate(val order: Int, val representation: Int, val se
     @Volatile var outcome = Outcome.DISCOVERED
         private set
     private var resolvedAt = 0L
+    @Volatile var preparedAtMs: Long? = null
+        private set
 
     @Synchronized fun resolved(now: Long) {
         resolvedAt = now
+        preparedAtMs = null
         outcome = Outcome.RESOLVED
     }
 
-    @Synchronized fun record(value: Outcome) {
+    @Synchronized fun record(value: Outcome, now: Long = monotonicMs()) {
         if (outcome == Outcome.FAILED || outcome == Outcome.EXPIRED) return
+        if (value == Outcome.PREPARED && preparedAtMs == null) preparedAtMs = now
         outcome = value
     }
 
@@ -44,7 +48,8 @@ internal val Video.Server.sourceAffinityId: String get() = candidate?.affinityId
 /** Exact presentation identity is independent of representation list order. */
 internal fun Video.presentationIdentity(): String = identity(source, type.orEmpty(),
     headers.orEmpty().toSortedMap().entries.joinToString("") { identity(it.key, it.value) },
-    segmentToken?.encodedQuery.orEmpty(), extraBuffering.toString(), useServerSubtitleSetting.toString())
+    (segmentToken != null).toString(), segmentToken?.encodedQuery.orEmpty(),
+    extraBuffering.toString(), useServerSubtitleSetting.toString())
 
 private data class RepresentationKey(
     val source: String, val type: String?, val headers: Map<String, String>?,
@@ -66,12 +71,37 @@ internal val selectionOrder = compareBy<Video.Server>(
     { it.candidate?.order }, { it.candidate?.representation }, { it.selectionId }
 )
 
+/** A matching saved role/locale is always ahead of the edition's defaults. */
+private fun PlaybackCandidate.savedAudioRank(intent: TrackIntent?): Int {
+    if (intent == null) return Int.MAX_VALUE
+    val track = supportedAudioTracks.getOrNull(matchTrackIntent(intent, supportedAudioTracks) ?: return Int.MAX_VALUE)
+        ?: return Int.MAX_VALUE
+    val locale = if (normalizedLanguageTag(track.language) == normalizedLanguageTag(intent.language)) 0 else 4
+    val label = if (track.label.equals(intent.label, true)) 0 else 2
+    val channels = if (track.channels == intent.channels) 0 else 1
+    return locale + label + channels
+}
+
 internal fun Video.Server.meetsPreferredAudio(intent: TrackIntent?): Boolean {
     if (!fresh()) return false
     val candidate = candidate ?: return false
-    return if (intent == null) candidate.audio == AudioEvidence.ENGLISH
-    else matchTrackIntent(intent, candidate.supportedAudioTracks) != null
+    return if (intent == null) candidate.audio == AudioEvidence.ENGLISH ||
+        candidate.supportedAudioLanguages.any { languageCode(it) == "en" }
+    else candidate.savedAudioRank(intent) != Int.MAX_VALUE
 }
+
+/** Single comparator used for initial selection and recovery; no stale fallback pool. */
+internal fun bestAutomaticCandidate(
+    options: List<Video.Server>, defaults: List<String>, kids: Boolean, preferLanguage: Boolean,
+    intent: TrackIntent?, hint: String?, eligible: (Video.Server) -> Boolean
+): Video.Server? = options.filter { eligible(it) && it.fresh() }.minWithOrNull(compareBy<Video.Server>(
+    { it.candidate?.savedAudioRank(intent) ?: Int.MAX_VALUE },
+    { if (preferLanguage) automaticAudioRank(it.candidate?.supportedAudioLanguages.orEmpty(),
+        it.candidate?.audio ?: AudioEvidence.UNKNOWN, defaults, kids) else 0 },
+    { if (hint != null && (it.sourceAffinityId == hint || it.selectionId == hint)) 0 else 1 },
+    { it.candidate?.order ?: Int.MAX_VALUE }, { it.candidate?.representation ?: Int.MAX_VALUE },
+    { it.selectionId }
+))
 
 /** A producer aggregates each owned lease without replacing another lease's target. */
 internal class PreferredAudioDemand(private val speculativeIntent: TrackIntent?) {
