@@ -1,6 +1,7 @@
 package com.streamflixreborn.streamflix.extractors
 
 import com.streamflixreborn.streamflix.models.Video
+import com.streamflixreborn.streamflix.utils.remoteSubtitle
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -30,12 +31,13 @@ class VidflixExtractor : Extractor() {
         val referer = link.replace("/api/", "/")
 
         val response = service.getVideoData(link, referer = referer)
-        val videoUrl = response.video_url
+        val videoUrl = response.video_url?.takeIf { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
+            ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
         
         // Delegate to RpmvidExtractor as requested
         val child = RpmvidExtractor().extract(videoUrl)
         return child.copy(subtitles = com.streamflixreborn.streamflix.utils.mergeSubtitles(
-            child.subtitles, response.subtitles.map { Video.Subtitle(it.label, it.url, it.default) }
+            child.subtitles, response.subtitles.orEmpty().filterNotNull().mapNotNull { remoteSubtitle(link, it.label, it.url, it.default) }
         ))
     }
 
@@ -60,13 +62,13 @@ class VidflixExtractor : Extractor() {
     }
 
     data class Response(
-        val video_url: String,
-        val subtitles: List<Subtitle> = emptyList()
+        val video_url: String?,
+        val subtitles: List<Subtitle?>? = null
     )
 
     data class Subtitle(
-        val label: String,
-        val url: String,
+        val label: String?,
+        val url: String?,
         val default: Boolean = false
     )
 }

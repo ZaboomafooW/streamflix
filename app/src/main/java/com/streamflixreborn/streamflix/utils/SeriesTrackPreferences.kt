@@ -32,7 +32,11 @@ internal object SeriesTrackPreferences {
 
     fun write(context: Context, key: String, type: Int, format: Format?) {
         val value = format?.let(::describe)?.let {
-            JSONArray().put(it.language).put(it.label).put(it.role).put(it.forced).put(it.channels).toString()
+            val label = it.label.takeUnless { name -> name.length > 256 || "://" in name ||
+                '?' in name || name.any(Char::isISOControl) }.orEmpty()
+            val tag = normalizedLanguageTag(it.language)
+            if (tag.isEmpty() && label.isEmpty()) return
+            JSONArray().put(tag.ifEmpty { it.language.takeIf { value -> value.equals("und", true) }.orEmpty() }).put(label).put(it.role).put(it.forced).put(it.channels).toString()
         } ?: "off"
         context.getSharedPreferences("series_track_choices", Context.MODE_PRIVATE).edit().putString("$key:$type", value).apply()
     }

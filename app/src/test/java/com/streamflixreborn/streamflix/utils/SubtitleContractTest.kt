@@ -24,6 +24,14 @@ class SubtitleContractTest {
         return data.toByteArray()
     }
 
+    @Test fun discardInvalidOptionalCaptionsIndividually() {
+        val base = "https://example.org/video/item"
+        for (bad in listOf(null, "", "file:///data/file", "content://example/path", "https://user:pw@example.org/sub")) {
+            assertNull(remoteSubtitle(base, null, bad))
+        }
+        assertEquals("https://example.org/text.vtt?sig=x", remoteSubtitle(base, "A", "../text.vtt?sig=x")?.file)
+    }
+
     @Test fun exactEpisodeOnly() {
         val data = Gson().fromJson("""{"status":true,"results":[{"type":"tv","imdb_id":"tt1"}],
             "subtitles":[{"season":0,"episode":1,"hi":true,"fps":"24","url":"/one.zip"},

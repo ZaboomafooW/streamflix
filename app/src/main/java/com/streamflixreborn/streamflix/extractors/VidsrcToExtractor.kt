@@ -3,6 +3,7 @@ package com.streamflixreborn.streamflix.extractors
 import android.util.Base64
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.models.Video
+import com.streamflixreborn.streamflix.utils.remoteSubtitle
 import com.streamflixreborn.streamflix.utils.DnsResolver
 import com.streamflixreborn.streamflix.utils.retry
 import okhttp3.OkHttpClient
@@ -71,7 +72,7 @@ class VidsrcToExtractor : Extractor() {
         }
 
         val parentSubtitles = try {
-            service.getSubtitles(mediaId).map { Video.Subtitle(it.label, it.file) }
+            service.getSubtitles(mediaId).filterNotNull().mapNotNull { remoteSubtitle("$mainUrl/ajax/embed/episode/$mediaId/subtitles", it.label, it.file) }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -189,8 +190,8 @@ class VidsrcToExtractor : Extractor() {
     }
 
     data class Subtitles(
-        val label: String,
-        val file: String,
+        val label: String?,
+        val file: String?,
     )
 
     data class Keys(
