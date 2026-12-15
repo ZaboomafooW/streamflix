@@ -32,17 +32,8 @@ class VideasyExtractor : Extractor() {
                 englishServers.mapNotNull { config ->
                     if (config.movieOnly && videoType !is Video.Type.Movie) return@mapNotNull null
                     
-                    val url = when (videoType) {
-                        is Video.Type.Movie -> {
-                            val year = videoType.releaseDate.split("-").firstOrNull() ?: ""
-                            "$mainUrl/${config.endpoint}/sources-with-title?title=${videoType.title}&mediaType=movie&year=$year&tmdbId=${videoType.id}&imdbId=${videoType.imdbId ?: ""}"
-                        }
-                        is Video.Type.Episode -> {
-                            val year = videoType.tvShow.releaseDate?.split("-")?.firstOrNull() ?: ""
-                            "$mainUrl/${config.endpoint}/sources-with-title?title=${videoType.tvShow.title}&mediaType=tv&year=$year&tmdbId=${videoType.tvShow.id}&imdbId=${videoType.tvShow.imdbId ?: ""}&episodeId=${videoType.number}&seasonId=${videoType.season.number}"
-                        }
-                    }
-                    
+                    val url = sourceRequest(config.endpoint, videoType)
+
                     Video.Server(
                         id = "${config.name} (Videasy)",
                         name = "${config.name} (Videasy)",
@@ -63,16 +54,7 @@ class VideasyExtractor : Extractor() {
 
                 val endpoint = "meine"
 
-                val url = when (videoType) {
-                    is Video.Type.Movie -> {
-                        val year = videoType.releaseDate.split("-").firstOrNull() ?: ""
-                        "$mainUrl/$endpoint/sources-with-title?title=${videoType.title}&mediaType=movie&year=$year&tmdbId=${videoType.id}&imdbId=${videoType.imdbId ?: ""}&language=$videasyLang"
-                    }
-                    is Video.Type.Episode -> {
-                        val year = videoType.tvShow.releaseDate?.split("-")?.firstOrNull() ?: ""
-                        "$mainUrl/$endpoint/sources-with-title?title=${videoType.tvShow.title}&mediaType=tv&year=$year&tmdbId=${videoType.tvShow.id}&imdbId=${videoType.tvShow.imdbId ?: ""}&episodeId=${videoType.number}&seasonId=${videoType.season.number}&language=$videasyLang"
-                    }
-                }
+                val url = sourceRequest(endpoint, videoType, videasyLang)
 
                 listOf(Video.Server(
                     id = serverName,
@@ -83,12 +65,16 @@ class VideasyExtractor : Extractor() {
         }
     }
 
+    private fun sourceRequest(endpoint: String, type: Video.Type, language: String? = null): String =
+        com.streamflixreborn.streamflix.utils.titleSourceRequest(mainUrl, endpoint, type, language)
+
     fun server(videoType: Video.Type, language: String): Video.Server? {
         return servers(videoType, language).firstOrNull()
     }
 
     override suspend fun extract(link: String): Video {
-        val client = OkHttpClient()
+        val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
 
         // 1. Get encrypted data from api.speedracelight.com
         val request = Request.Builder()
@@ -96,11 +82,11 @@ class VideasyExtractor : Extractor() {
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36")
             .build()
         
-        val response = client.newCall(request).execute()
-        val encData = response.body?.string() ?: throw Exception("Failed to get encrypted data")
+        val encData = com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(request)).text
+            .takeIf { it.isNotBlank() } ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
 
         // 2. Extract tmdbId from link to use it for decryption
-        val tmdbId = link.split("tmdbId=").getOrNull(1)?.split("&")?.getOrNull(0) ?: ""
+        val tmdbId = com.streamflixreborn.streamflix.utils.requiredSingleQuery(link, "tmdbId")
 
         // 3. Post to decryption API
         val json = JSONObject()
@@ -113,8 +99,7 @@ class VideasyExtractor : Extractor() {
             .post(body)
             .build()
         
-        val decResponse = client.newCall(decRequest).execute()
-        val decBody = decResponse.body?.string() ?: "{}"
+        val decBody = com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(decRequest)).text
         val decJson = JSONObject(decBody)
         val result = decJson.optString("result")
 
@@ -138,23 +123,13 @@ class VideasyExtractor : Extractor() {
             }
         }
 
-        if (sources != null && sources.length() > 0) {
-            val source = sources.getJSONObject(0)
-            
-            // Find ServerConfig based on endpoint in URL
-            val config = englishServers.find { link.contains(it.endpoint) }
-            
-            // Reyna and Cypher use MP4 instead of HLS
-            val isMp4Server = config?.name == "Reyna" || config?.name == "Cypher"
-            val mimeType = if (isMp4Server) MimeTypes.VIDEO_MP4 else MimeTypes.APPLICATION_M3U8
-
-            return Video(
-                source = source.optString("url"),
-                type = mimeType,
-                subtitles = subtitles,
-                headers = mapOf("Referer" to "https://player.videasy.net/")
-            )
-        }
+        val presentations = (0 until (sources?.length() ?: 0)).mapNotNull { index ->
+            val source = sources?.optJSONObject(index)?.optString("url").orEmpty()
+            if (!com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(source)) return@mapNotNull null
+            Video(source = source, type = com.streamflixreborn.streamflix.utils.mediaPathMime(source),
+                subtitles = subtitles, headers = mapOf("Referer" to "https://player.videasy.net/"))
+        }.distinctBy { it.source }
+        presentations.firstOrNull()?.let { return it.copy(alternateSources = presentations.drop(1)) }
 
         throw Exception("No video source found")
     }

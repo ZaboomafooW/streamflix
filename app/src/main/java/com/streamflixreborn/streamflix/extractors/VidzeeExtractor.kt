@@ -21,7 +21,8 @@ class VidzeeExtractor : Extractor() {
     private val coreApi = "https://core.vidzee.wtf"
     private val staticPass = "4f2a9c7d1e8b3a6f0d5c2e9a7b1f4d8c"
 
-    private val client = OkHttpClient.Builder().build()
+    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
 
     data class ServerConfig(
         val name: String,
@@ -65,6 +66,7 @@ class VidzeeExtractor : Extractor() {
     }
 
     override suspend fun extract(link: String): Video = coroutineScope {
+        com.streamflixreborn.streamflix.utils.numericServerIndex(link)
         val masterKey = getMasterKey() ?: throw Exception("Failed to get Vidzee master key")
         
         try {
@@ -75,20 +77,17 @@ class VidzeeExtractor : Extractor() {
                 .header("Referer", "$mainUrl/")
                 .build()
 
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) throw Exception("Network error")
-
-            val body = response.body?.string() ?: throw Exception("Empty body")
+            val body = com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(request)).text
             val json = JSONObject(body)
             val urlArray = json.optJSONArray("url") ?: throw Exception("No URLs found")
             if (urlArray.length() == 0) throw Exception("Empty URL array")
 
-            val content = urlArray.getJSONObject(0)
-            val encryptedLink = content.optString("link")
-            if (encryptedLink.isEmpty()) throw Exception("Empty encrypted link")
-
-            val decryptedUrl = decryptLink(encryptedLink, masterKey)
-                ?: throw Exception("Failed to decrypt link")
+            val urls = (0 until urlArray.length()).mapNotNull { index ->
+                val encryptedLink = urlArray.optJSONObject(index)?.optString("link").orEmpty()
+                if (encryptedLink.isBlank()) return@mapNotNull null
+                decryptLink(encryptedLink, masterKey)?.takeIf { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
+            }.distinct()
+            if (urls.isEmpty()) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
 
             val tracks = json.optJSONArray("tracks")
             val subtitles = mutableListOf<Video.Subtitle>()
@@ -105,25 +104,19 @@ class VidzeeExtractor : Extractor() {
                 }
             }
 
-            val isDukeServer = link.contains("sr=1")
-            val mimeType = if (isDukeServer) MimeTypes.VIDEO_MP4 else MimeTypes.APPLICATION_M3U8
-
-            return@coroutineScope Video(
-                source = decryptedUrl,
-                subtitles = subtitles,
-                headers = mapOf(
-                    "Referer" to mainUrl,
-                    "Origin" to mainUrl,
-                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
-                ),
-                type = mimeType
-            )
-        } catch (e: Exception) {
-            throw Exception("Failed to extract video: ${e.message}")
+            val presentations = urls.map { source ->
+                Video(source = source, subtitles = subtitles,
+                    headers = mapOf("Referer" to mainUrl, "Origin" to mainUrl,
+                        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"),
+                    type = com.streamflixreborn.streamflix.utils.mediaPathMime(source))
+            }
+            return@coroutineScope presentations.first().copy(alternateSources = presentations.drop(1))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         }
     }
 
-    private fun getMasterKey(): String? {
+    private suspend fun getMasterKey(): String? {
         return try {
             val request = Request.Builder()
                 .url("$coreApi/api-key")
@@ -132,10 +125,7 @@ class VidzeeExtractor : Extractor() {
                 .header("Referer", "$mainUrl/")
                 .build()
 
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) return null
-
-            val b64Data = response.body?.string() ?: return null
+            val b64Data = com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(request)).text
             val data = Base64.decode(b64Data, Base64.DEFAULT)
 
             val iv = data.sliceArray(0 until 12)
@@ -156,8 +146,8 @@ class VidzeeExtractor : Extractor() {
             val decrypted = cipher.doFinal(combined)
             
             String(decrypted, Charsets.UTF_8)
-        } catch (e: Exception) {
-            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         }
     }
 

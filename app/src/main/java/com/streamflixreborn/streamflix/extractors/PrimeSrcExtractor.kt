@@ -25,7 +25,7 @@ class PrimeSrcExtractor : Extractor() {
             // Track server name counts to number duplicates
             val nameCount = mutableMapOf<String, Int>()
 
-            serversResponse.servers.map { server ->
+            serversResponse.servers.filter { it.name.isNotBlank() && it.key.isNotBlank() }.map { server ->
                 val count = nameCount.getOrDefault(server.name, 0) + 1
                 nameCount[server.name] = count
 
@@ -35,14 +35,14 @@ class PrimeSrcExtractor : Extractor() {
                 Video.Server(
                     id = "${server.name}-${server.key} (PrimeSrc)",
                     name = displayName,
-                    src = "$mainUrl/api/v1/l?key=${server.key}"
+                    src = com.streamflixreborn.streamflix.utils.encodedQueryUrl("$mainUrl/api/v1/l", "key" to server.key)
                 )
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("PrimeSrc", "Server discovery failed (${e.javaClass.simpleName})")
-            emptyList()
+            throw e
         }
     }
 

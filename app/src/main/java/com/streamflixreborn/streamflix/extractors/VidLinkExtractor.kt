@@ -61,8 +61,8 @@ class VidLinkExtractor : Extractor() {
 
         val stream = JSONObject(body).optJSONObject("stream")
             ?: throw Exception("VidLink stream data missing")
-        val playlist = stream.optString("playlist").takeIf { it.isNotBlank() }
-        val files = fileSources(stream.optJSONObject("qualities"))
+        val playlist = stream.optString("playlist").takeIf { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
+        val files = fileSources(stream.optJSONObject("qualities")).filter { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
         val source = if (stream.optString("type").equals("file", ignoreCase = true)) {
             files.firstOrNull() ?: playlist
         } else {
@@ -97,16 +97,14 @@ class VidLinkExtractor : Extractor() {
 
         Video(
             source = source,
-            alternateSources = files.filter { it != source }.map {
-                Video(source = it, subtitles = subtitles, headers = headers, type = MimeTypes.VIDEO_MP4)
-            },
+            alternateSources = (files + listOfNotNull(playlist)).distinct().filter { it != source }
+                .filter { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }.map {
+                    Video(source = it, subtitles = subtitles, headers = headers,
+                        type = com.streamflixreborn.streamflix.utils.mediaPathMime(it))
+                },
             subtitles = subtitles,
             headers = headers,
-            type = when {
-                source.contains(".m3u8", ignoreCase = true) -> MimeTypes.APPLICATION_M3U8
-                source.contains(".mp4", ignoreCase = true) -> MimeTypes.VIDEO_MP4
-                else -> null
-            },
+            type = com.streamflixreborn.streamflix.utils.mediaPathMime(source),
         )
     }
 
