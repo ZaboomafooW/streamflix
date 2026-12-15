@@ -50,7 +50,8 @@ object ServerAvailability {
 
     data class Result(val servers: List<Video.Server> = emptyList(), val finished: Boolean = false,
                       val error: Exception? = null, val failures: List<Failure> = emptyList(), val playbackFailed: Boolean = false,
-                      val catalogAbsent: Boolean = false) {
+                      val catalogAbsent: Boolean = false, val fallbackSkipped: Boolean = false,
+                      val coverageRefreshUsed: Boolean = false) {
         val availability get() = when {
             error is CancellationException -> Availability.CANCELLED
             servers.isNotEmpty() -> Availability.PREPARED
@@ -64,7 +65,8 @@ object ServerAvailability {
     }
 
     private data class Key(val provider: Any, val language: String, val id: String, val series: String?, val season: Int?, val episode: Int?)
-    private class Session(val key: Key, val result: MutableStateFlow<Result>, val job: Job) {
+    private class Session(val key: Key, val result: MutableStateFlow<Result>, val job: Job,
+                          val demand: PreferredAudioDemand) {
         var players = 0
         var promoted = false
         val idle get() = players == 0 && result.subscriptionCount.value == 0
@@ -165,12 +167,15 @@ object ServerAvailability {
     }
 
     /** Acquire before collecting. A KidFlix preflight may release just before the fragment joins. */
-    fun playback(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false) = flow {
+    internal fun playback(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false,
+                          preferredIntent: TrackIntent? = null) = flow {
+        val demandId = requestIds.incrementAndGet()
         val (result, lease) = synchronized(this@ServerAvailability) {
-            val result = prefetch(provider, id, videoType, refresh)
+            val result = prefetchInternal(provider, id, videoType, refresh, preferredIntent)
             val lease = active.values.firstOrNull { it.result === result }
             if (lease != null) {
                 lease.players++
+                lease.demand.add(demandId, preferredIntent)
                 lease.promoted = true
                 if (active.size > 2) {
                     active.values.filter { it !== lease && it.idle && !it.promoted }.forEach {
@@ -183,17 +188,35 @@ object ServerAvailability {
         try {
             emitAll(result)
         } finally {
-            synchronized(this@ServerAvailability) { if (lease != null) lease.players-- }
+            synchronized(this@ServerAvailability) {
+                if (lease != null) {
+                    lease.players--
+                    lease.demand.remove(demandId)
+                }
+            }
         }
     }
 
     @Synchronized
-    fun prefetch(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false): StateFlow<Result> {
+    fun prefetch(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean = false): StateFlow<Result> =
+        prefetchInternal(provider, id, videoType, refresh, null)
+
+    private fun prefetchInternal(provider: Provider, id: String, videoType: Video.Type, refresh: Boolean,
+                                 preferredIntent: TrackIntent?): StateFlow<Result> {
         val episode = videoType as? Video.Type.Episode
         val key = Key(if (provider is TmdbProvider) provider.name else provider, provider.language, id, episode?.tvShow?.id, episode?.season?.number, episode?.number)
         active[key]?.let { return it.prune() }
+        var seed = emptyList<Video.Server>()
+        var coverageRefreshUsed = false
         cache[key]?.let {
-            if (!refresh && it.prune().value.servers.isNotEmpty()) return it.result
+            val cached = it.prune().value
+            if (!refresh && cached.servers.isNotEmpty()) {
+                val incomplete = provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" &&
+                    cached.fallbackSkipped && !cached.coverageRefreshUsed && cached.servers.none { server -> server.meetsPreferredAudio(preferredIntent) }
+                if (!incomplete) return it.result
+                seed = cached.servers
+                coverageRefreshUsed = true
+            }
             cache.remove(key)
         }
         if (active.size >= 8) {
@@ -201,7 +224,8 @@ object ServerAvailability {
                 ?: return MutableStateFlow(Result(finished = true, error = java.io.IOException("Discovery busy")))
             terminate(idle, CancellationException("Capacity"))
         }
-        val result = MutableStateFlow(Result())
+        val result = MutableStateFlow(Result(servers = seed, coverageRefreshUsed = coverageRefreshUsed))
+        val demand = PreferredAudioDemand(preferredIntent)
         val request = requestIds.incrementAndGet()
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
@@ -217,7 +241,10 @@ object ServerAvailability {
                         channelFlow<Pair<Provider, List<Video.Server>>> {
                             if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
                                 launch {
-                                    MatchedSources.discover(videoType, { result.value.servers.none { it.fresh() && it.candidate?.audio == AudioEvidence.ENGLISH } }, { record(0, "fallback", it) }) { owner, matches ->
+                                    MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
+                                        { record(0, "fallback", it) },
+                                        { result.update { state -> if (state.finished) state else state.copy(fallbackSkipped = true) } }
+                                    ) { owner, matches ->
                                         send(owner to matches)
                                     }
                                 }
@@ -302,7 +329,8 @@ object ServerAvailability {
                                         }
                                         result.update { state ->
                                             if (state.finished) state else state.copy(
-                                                servers = (state.servers + checked).sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder))
+                                                servers = (state.servers.filterNot { it.selectionId == checked.selectionId } + checked)
+                                                    .sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder))
                                         }
                                     }
                                 }
@@ -328,7 +356,7 @@ object ServerAvailability {
                 }
             }
         }
-        val session = Session(key, result, job)
+        val session = Session(key, result, job, demand)
         active[key] = session
         val limits = budget
         // A separate timer publishes the terminal result even when a provider blocks cancellation.

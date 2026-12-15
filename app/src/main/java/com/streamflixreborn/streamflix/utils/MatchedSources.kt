@@ -68,9 +68,13 @@ internal object MatchedSources {
         return provider.getServers(id, native)
     }
 
-    suspend fun discover(type: Video.Type, needed: () -> Boolean, failure: (Exception) -> Unit, publish: suspend (Provider, List<Video.Server>) -> Unit) {
+    suspend fun discover(type: Video.Type, needed: () -> Boolean, failure: (Exception) -> Unit,
+                         skipped: () -> Unit = {}, publish: suspend (Provider, List<Video.Server>) -> Unit) {
         delay(1500)
-        if (!needed()) return
+        if (!needed()) {
+            skipped()
+            return
+        }
         val candidates = Provider.providers.filter { (p, support) ->
             p !is TmdbProvider && p !is IptvProvider &&
                 p !== FilmyOnlineCcProvider && p !== SerienStreamProvider &&
@@ -80,7 +84,10 @@ internal object MatchedSources {
             coroutineScope {
                 for (provider in candidates) launch {
                     permits.withPermit {
-                        if (!needed()) return@withPermit
+                        if (!needed()) {
+                            skipped()
+                            return@withPermit
+                        }
                         val servers = try {
                             withTimeoutOrNull(7000L) { lookup(provider, type) } ?: throw java.net.SocketTimeoutException()
                         } catch (e: CancellationException) {

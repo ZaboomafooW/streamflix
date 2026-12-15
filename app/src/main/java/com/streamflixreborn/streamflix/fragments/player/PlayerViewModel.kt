@@ -9,6 +9,7 @@ import com.streamflixreborn.streamflix.utils.fresh
 import com.streamflixreborn.streamflix.utils.AudioEvidence
 import com.streamflixreborn.streamflix.utils.automaticAudioRank
 import com.streamflixreborn.streamflix.utils.preferenceWaitMs
+import com.streamflixreborn.streamflix.utils.meetsPreferredAudio
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -58,6 +59,8 @@ class PlayerViewModel internal constructor(
     private var videoRequest: Job? = null
     private val failedServers = mutableSetOf<String>()
     private val discoveryFinished = MutableStateFlow(false)
+    private var skippedCoverage = false
+    private var coverageRefreshRequested = false
     private var lastVideoType: Video.Type? = null
     private var lastId: String? = null
     fun playEpisode(direction: Direction) {
@@ -195,7 +198,9 @@ class PlayerViewModel internal constructor(
         if (!retainFailures) {
             failedServers.clear()
             preferenceDeadline = null
+            coverageRefreshRequested = false
         }
+        skippedCoverage = false
         discoveryFinished.value = false
         lastVideoType = videoType
         lastId = id
@@ -207,10 +212,11 @@ class PlayerViewModel internal constructor(
         }
         discovery = viewModelScope.launch {
             var started = false
-            ServerAvailability.playback(provider, id, videoType, refresh).collect { result ->
+            ServerAvailability.playback(provider, id, videoType, refresh, savedAudioIntent()).collect { result ->
                 requests.runIfCurrent(session) {
                     val available = result.servers.filterNot { it.selectionId in failedServers }
                     _availableServers.value = available
+                    skippedCoverage = result.fallbackSkipped && !result.coverageRefreshUsed
                     discoveryFinished.value = result.finished
                     if (!started && available.isNotEmpty()) {
                         if (preferenceDeadline == null) preferenceDeadline = android.os.SystemClock.elapsedRealtime() + 4000L
@@ -236,6 +242,16 @@ class PlayerViewModel internal constructor(
         if (_state.value !== failure) return true
         val next = nextServerAfterFailure(failure.server)
         if (_state.value !== failure) return true
+        if (kidsTmdb() && discoveryFinished.value && skippedCoverage && !coverageRefreshRequested &&
+            _availableServers.value.none { it.meetsPreferredAudio(savedAudioIntent()) }) {
+            val type = lastVideoType
+            val id = lastId
+            if (type != null && id != null) {
+                coverageRefreshRequested = true
+                getServers(type, id, retainFailures = true)
+                return true
+            }
+        }
         if (next == null) {
             host?.event("exhausted", failure.server)
             return false
@@ -295,11 +311,7 @@ class PlayerViewModel internal constructor(
                 val intent = savedAudioIntent()
                 withTimeoutOrNull(remaining) {
                     combine(_availableServers, discoveryFinished, _state) { available, finished, state ->
-                        finished || state !== expected || available.any { server ->
-                            server.fresh() && if (intent != null)
-                                com.streamflixreborn.streamflix.utils.matchTrackIntent(intent, server.candidate?.supportedAudioTracks.orEmpty()) != null
-                            else server.candidate?.audio == AudioEvidence.ENGLISH
-                        }
+                        finished || state !== expected || available.any { it.meetsPreferredAudio(intent) }
                     }.first { it }
                 }
             }

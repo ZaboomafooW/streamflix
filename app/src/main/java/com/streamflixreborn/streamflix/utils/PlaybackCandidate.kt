@@ -58,3 +58,22 @@ internal val selectionOrder = compareBy<Video.Server>(
     { it.candidate?.audio ?: AudioEvidence.UNKNOWN },
     { it.candidate?.order }, { it.candidate?.representation }
 )
+
+internal fun Video.Server.meetsPreferredAudio(intent: TrackIntent?): Boolean {
+    if (!fresh()) return false
+    val candidate = candidate ?: return false
+    return if (intent == null) candidate.audio == AudioEvidence.ENGLISH
+    else matchTrackIntent(intent, candidate.supportedAudioTracks) != null
+}
+
+/** A producer aggregates each owned lease without replacing another lease's target. */
+internal class PreferredAudioDemand(private val speculativeIntent: TrackIntent?) {
+    private val targets = mutableMapOf<Long, TrackIntent?>()
+
+    @Synchronized fun add(id: Long, intent: TrackIntent?) { targets[id] = intent }
+    @Synchronized fun remove(id: Long) { targets.remove(id) }
+    fun needs(servers: List<Video.Server>): Boolean {
+        val intents = synchronized(this) { targets.values.toList().ifEmpty { listOf(speculativeIntent) } }
+        return intents.any { intent -> servers.none { it.meetsPreferredAudio(intent) } }
+    }
+}
