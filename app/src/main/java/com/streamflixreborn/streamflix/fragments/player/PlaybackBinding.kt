@@ -41,8 +41,11 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
     fun replaceSubtitles(player: Player, item: MediaItem) {
         if (!current) return
         val install = reinstall ?: return
+        val position = player.currentPosition
+        val playWhenReady = player.playWhenReady
         clear()
-        player.setMediaItem(item)
+        player.setMediaItem(item, position)
+        player.playWhenReady = playWhenReady
         install()
     }
 

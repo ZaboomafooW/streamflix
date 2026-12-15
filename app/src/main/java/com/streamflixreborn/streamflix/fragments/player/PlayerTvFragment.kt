@@ -200,20 +200,12 @@ class PlayerTvFragment : Fragment() {
 
         val fileName = uri.getFileName(requireContext()) ?: uri.toString()
 
-        val currentPosition = player.currentPosition
         val currentSubtitleConfigurations =
             player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.map {
-                MediaItem.SubtitleConfiguration.Builder(it.uri)
-                    .setMimeType(it.mimeType)
-                    .setLabel(it.label)
-                    .setLanguage(it.language)
-                    .setSelectionFlags(0)
-                    .build()
+                it.buildUpon().setSelectionFlags(it.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()).build()
             } ?: listOf()
         playback.replaceSubtitles(player,
-            MediaItem.Builder()
-                .setUri(player.currentMediaItem?.localConfiguration?.uri)
-                .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
+            (player.currentMediaItem?.buildUpon() ?: MediaItem.Builder())
                 .setSubtitleConfigurations(
                     currentSubtitleConfigurations
                             + MediaItem.SubtitleConfiguration.Builder(uri)
@@ -225,8 +217,6 @@ class PlayerTvFragment : Fragment() {
                 .setMediaMetadata(player.mediaMetadata)
                 .build()
         )
-        player.seekTo(currentPosition)
-        player.play()
     }
 
     override fun onResume() {
@@ -489,20 +479,12 @@ class PlayerTvFragment : Fragment() {
                             is PlayerViewModel.SubtitleState.SuccessDownloadingOpenSubtitle -> {
                                 val fileName =
                                     state.uri.getFileName(requireContext()) ?: state.uri.toString()
-                                val currentPosition = player.currentPosition
                                 val currentSubtitleConfigurations =
                                     player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.map {
-                                        MediaItem.SubtitleConfiguration.Builder(it.uri)
-                                            .setMimeType(it.mimeType)
-                                            .setLabel(it.label)
-                                            .setLanguage(it.language)
-                                            .setSelectionFlags(0)
-                                            .build()
+                                        it.buildUpon().setSelectionFlags(it.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()).build()
                                     } ?: listOf()
                                 playback.replaceSubtitles(player,
-                                    MediaItem.Builder()
-                                        .setUri(player.currentMediaItem?.localConfiguration?.uri)
-                                        .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
+                                    (player.currentMediaItem?.buildUpon() ?: MediaItem.Builder())
                                         .setSubtitleConfigurations(
                                             currentSubtitleConfigurations
                                                     + MediaItem.SubtitleConfiguration.Builder(state.uri)
@@ -517,8 +499,6 @@ class PlayerTvFragment : Fragment() {
                                 )
                                 UserPreferences.subtitleName =
                                     (state.subtitle.languageName ?: fileName).substringBefore(" ")
-                                player.seekTo(currentPosition)
-                                player.play()
                             }
 
                             is PlayerViewModel.SubtitleState.FailedDownloadingOpenSubtitle -> {
@@ -539,20 +519,12 @@ class PlayerTvFragment : Fragment() {
                             is PlayerViewModel.SubtitleState.SuccessDownloadingSubDLSubtitle -> {
                                 val fileName =
                                     state.uri.getFileName(requireContext()) ?: state.uri.toString()
-                                val currentPosition = player.currentPosition
                                 val currentSubtitleConfigurations =
                                     player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.map {
-                                        MediaItem.SubtitleConfiguration.Builder(it.uri)
-                                            .setMimeType(it.mimeType)
-                                            .setLabel(it.label)
-                                            .setLanguage(it.language)
-                                            .setSelectionFlags(0)
-                                            .build()
+                                        it.buildUpon().setSelectionFlags(it.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()).build()
                                     } ?: listOf()
                                 playback.replaceSubtitles(player,
-                                    MediaItem.Builder()
-                                        .setUri(player.currentMediaItem?.localConfiguration?.uri)
-                                        .setMimeType(player.currentMediaItem?.localConfiguration?.mimeType)
+                                    (player.currentMediaItem?.buildUpon() ?: MediaItem.Builder())
                                         .setSubtitleConfigurations(
                                             currentSubtitleConfigurations
                                                     + MediaItem.SubtitleConfiguration.Builder(state.uri)
@@ -574,8 +546,6 @@ class PlayerTvFragment : Fragment() {
                                 UserPreferences.subtitleName =
                                     (state.subtitle.releaseName ?: state.subtitle.name
                                     ?: fileName).substringBefore(" ")
-                                player.seekTo(currentPosition)
-                                player.play()
                             }
 
                             is PlayerViewModel.SubtitleState.FailedDownloadingSubDLSubtitle -> {
