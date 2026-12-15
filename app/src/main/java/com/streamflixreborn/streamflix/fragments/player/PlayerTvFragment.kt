@@ -1178,6 +1178,8 @@ class PlayerTvFragment : Fragment() {
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     binding.pvPlayer.keepScreenOn = isPlaying
+                    // Synthetic playback must never open a user database or mutate Continue Watching.
+                    if (viewModel.host != null) return
 
                     if (isPlaying) {
                         recordRecentlyWatchedStart()
@@ -1277,7 +1279,7 @@ class PlayerTvFragment : Fragment() {
                 player.seekTo(0L)
             } else if (startPositionMs != null) {
                 player.seekTo(startPositionMs)
-            } else if (currentPosition == 0L) {
+            } else if (currentPosition == 0L && viewModel.host == null) {
                 val videoType = args.videoType
                 val provider = viewModel.discoveryProvider
                 

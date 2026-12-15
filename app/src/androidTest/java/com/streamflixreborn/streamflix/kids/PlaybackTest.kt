@@ -24,19 +24,27 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.*
 
 class PlaybackTest : Instrumentation() {
+    private var selectedModes: List<String>? = null
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        selectedModes = arguments?.getString("modes")?.split(',')
         start()
     }
 
     override fun onStart() {
         val report = Bundle()
         val result = runCatching {
-            cancelWebViewLookupFromWorker()
-            report.putString("webviewCancellation", "passed")
-            for (mode in listOf("mp4", "episode", "dash", "missing", "audio", "startup", "error", "stall",
-                    "pause", "repeat", "short", "back", "discover", "exhaust")) {
-                report.putString(mode, play(mode))
+            val defaults = listOf("webview", "mp4", "episode", "dash", "missing", "audio", "startup", "error", "stall",
+                    "pause", "repeat", "short", "back", "discover", "exhaust")
+            for (mode in selectedModes ?: defaults) {
+                require(mode in defaults || mode in listOf("dualMP4", "dualHLS", "dualDASH"))
+                val value = if (mode == "webview") {
+                    cancelWebViewLookupFromWorker()
+                    "passed"
+                } else play(mode)
+                report.putString(mode, value)
+                sendStatus(1, Bundle().apply { putString(mode, value) })
             }
         }
         result.exceptionOrNull()?.let { report.putString("failure", it.stackTraceToString()) }
@@ -55,6 +63,9 @@ class PlaybackTest : Instrumentation() {
             else -> mode
         }
         val file = when (mode) {
+            "dualMP4" -> "dual.mp4"
+            "dualHLS" -> "dual.m3u8"
+            "dualDASH" -> "dual.mpd"
             "audio" -> "audio.mp4"
             "short" -> "playback.mp4"
             "episode", "stall" -> "film.m3u8"
@@ -85,7 +96,7 @@ class PlaybackTest : Instrumentation() {
         var peakPlayers = 0
         PlaybackFixtureActivity.fixture = object : PlaybackHost {
             override val provider = source
-            override val originalLanguage = "ja"
+            override val originalLanguage = if (mode.startsWith("dual")) "it" else "ja"
             override val limits = Deadlines(6000, 3500)
             override fun event(name: String, server: Video.Server?) {
                 when (name) {
@@ -112,7 +123,9 @@ class PlaybackTest : Instrumentation() {
         }
         fun count(name: String) = events.count { it.first == name }
         fun waitEvent(name: String, n: Int = 1) = runBlocking {
-            withTimeout(45000) { while (count(name) < n) delay(50) }
+            check(withTimeoutOrNull(45000) { while (count(name) < n) delay(50); true } == true) {
+                "$mode missing $name #$n, events=$events"
+            }
         }
         val start = SystemClock.elapsedRealtime()
         try {
@@ -129,7 +142,8 @@ class PlaybackTest : Instrumentation() {
             runBlocking { withTimeout(10000) { enumerated.await() } }
             if (mode != "missing") runOnMainSync {
                 check(model().discoveryProvider === source)
-                check(model().audioLanguages().first() == if (BuildConfig.FLAVOR == "kidflix") "en" else "ja")
+                val original = if (mode.startsWith("dual")) "it" else "ja"
+                check(model().audioLanguages().first() == if (BuildConfig.FLAVOR == "kidflix") "en" else original)
             }
             when (mode) {
                 "discover", "back" -> {
@@ -202,6 +216,17 @@ class PlaybackTest : Instrumentation() {
                 else -> {
                     waitEvent("confirmed")
                     runOnMainSync { check(player().currentPosition > 0 && player().videoSize.width > 0) }
+                    if (mode.startsWith("dual")) runOnMainSync {
+                        val groups = player().currentTracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+                        val tracks = groups.flatMap { group ->
+                            (0 until group.length).filter { group.isTrackSupported(it) }.map {
+                                com.streamflixreborn.streamflix.utils.languageCode(group.getTrackFormat(it).language.orEmpty()) to group.isTrackSelected(it)
+                            }
+                        }
+                        check(tracks.map { it.first }.toSet().containsAll(listOf("en", "it"))) { "inventory=$tracks" }
+                        val expected = if (BuildConfig.FLAVOR == "kidflix") "en" else "it"
+                        check(tracks.single { it.second }.first == expected) { "selected=$tracks" }
+                    }
                     check(count("frame") >= 1 && count("confirmed") == 1)
                 }
             }
