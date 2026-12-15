@@ -2,7 +2,7 @@ package com.streamflixreborn.streamflix.extractors
 
 internal object StreamWishPlaylist {
     private val field = Regex(
-        """(?:["']?hls(\d*)["']?|["']?file["']?)\s*[:=]\s*["']((?:https?://|/)[^"']+\.m3u8[^"']*)["']""",
+        """(?<![A-Za-z0-9_$])(?:["']?hls(\d*)["']?|["']?file["']?)\s*[:=]\s*["']((?:https?://|/)[^"']+\.m3u8[^"']*)["']""",
         RegexOption.IGNORE_CASE
     )
 

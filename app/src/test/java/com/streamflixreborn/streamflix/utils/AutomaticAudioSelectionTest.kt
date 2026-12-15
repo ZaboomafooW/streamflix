@@ -38,4 +38,26 @@ class AutomaticAudioSelectionTest {
         assertEquals(0L, preferenceWaitMs(5000, 5000))
         assertEquals(0L, preferenceWaitMs(5000, 6000))
     }
+
+    @Test fun compareGraceCeilingsOnIdenticalVirtualSchedules() {
+        for (kids in listOf(false, true)) for (limit in listOf(0L, 1500L, 2500L, 4000L)) {
+            val decisions = mutableListOf<Long>()
+            var hits = 0
+            for (arrival in listOf(0L, 300L, 1500L, 2500L, 3999L, 4000L, 4001L, 8000L)) {
+                repeat(60) {
+                    val window = AudioPreferenceWindow(limit)
+                    window.observeFallback(0)
+                    val at = if (kids) minOf(arrival, limit) else 0L
+                    if (at > 0) check(!window.mayDispatch(at - 1, true, false, false, kids))
+                    check(window.mayDispatch(at, true, arrival <= at, false, kids))
+                    decisions.add(at)
+                    if (arrival <= at) hits++
+                    window.close()
+                    check(window.remaining(at) == 0L)
+                }
+            }
+            decisions.sort()
+            println("VIRTUAL kids=$kids limit=$limit n=480 target=$hits medianMs=${decisions[239]} p95Ms=${decisions[455]}")
+        }
+    }
 }

@@ -38,19 +38,13 @@ class VidsrcNetExtractor : Extractor() {
         val frame = service.get(link).apply { setBaseUri(link) }.selectFirst("iframe#player_iframe")
             ?: throw IllegalStateException("VidSrc player frame is missing")
         val api = frame.absUrl("data-api")
-        val iframedoc = if (api.isNotBlank() && java.net.URI(api).host == java.net.URI(link).host) {
+        val iframedoc = if (api.isNotBlank() && com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(api) && java.net.URI(api).rawAuthority == java.net.URI(link).rawAuthority) {
             val src = org.json.JSONObject(service.get(api, link).text()).getString("src")
             java.net.URI(link).resolve(src).toString()
         } else frame.absUrl("src")
-        require(iframedoc.startsWith("https://")) { "VidSrc player URL is unavailable" }
+        require(com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(iframedoc)) { "VidSrc player URL is unavailable" }
         val doc = service.get(iframedoc, link).apply { setBaseUri(iframedoc) }
-        val media = doc.select("video[src], video source[src]").firstOrNull {
-            val path = it.absUrl("src").toUri().path.orEmpty()
-            path.endsWith(".m3u8", true) || path.endsWith(".mp4", true)
-        }
-        if (media != null) {
-            return Video(source = media.absUrl("src"), headers = mapOf("Referer" to iframedoc))
-        }
+        com.streamflixreborn.streamflix.utils.htmlMedia(doc, iframedoc)?.let { return it }
         val prorcp = Regex("src: '(/prorcp/.*?)'")
             .find(doc.toString())?.groupValues?.get(1)
             ?.let { iframedoc.substringBefore("/rcp") + it }
@@ -282,6 +276,8 @@ class VidsrcNetExtractor : Extractor() {
 
         companion object {
             private val client = OkHttpClient.Builder()
+                .followRedirects(false)
+                .callTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .dns(DnsResolver.doh)

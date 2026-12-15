@@ -1,6 +1,7 @@
 package com.streamflixreborn.streamflix.extractors
 
 import android.net.Uri
+import com.streamflixreborn.streamflix.utils.mediaReference
 import androidx.media3.common.MimeTypes
 import com.streamflixreborn.streamflix.models.Video
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +15,7 @@ class VidLinkExtractor : Extractor() {
     override val name = "VidLink"
     override val mainUrl = "https://vidlink.pro"
 
-    private val client = OkHttpClient.Builder().build()
+    private val client = OkHttpClient.Builder().followRedirects(false).callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
 
     fun server(videoType: Video.Type): Video.Server {
         return Video.Server(
@@ -52,12 +53,8 @@ class VidLinkExtractor : Extractor() {
             .header("Origin", mainUrl)
             .build()
 
-        val body = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw Exception("VidLink API returned HTTP ${response.code}")
-            }
-            response.body?.string() ?: throw Exception("VidLink API returned an empty body")
-        }
+        val response = com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(request))
+        val body = response.text
 
         val stream = JSONObject(body).optJSONObject("stream")
             ?: throw Exception("VidLink stream data missing")
@@ -74,11 +71,11 @@ class VidLinkExtractor : Extractor() {
             for (i in 0 until captions.length()) {
                 val caption = captions.optJSONObject(i) ?: continue
                 val file = caption.optString("url").ifBlank { caption.optString("id") }
-                if (file.isBlank()) continue
+                val resolved = response.url.mediaReference(file) ?: continue
                 val label = caption.optString("language")
                     .ifBlank { caption.optString("label") }
                     .ifBlank { "Unknown" }
-                subtitles += Video.Subtitle(label = label, file = file)
+                subtitles += Video.Subtitle(label = label, file = resolved)
             }
         }
 
@@ -89,7 +86,8 @@ class VidLinkExtractor : Extractor() {
         )
         stream.optJSONObject("headers")?.let { responseHeaders ->
             responseHeaders.keys().forEach { key ->
-                responseHeaders.optString(key).takeIf { it.isNotBlank() }?.let { value ->
+                if (key.lowercase() !in setOf("referer", "origin", "user-agent", "accept", "accept-language")) return@forEach
+                responseHeaders.optString(key).takeIf { it.isNotBlank() && it.all { c -> c.code in 32..126 } }?.let { value ->
                     headers[key] = value
                 }
             }
@@ -124,19 +122,14 @@ class VidLinkExtractor : Extractor() {
             .toList()
     }
 
-    private fun encryptTmdbId(tmdbId: String): String {
+    private suspend fun encryptTmdbId(tmdbId: String): String {
         val request = Request.Builder()
             .url("https://enc-dec.app/api/enc-vidlink?text=${Uri.encode(tmdbId)}")
             .header("Accept", "application/json")
             .header("User-Agent", USER_AGENT)
             .build()
 
-        val body = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw Exception("VidLink id encryption returned HTTP ${response.code}")
-            }
-            response.body?.string() ?: throw Exception("VidLink id encryption returned an empty body")
-        }
+        val body = com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(request)).text
 
         return JSONObject(body).optString("result")
             .takeIf { it.isNotBlank() }

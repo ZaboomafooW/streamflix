@@ -16,14 +16,21 @@ internal object HlsAudioPreference {
         return line.substringBefore(':') + ":" + updated
     }
 
+    private fun referencedGroups(lines: List<String>, type: String): Set<String>? {
+        val variants = lines.filter { it.startsWith("#EXT-X-STREAM-INF:") }
+        return if (variants.isEmpty()) null else variants.mapNotNull { attribute(it, type) }.toSet()
+    }
+
     private fun matches(line: String, preference: String): Boolean =
         languageCode(attribute(line, "LANGUAGE").orEmpty()) == preference
 
     fun forcedSubtitles(lines: List<String>, language: String): List<String> {
         val preference = languageCode(language)
         if (preference.isEmpty()) return lines
+        val referenced = referencedGroups(lines, "SUBTITLES")
         val groups = lines.indices.filter {
             lines[it].startsWith("#EXT-X-MEDIA:") && attribute(lines[it], "TYPE") == "SUBTITLES" &&
+                (referenced == null || attribute(lines[it], "GROUP-ID") in referenced) &&
                 !attribute(lines[it], "GROUP-ID").isNullOrBlank()
         }.groupBy { attribute(lines[it], "GROUP-ID") }
         val result = lines.toMutableList()
@@ -42,8 +49,10 @@ internal object HlsAudioPreference {
     fun prefer(lines: List<String>, language: String): List<String> {
         val preference = languageCode(language)
         if (preference.isEmpty()) return lines
+        val referenced = referencedGroups(lines, "AUDIO")
         val groups = lines.indices.filter {
             lines[it].startsWith("#EXT-X-MEDIA:") && attribute(lines[it], "TYPE") == "AUDIO" &&
+                (referenced == null || attribute(lines[it], "GROUP-ID") in referenced) &&
                 !attribute(lines[it], "GROUP-ID").isNullOrBlank()
         }.groupBy { attribute(lines[it], "GROUP-ID") }
 

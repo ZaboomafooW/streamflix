@@ -37,11 +37,7 @@ class VidsrcToExtractor : Extractor() {
     override suspend fun extract(link: String): Video {
         val service = Service.build(mainUrl)
 
-        val mediaId = service.get(link)
-            .selectFirst("ul.episodes li a")
-            ?.attr("data-id")
-            ?.takeIf { it.isNotBlank() }
-            ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+        val mediaId = uniqueMediaId(service.get(link))
 
         val keys = service.getKeys(key)
 
@@ -202,3 +198,7 @@ class VidsrcToExtractor : Extractor() {
         val decrypt: List<String>,
     )
 }
+internal fun uniqueMediaId(document: org.jsoup.nodes.Document): String =
+    document.select("ul.episodes li a").map { it.attr("data-id").trim() }.distinct()
+        .singleOrNull()?.takeIf { it.isNotEmpty() }
+        ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()

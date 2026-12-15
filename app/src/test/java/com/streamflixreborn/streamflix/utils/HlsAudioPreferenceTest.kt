@@ -36,6 +36,14 @@ class HlsAudioPreferenceTest {
         assertEquals(lines[3], result[3])
     }
 
+    @Test fun doNotRewriteUnreferencedGroupsOrQuotedCommas() {
+        val lines = listOf(track("a", "it", "Italian", "YES"), track("a", "en", "Main, English"),
+            track("b", "en", "Bonus"), "#EXT-X-STREAM-INF:AUDIO=\"a\",BANDWIDTH=12", "child.m3u8")
+        val result = HlsAudioPreference.prefer(lines, "en")
+        assertEquals(lines[2], result[2])
+        assertTrue(result[1].contains("Main, English") && result[1].contains("DEFAULT=YES"))
+    }
+
     @Test fun exactTagsAndAccessibility() {
         val lines = listOf(track("a", "eng_US", "English AD", "YES") +
             ",CHARACTERISTICS=\"public.accessibility.describes-video\"",

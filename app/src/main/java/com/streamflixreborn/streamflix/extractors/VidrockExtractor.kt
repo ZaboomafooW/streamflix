@@ -1,7 +1,8 @@
 package com.streamflixreborn.streamflix.extractors
 
 import android.util.Base64
-import androidx.media3.common.MimeTypes
+import com.streamflixreborn.streamflix.utils.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.streamflixreborn.streamflix.models.Video
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -31,21 +32,14 @@ class VidrockExtractor : Extractor() {
             is Video.Type.Movie -> "$mainUrl/api/movie/$encoded"
         }
 
-        return try {
-            val response = Service.build(mainUrl).getStreams(apiUrl)
-            response.mapNotNull { (serverName, data) ->
-                val videoUrl = data["url"]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                Video.Server(
-                    id = "$serverName-$videoUrl (Vidrock)",
-                    name = "$serverName (Vidrock)",
-                    src = "$apiUrl#$serverName",
-                )
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            android.util.Log.w("Vidrock", "Server discovery failed (${e.javaClass.simpleName})")
-            emptyList()
+        val response = Service.build(mainUrl).getStreams(apiUrl)
+        return response.mapNotNull { (serverName, data) ->
+            val videoUrl = data["url"]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Video.Server(
+                id = "$serverName-$videoUrl (Vidrock)",
+                name = "$serverName (Vidrock)",
+                src = "$apiUrl#$serverName",
+            )
         }
     }
 
@@ -60,64 +54,45 @@ class VidrockExtractor : Extractor() {
         val response = service.getStreams(apiLink)
 
         val serverEntry = if (!serverName.isNullOrBlank()) {
-            response.entries.find { it.key.equals(serverName, ignoreCase = true) }
+            response.entries.singleOrNull { it.key.equals(serverName, ignoreCase = true) }
         } else {
-            response.entries.find { it.value["url"]?.isNotBlank() == true }
-        } ?: throw Exception("No Vidrock video sources found")
+            response.entries.singleOrNull { it.value["url"]?.isNotBlank() == true }
+        } ?: throw UnsupportedProviderResponse()
 
         val initialUrl = serverEntry.value["url"]
             ?.takeIf { it.isNotBlank() }
             ?: throw Exception("Vidrock server returned an empty URL")
 
-        val resolved = if (
-            initialUrl.contains("hls2.vdrk.site", ignoreCase = true) ||
-            serverEntry.key.equals("Atlas", ignoreCase = true)
-        ) {
-            resolveCdnSource(service, initialUrl) ?: ResolvedSource(initialUrl, defaultHeaders())
-        } else {
-            ResolvedSource(initialUrl, defaultHeaders())
-        }
+        if (!validRemoteMediaUrl(initialUrl)) throw UnsupportedProviderResponse()
+        val direct = Video(initialUrl, headers = defaultHeaders(), type = mediaPathMime(initialUrl))
+        if (initialUrl.toHttpUrlOrNull()?.host != "hls2.vdrk.site" &&
+            !serverEntry.key.equals("Atlas", ignoreCase = true)) return direct
 
-        return Video(
-            source = resolved.url,
-            headers = resolved.headers,
-            type = if (resolved.url.contains(".mp4", ignoreCase = true)) {
-                MimeTypes.VIDEO_MP4
-            } else {
-                MimeTypes.APPLICATION_M3U8
-            },
-        )
+        val qualities = try {
+            service.getQualities(initialUrl)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            // Only a recognizable media URL can stand on its own after a failed listing.
+            if (direct.type != null) return direct
+            throw error
+        }
+        return presentations(qualities) ?: direct.takeIf { it.type != null } ?: throw UnsupportedProviderResponse()
     }
 
-    private suspend fun resolveCdnSource(service: Service, url: String): ResolvedSource? {
-        val qualities = try {
-            service.getQualities(url)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            android.util.Log.w("Vidrock", "Quality lookup failed (${e.javaClass.simpleName})")
-            emptyList()
-        }
-
-        val selected = qualities
-            .filter { it.url.isNotBlank() }
-            .maxByOrNull { it.resolution.toIntOrNull() ?: 0 }
-            ?: return null
-
-        val finalUrl = if (selected.url.startsWith(PROXY_PREFIX)) {
-            val encodedPath = selected.url.removePrefix(PROXY_PREFIX).removePrefix("/")
-            URLDecoder.decode(encodedPath, Charsets.UTF_8.name())
-        } else {
-            selected.url
-        }
-
-        return ResolvedSource(
-            url = finalUrl,
-            headers = mapOf(
-                "Referer" to "https://lok-lok.cc/",
-                "Origin" to "https://lok-lok.cc",
-            ),
-        )
+    internal fun presentations(qualities: List<QualitySource>): Video? {
+        val items = qualities.sortedByDescending { it.resolution.toIntOrNull() ?: 0 }.mapNotNull {
+            val url = try {
+                if (it.url.startsWith(PROXY_PREFIX)) {
+                    val path = it.url.removePrefix(PROXY_PREFIX).removePrefix("/")
+                    URLDecoder.decode(path, Charsets.UTF_8.name())
+                } else it.url
+            } catch (_: IllegalArgumentException) { return@mapNotNull null }
+            if (!validRemoteMediaUrl(url)) return@mapNotNull null
+            Video(url, headers = mapOf("Referer" to "https://lok-lok.cc/", "Origin" to "https://lok-lok.cc"),
+                type = mediaPathMime(url))
+        }.distinctBy { it.presentationIdentity() }
+        return items.firstOrNull()?.copy(alternateSources = items.drop(1))
     }
 
     private fun defaultHeaders(): Map<String, String> = mapOf(
@@ -162,11 +137,6 @@ class VidrockExtractor : Extractor() {
     data class QualitySource(
         val resolution: String = "",
         val url: String = "",
-    )
-
-    private data class ResolvedSource(
-        val url: String,
-        val headers: Map<String, String>,
     )
 
     companion object {

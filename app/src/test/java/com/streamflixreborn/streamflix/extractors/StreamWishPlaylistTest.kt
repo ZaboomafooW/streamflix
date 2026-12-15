@@ -15,5 +15,6 @@ class StreamWishPlaylistTest {
         assertEquals("/high.M3U8", StreamWishPlaylist.find(sequenceOf(
             "hls360:'/low.m3u8', hls720:'/high.M3U8'"))?.second)
         assertNull(StreamWishPlaylist.find(sequenceOf("var player = null")))
+        assertNull(StreamWishPlaylist.find(sequenceOf("profile:'/decoy.m3u8'")))
     }
 }
