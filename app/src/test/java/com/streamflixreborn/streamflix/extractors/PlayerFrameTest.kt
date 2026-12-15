@@ -14,6 +14,14 @@ class PlayerFrameTest {
         """))
     }
 
+    @Test fun rejectInsecureOrCredentialBearingFrames() {
+        for (url in listOf("http://media.test/e/xyz", "https://user:pass@media.test/e/xyz")) {
+            assertThrows(com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse::class.java) {
+                parse("""<iframe id="player_iframe" src="$url"></iframe>""")
+            }
+        }
+    }
+
     @Test fun conflictingFramesOrIdsDoNotSelectArbitrarily() {
         assertThrows(IllegalArgumentException::class.java) {
             parse("""<iframe src="/e/first"></iframe><iframe src="/e/second"></iframe>""")

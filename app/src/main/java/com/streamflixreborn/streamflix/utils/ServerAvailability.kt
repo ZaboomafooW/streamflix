@@ -98,7 +98,9 @@ object ServerAvailability {
     private val requestIds = java.util.concurrent.atomic.AtomicLong()
     internal fun classify(request: Long, candidate: Int, stage: String, error: Throwable): Failure {
         val causes = generateSequence(error) { it.cause }.take(8).toList()
-        val status = causes.filterIsInstance<retrofit2.HttpException>().firstOrNull()?.code() ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+        val status = causes.filterIsInstance<retrofit2.HttpException>().firstOrNull()?.code()
+            ?: causes.filterIsInstance<MetadataHttpFailure>().firstOrNull()?.status
+            ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val kind = when {
             causes.any { it is CancellationException } -> "cancelled"
             causes.any { it is MissingApiConfiguration } -> "configuration"

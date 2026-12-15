@@ -40,16 +40,14 @@ class TwoEmbedExtractor : Extractor() {
         }
     }
 
-    private fun failureStage(error: Exception): String? = when (error.message) {
-        "Can't retrieve iframe src" -> "player frame"
-        "Can't retrieve 2Embed stream id" -> "stream ID"
-        "Can't retrieve 2Embed stream host" -> "stream host"
-        "Can't retrieve stream playlist" -> "playlist"
-        "Can't retrieve m3u8" -> "media manifest"
+    private fun failureStage(error: Exception): String? = when {
+        error is java.net.SocketTimeoutException -> "timeout"
+        error is retrofit2.HttpException && error.code() in setOf(502, 503, 504) -> "temporary HTTP"
         else -> null
     }
 
     private suspend fun extractPlayer(link: String): Video {
+        com.streamflixreborn.streamflix.utils.sameHttpsOrigin(requireNotNull(mainUrl.toHttpUrlOrNull()), link)
         val document = Service.build(mainUrl).get(link)
         val (origin, id) = playerFrame(link, document)
         return DynamicStreamWishExtractor("$origin/").extract("$origin/e/$id", "$origin/")
@@ -73,6 +71,13 @@ class TwoEmbedExtractor : Extractor() {
             fun build(baseUrl: String): Service {
                 val retrofit = Retrofit.Builder()
                     .baseUrl(baseUrl)
+                    .client(okhttp3.OkHttpClient.Builder()
+                        .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+                        .followSslRedirects(false)
+                        .addNetworkInterceptor { chain ->
+                            com.streamflixreborn.streamflix.utils.sameHttpsOrigin(requireNotNull(baseUrl.toHttpUrlOrNull()), chain.request().url.toString())
+                            chain.proceed(chain.request())
+                        }.build())
                     .addConverterFactory(JsoupConverterFactory.create())
                     .build()
 
@@ -88,19 +93,19 @@ internal fun playerFrame(link: String, document: Document): Pair<String, String>
     val base = requireNotNull(link.toHttpUrlOrNull())
     val preferred = document.select("iframe#player_iframe")
     val frames = preferred.ifEmpty { document.select("iframe") }
-    if (frames.isEmpty()) throw Exception("Can't retrieve iframe src")
+    if (frames.isEmpty()) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
     val candidates = frames.flatMap { frame ->
         listOf(frame.attr("data-src"), frame.attr("src"))
     }.mapNotNull { raw ->
         val url = base.resolve(raw.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null)
             ?: return@mapNotNull null
-        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return@mapNotNull null
+        if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) return@mapNotNull null
         val ids = url.queryParameterValues("id") +
             listOfNotNull(url.pathSegments.takeIf { it.size == 2 && it.first() == "e" }?.last())
         val id = ids.distinct().singleOrNull()?.takeIf { it.matches(Regex("[A-Za-z0-9_-]+")) }
             ?: return@mapNotNull null
         url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString().trimEnd('/') to id
     }.distinct()
-    if (candidates.isEmpty()) throw Exception("Can't retrieve 2Embed stream id")
+    if (candidates.isEmpty()) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
     return candidates.singleOrNull() ?: throw IllegalArgumentException("Ambiguous player frames")
 }

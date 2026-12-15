@@ -43,16 +43,14 @@ class VixSrcExtractor : Extractor() {
             else "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7"
         val service = VixSrcExtractorService.build(mainUrl, acceptLanguage)
         
-        var apiPath = link.substringAfter(mainUrl).trimStart('/')
-        if (!apiPath.startsWith("api/")) {
-            apiPath = "api/$apiPath"
-        }
-        
-        // Add language parameter if not already present
-        if (!apiPath.contains("lang=")) {
-            val separator = if (apiPath.contains("?")) "&" else "?"
-            apiPath += "${separator}lang=$providerLang"
-        }
+        val base = requireNotNull(mainUrl.toHttpUrlOrNull())
+        val requested = com.streamflixreborn.streamflix.utils.sameHttpsOrigin(base, link)
+        val path = requested.encodedPath.trimStart('/')
+        val apiBuilder = requested.newBuilder().encodedPath(if (path.startsWith("api/")) "/$path" else "/api/$path")
+        if (requested.queryParameterValues("lang").size > 1) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+        if (requested.queryParameter("lang") == null) apiBuilder.addQueryParameter("lang", providerLang)
+        val apiUrl = apiBuilder.build()
+        val apiPath = apiUrl.encodedPath.trimStart('/') + (apiUrl.encodedQuery?.let { "?$it" } ?: "")
         
         val apiResponse = try {
             service.getSourceApi(apiPath)
@@ -71,7 +69,8 @@ class VixSrcExtractor : Extractor() {
                     throw java.io.IOException("VixSrc returned the Meet Spidey shorts for the main series")
                 }
             }
-            return src.trimStart('/')
+            val resolved = com.streamflixreborn.streamflix.utils.sameHttpsOrigin(base, src)
+            return resolved.encodedPath.trimStart('/') + (resolved.encodedQuery?.let { "?$it" } ?: "")
         }
         var currentEmbedPath = embedPath(apiResponse.src)
         
@@ -88,7 +87,9 @@ class VixSrcExtractor : Extractor() {
                 service.getSource(currentEmbedPath)
             } else throw e
         }
-        val scriptText = source.body().selectFirst("script")?.data() ?: ""
+        val scriptText = source.select("script").map { it.data() }.filter {
+            it.contains("window.video") && it.contains("window.masterPlaylist")
+        }.singleOrNull() ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
         
         val videoId = scriptText
             .substringAfter("window.video = {", "")
@@ -113,6 +114,9 @@ class VixSrcExtractor : Extractor() {
             .substringBefore(",", "")
             .contains("b=1")
 
+        if (!videoId.matches(Regex("[0-9]+")) || token.isBlank() || expires.isBlank()) {
+            throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+        }
         val canPlayFHD = scriptText.contains("window.canPlayFHD = true")
 
         val masterParams = mutableMapOf<String, String>()
@@ -137,19 +141,23 @@ class VixSrcExtractor : Extractor() {
             val client = OkHttpClient.Builder()
                 .dns(DnsResolver.doh)
                 .readTimeout(15, TimeUnit.SECONDS)
+                .callTimeout(15, TimeUnit.SECONDS)
+                .addNetworkInterceptor { chain ->
+                    com.streamflixreborn.streamflix.utils.sameHttpsOrigin(base, chain.request().url.toString())
+                    chain.proceed(chain.request())
+                }
                 .build()
             val headersBuilder = okhttp3.Headers.Builder()
             finalHeaders.forEach { (k, v) -> headersBuilder.add(k, v) }
             val request = Request.Builder().url(finalUrl).headers(headersBuilder.build()).build()
             
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful && response.body != null) {
-                    val playlistContent = response.body!!.string()
+            com.streamflixreborn.streamflix.utils.readMetadata(client.newCall(request)).let { response ->
+                    val playlistContent = response.text
                     if (!playlistContent.trimStart().startsWith("#EXTM3U")) {
                         throw java.io.IOException("Unexpected playlist format")
                     }
                     val langCode = providerLang
-                    val baseUri = response.request.url
+                    val baseUri = response.url
                     
 
                     val lines = HlsAudioPreference.forcedSubtitles(
@@ -175,7 +183,6 @@ class VixSrcExtractor : Extractor() {
                     }
                     val base64Manifest = Base64.encodeToString(finalLines.joinToString("\n").toByteArray(), Base64.NO_WRAP)
                     videoSource = "data:application/vnd.apple.mpegurl;base64,$base64Manifest"
-                }
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
@@ -197,7 +204,12 @@ class VixSrcExtractor : Extractor() {
                 val client = OkHttpClient.Builder()
                     .dns(DnsResolver.doh)
                     .followRedirects(true)
-                    .followSslRedirects(true)
+                    .followSslRedirects(false)
+                    .callTimeout(25, TimeUnit.SECONDS)
+                    .addNetworkInterceptor { chain ->
+                        com.streamflixreborn.streamflix.utils.sameHttpsOrigin(requireNotNull(baseUrl.toHttpUrlOrNull()), chain.request().url.toString())
+                        chain.proceed(chain.request())
+                    }
                     .addInterceptor { chain ->
                         val request = chain.request().newBuilder()
                             .header("Referer", baseUrl)
