@@ -11,6 +11,8 @@ import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.utils.normalizedLanguageTag
 import android.util.Log
+import com.streamflixreborn.streamflix.fragments.player.settings.PlayerSettingsView
+import com.streamflixreborn.streamflix.utils.toSubtitleMimeType
 import java.util.concurrent.atomic.AtomicLong
 
 /** Main-thread ownership. Each installation captures a distinct generation, even for subtitle reloads. */
@@ -38,15 +40,33 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
         cleanup?.invoke()
     }
 
-    fun replaceSubtitles(player: Player, item: MediaItem) {
-        if (!current) return
+    fun replaceSubtitles(
+        player: Player, settings: PlayerSettingsView, uri: android.net.Uri, fileName: String,
+        label: String, language: String? = null, hearingImpaired: Boolean = false, forced: Boolean = false
+    ) {
+        if (!current || settings.player !== player) return
         val install = reinstall ?: return
+        val item = player.currentMediaItem ?: return
+        val old = item.localConfiguration?.subtitleConfigurations ?: return
         val position = player.currentPosition
         val playWhenReady = player.playWhenReady
+        val tag = normalizedLanguageTag(language.orEmpty()).ifEmpty { null }
+        val flags = C.SELECTION_FLAG_DEFAULT or (if (forced) C.SELECTION_FLAG_FORCED else 0)
+        val role = if (hearingImpaired) C.ROLE_FLAG_CAPTION else C.ROLE_FLAG_SUBTITLE
+        val id = java.util.UUID.randomUUID().toString()
+        val selected = MediaItem.SubtitleConfiguration.Builder(uri)
+            .setId(id).setMimeType(fileName.toSubtitleMimeType()).setLabel(label)
+            .setLanguage(tag).setRoleFlags(role).setSelectionFlags(flags).build()
+        val retained = old.filterNot { it.uri == uri }.map {
+            it.buildUpon().setSelectionFlags(it.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()).build()
+        }
+        val replacement = item.buildUpon().setSubtitleConfigurations(retained + selected).build()
         clear()
-        player.setMediaItem(item, position)
+        settings.expectExternalSubtitle(id, label)
+        player.setMediaItem(replacement, position)
         player.playWhenReady = playWhenReady
         install()
+        if (current && player.playbackState == Player.STATE_IDLE) player.prepare()
     }
 
     fun attach(player: Player, owner: LifecycleOwner, model: PlayerViewModel, server: Video.Server, events: Player.Listener) {

@@ -38,6 +38,19 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : ConstraintLayout(context, attrs, defStyleAttr) {
 
+    internal var cancelPendingSubtitle: () -> Unit = {}
+    private var pendingText: Pair<String, String>? = null
+
+    internal fun expectExternalSubtitle(id: String, label: String) {
+        pendingText = id to label
+        appliedTypes.remove(C.TRACK_TYPE_TEXT)
+        player?.let {
+            it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT).setIgnoredTextSelectionFlags(0)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        }
+    }
+
     private var seriesKey: String? = null
     private val appliedTypes = mutableSetOf<Int>()
     private val seenGroups = mutableMapOf<Int, List<Pair<androidx.media3.common.TrackGroup, List<Int>>>>()
@@ -52,6 +65,7 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
 
     /** Called before a new media item is installed, not for identical track callbacks. */
     internal fun resetTrackIntent() {
+        pendingText = null
         appliedTypes.clear()
         seenGroups.clear()
         player?.let { current ->
@@ -71,7 +85,7 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
     }
 
     private fun restoreSeriesTracks(player: ExoPlayer) {
-        val key = seriesKey ?: return
+        val key = seriesKey
         val builder = player.trackSelectionParameters.buildUpon()
         for (type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)) {
             val groups = player.currentTracks.groups.filter { it.type == type }
@@ -83,7 +97,26 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
                         override.type == type && groups.none { it.mediaTrackGroup == override.mediaTrackGroup }
                     }) builder.clearOverridesOfType(type)
             }
-            if (type in appliedTypes) continue
+            val pending = pendingText
+            if (type == C.TRACK_TYPE_TEXT && pending != null) {
+                val formats = groups.flatMap { group ->
+                    group.supportedTrackFormats.map { (index, _) -> group to index }
+                }
+                val match = formats.singleOrNull { (group, index) ->
+                    group.getTrackFormat(index).id?.substringAfterLast(':') == pending.first
+                } ?: formats.singleOrNull { (group, index) ->
+                    group.getTrackFormat(index).label == pending.second &&
+                        group.getTrackFormat(index).selectionFlags and C.SELECTION_FLAG_DEFAULT != 0
+                } ?: continue
+                pendingText = null
+                val format = match.first.getTrackFormat(match.second)
+                rememberTrack(type, format)
+                if (key == null) UserPreferences.subtitleName = format.language ?: pending.second.substringBefore(" ")
+                builder.setIgnoredTextSelectionFlags(0).setTrackTypeDisabled(type, false)
+                    .setOverrideForType(TrackSelectionOverride(match.first.mediaTrackGroup, listOf(match.second)))
+                continue
+            }
+            if (key == null || type in appliedTypes) continue
             val saved = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.read(context, key, type) ?: continue
             if (saved == "off" && type == C.TRACK_TYPE_TEXT) {
                 builder.clearOverridesOfType(type)
@@ -115,6 +148,7 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
             trackListener = null
             appliedTypes.clear()
             seenGroups.clear()
+            pendingText = null
             field = value
             value?.let { current ->
                 restoreSeriesTracks(current)
@@ -241,6 +275,8 @@ abstract class PlayerSettingsView @JvmOverloads constructor(
         fun(subtitle) {
             val player = player ?: return
 
+            cancelPendingSubtitle()
+            pendingText = null
             when (subtitle) {
                 is Settings.Subtitle.None -> {
                     rememberTrack(C.TRACK_TYPE_TEXT, null)

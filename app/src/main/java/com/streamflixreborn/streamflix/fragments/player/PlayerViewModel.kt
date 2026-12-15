@@ -134,6 +134,7 @@ class PlayerViewModel internal constructor(
 
     private fun cancelOwnedPlayback() {
         requests.beginDiscovery()
+        cancelSubtitleDownload()
         attempts.clear()
         discovery?.cancel()
         automaticSelection?.cancel()
@@ -187,6 +188,14 @@ class PlayerViewModel internal constructor(
 
     private var subtitleSearch: Job? = null
     private var subtitleDownload: Job? = null
+    private var downloadOwner: Any? = null
+
+    internal fun cancelSubtitleDownload() {
+        downloadOwner = null
+        subtitleDownload?.cancel()
+    }
+
+    internal fun ownsDownload(owner: Any) = !transitioning && downloadOwner === owner
     private fun savedAudioIntent(): com.streamflixreborn.streamflix.utils.TrackIntent? {
         if (host != null) return null
         val series = (lastVideoType as? Video.Type.Episode)?.tvShow?.id
@@ -253,6 +262,7 @@ class PlayerViewModel internal constructor(
     private fun getServers(videoType: Video.Type, id: String, refresh: Boolean = false, retainFailures: Boolean = false) {
         discoveryStarted = android.os.SystemClock.elapsedRealtime()
         val session = requests.beginDiscovery()
+        cancelSubtitleDownload()
         attempts.clear()
         discovery?.cancel()
         automaticSelection?.cancel()
@@ -404,6 +414,7 @@ class PlayerViewModel internal constructor(
         preferenceWindow.close()
         val subtitleName = UserPreferences.subtitleName
         val disableAutoSubtitles = UserPreferences.serverAutoSubtitlesDisabled
+        cancelSubtitleDownload()
         attempts.clear()
         videoRequest?.cancel()
         val resolution = requests.beginResolution()
@@ -433,7 +444,7 @@ class PlayerViewModel internal constructor(
     }
 
     fun getSubtitles(videoType: Video.Type) {
-        subtitleDownload?.cancel()
+        cancelSubtitleDownload()
         subtitleSearch?.cancel()
         subtitleSearch = viewModelScope.launch(Dispatchers.IO) {
 
@@ -500,14 +511,16 @@ class PlayerViewModel internal constructor(
     }
 
     fun downloadSubtitle(subtitle: OpenSubtitles.Subtitle) {
-        subtitleDownload?.cancel()
+        cancelSubtitleDownload()
+        val owner = Any()
+        downloadOwner = owner
         subtitleDownload = viewModelScope.launch(Dispatchers.IO) {
 
         publishSubtitle(SubtitleState.DownloadingOpenSubtitle)
         try {
             val uri = OpenSubtitles.download(subtitle)
 
-            publishSubtitle(SubtitleState.SuccessDownloadingOpenSubtitle(subtitle, uri))
+            publishSubtitle(SubtitleState.SuccessDownloadingOpenSubtitle(subtitle, uri, owner))
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (e: Exception) {
 
             publishSubtitle(SubtitleState.FailedDownloadingOpenSubtitle(e, subtitle))
@@ -516,14 +529,16 @@ class PlayerViewModel internal constructor(
     }
 
     fun downloadSubDLSubtitle(subtitle: SubDL.Subtitle) {
-        subtitleDownload?.cancel()
+        cancelSubtitleDownload()
+        val owner = Any()
+        downloadOwner = owner
         subtitleDownload = viewModelScope.launch(Dispatchers.IO) {
 
         publishSubtitle(SubtitleState.DownloadingSubDLSubtitle)
         try {
             val uri = SubDL.download(subtitle)
 
-            publishSubtitle(SubtitleState.SuccessDownloadingSubDLSubtitle(subtitle, uri))
+            publishSubtitle(SubtitleState.SuccessDownloadingSubDLSubtitle(subtitle, uri, owner))
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (e: Exception) {
 
             publishSubtitle(SubtitleState.FailedDownloadingSubDLSubtitle(e, subtitle))
@@ -545,13 +560,13 @@ class PlayerViewModel internal constructor(
         data class SuccessOpenSubtitles(val subtitles: List<OpenSubtitles.Subtitle>) : SubtitleState()
         data class FailedOpenSubtitles(val error: Exception) : SubtitleState()
         data object DownloadingOpenSubtitle : SubtitleState()
-        data class SuccessDownloadingOpenSubtitle(val subtitle: OpenSubtitles.Subtitle, val uri: Uri) : SubtitleState()
+        data class SuccessDownloadingOpenSubtitle(val subtitle: OpenSubtitles.Subtitle, val uri: Uri, val owner: Any) : SubtitleState()
         data class FailedDownloadingOpenSubtitle(val error: Exception, val subtitle: OpenSubtitles.Subtitle) : SubtitleState()
 
         data class SuccessSubDLSubtitles(val subtitles: List<SubDL.Subtitle>) : SubtitleState()
         data class FailedSubDLSubtitles(val error: Exception) : SubtitleState()
         data object DownloadingSubDLSubtitle : SubtitleState()
-        data class SuccessDownloadingSubDLSubtitle(val subtitle: SubDL.Subtitle, val uri: Uri) : SubtitleState()
+        data class SuccessDownloadingSubDLSubtitle(val subtitle: SubDL.Subtitle, val uri: Uri, val owner: Any) : SubtitleState()
         data class FailedDownloadingSubDLSubtitle(val error: Exception, val subtitle: SubDL.Subtitle) : SubtitleState()
     }
     fun reloadServersAfterBypass() {

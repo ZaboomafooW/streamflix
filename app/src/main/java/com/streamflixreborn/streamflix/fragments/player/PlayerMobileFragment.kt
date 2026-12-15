@@ -77,7 +77,6 @@ import com.streamflixreborn.streamflix.utils.next
 import com.streamflixreborn.streamflix.utils.plus
 import com.streamflixreborn.streamflix.utils.setMediaServerId
 import com.streamflixreborn.streamflix.utils.setMediaServers
-import com.streamflixreborn.streamflix.utils.toSubtitleMimeType
 import com.streamflixreborn.streamflix.utils.viewModelsFactory
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -189,34 +188,16 @@ class PlayerMobileFragment : Fragment() {
         }
     }
 
+    private var localSubtitleOwner: (() -> Boolean)? = null
     private val pickLocalSubtitle = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri == null) return@registerForActivityResult
-        requireContext().contentResolver.takePersistableUriPermission(
-            uri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        )
-
-        val fileName = uri.getFileName(requireContext()) ?: uri.toString()
-
-        val currentSubtitleConfigurations =
-            player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.map {
-                it.buildUpon().setSelectionFlags(it.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()).build()
-            } ?: listOf()
-        playback.replaceSubtitles(player,
-            (player.currentMediaItem?.buildUpon() ?: MediaItem.Builder())
-                .setSubtitleConfigurations(
-                    currentSubtitleConfigurations
-                            + MediaItem.SubtitleConfiguration.Builder(uri)
-                        .setMimeType(fileName.toSubtitleMimeType())
-                        .setLabel(fileName)
-                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                        .build()
-                )
-                .setMediaMetadata(player.mediaMetadata)
-                .build()
-        )
+        val owns = localSubtitleOwner
+        localSubtitleOwner = null
+        if (uri == null || owns?.invoke() != true) return@registerForActivityResult
+        // The transient read grant is enough. Never request write access to a user's file.
+        val name = uri.getFileName(requireContext()) ?: "Local subtitle"
+        playback.replaceSubtitles(player, binding.settings, uri, name, name)
     }
 
     override fun onCreateView(
@@ -427,24 +408,13 @@ class PlayerMobileFragment : Fragment() {
 
                     PlayerViewModel.SubtitleState.DownloadingOpenSubtitle -> {}
                     is PlayerViewModel.SubtitleState.SuccessDownloadingOpenSubtitle -> {
-                        val fileName = state.uri.getFileName(requireContext()) ?: state.uri.toString()
-                        val currentSubtitleConfigurations = player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.map {
-                            it.buildUpon().setSelectionFlags(it.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()).build()
-                        } ?: listOf()
-                        playback.replaceSubtitles(player,
-                            (player.currentMediaItem?.buildUpon() ?: MediaItem.Builder())
-                                .setSubtitleConfigurations(
-                                    currentSubtitleConfigurations + MediaItem.SubtitleConfiguration.Builder(state.uri)
-                                        .setMimeType(fileName.toSubtitleMimeType())
-                                        .setLabel(fileName)
-                                        .setLanguage(state.subtitle.languageName)
-                                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                                        .build()
-                                )
-                                .setMediaMetadata(player.mediaMetadata)
-                                .build()
-                        )
-                        UserPreferences.subtitleName = (state.subtitle.languageName ?: fileName).substringBefore(" ")
+                        if (viewModel.ownsDownload(state.owner) && playback.current) {
+                            val name = state.uri.lastPathSegment ?: return@collect
+                            playback.replaceSubtitles(player, binding.settings, state.uri, name,
+                                state.subtitle.subFileName ?: "OpenSubtitles",
+                                state.subtitle.iso639 ?: state.subtitle.subLanguageID,
+                                state.subtitle.subHearingImpaired == "1", state.subtitle.subForeignPartsOnly == "1")
+                        }
                     }
                     is PlayerViewModel.SubtitleState.FailedDownloadingOpenSubtitle -> {
                         Toast.makeText(requireContext(), "Subtitle download failed", Toast.LENGTH_LONG).show()
@@ -457,24 +427,12 @@ class PlayerMobileFragment : Fragment() {
 
                     PlayerViewModel.SubtitleState.DownloadingSubDLSubtitle -> {}
                     is PlayerViewModel.SubtitleState.SuccessDownloadingSubDLSubtitle -> {
-                        val fileName = state.uri.getFileName(requireContext()) ?: state.uri.toString()
-                        val currentSubtitleConfigurations = player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.map {
-                            it.buildUpon().setSelectionFlags(it.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()).build()
-                        } ?: listOf()
-                        playback.replaceSubtitles(player,
-                            (player.currentMediaItem?.buildUpon() ?: MediaItem.Builder())
-                                .setSubtitleConfigurations(
-                                    currentSubtitleConfigurations + MediaItem.SubtitleConfiguration.Builder(state.uri)
-                                        .setMimeType(fileName.toSubtitleMimeType())
-                                        .setLabel(state.subtitle.releaseName ?: state.subtitle.name ?: fileName)
-                                        .setLanguage(state.subtitle.lang ?: state.subtitle.language ?: "Unknown")
-                                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                                        .build()
-                                )
-                                .setMediaMetadata(player.mediaMetadata)
-                                .build()
-                        )
-                        UserPreferences.subtitleName = (state.subtitle.releaseName ?: state.subtitle.name ?: fileName).substringBefore(" ")
+                        if (viewModel.ownsDownload(state.owner) && playback.current) {
+                            val name = state.uri.lastPathSegment ?: return@collect
+                            playback.replaceSubtitles(player, binding.settings, state.uri, name,
+                                state.subtitle.releaseName ?: state.subtitle.name ?: "SubDL",
+                                state.subtitle.lang ?: state.subtitle.language, state.subtitle.hearingImpaired)
+                        }
                     }
                     is PlayerViewModel.SubtitleState.FailedDownloadingSubDLSubtitle -> {
                         Toast.makeText(requireContext(), "Subtitle download failed", Toast.LENGTH_LONG).show()
@@ -686,8 +644,11 @@ class PlayerMobileFragment : Fragment() {
             binding.settings.show()
         }
 
+        binding.settings.cancelPendingSubtitle = viewModel::cancelSubtitleDownload
         binding.settings.setOnLocalSubtitlesClickedListener {
             isIgnoringPip = true
+            localSubtitleOwner = playback.capture()
+            viewModel.cancelSubtitleDownload()
             pickLocalSubtitle.launch(
                 arrayOf(
                     "text/plain",
