@@ -102,6 +102,7 @@ object ServerAvailability {
         val kind = when {
             causes.any { it is CancellationException } -> "cancelled"
             causes.any { it is MissingApiConfiguration } -> "configuration"
+            causes.any { it is UnsupportedProviderResponse } -> "unsupported-response"
             causes.any { it is SecurityException } -> "authorization"
             causes.any { it is java.io.FileNotFoundException } -> "file-missing"
             causes.any { it is ProviderRateLimit } -> "rate-limit"

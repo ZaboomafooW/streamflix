@@ -142,6 +142,15 @@ class PlaybackReliabilityTest {
         assertEquals(2, provider.calls.get())
     }
 
+    @Test fun unsupportedProviderResponseDoesNotSuppressSiblingOrProveAbsence() = runBlocking {
+        provider.resolve = { if (it.src == "a") throw UnsupportedProviderResponse() else Video(it.src) }
+        val result = open().done()
+        assertEquals(listOf("b"), result.servers.map { it.src })
+        assertEquals("unsupported-response", result.failures.single().kind)
+        assertFalse(result.confirmedMissing)
+        assertNull(result.error)
+    }
+
     @Test fun t19ResourceMissingTimeoutAndEmptyAreNotCatalogEvidence() = runBlocking {
         provider.resolve = { throw java.io.FileNotFoundException() }
         assertFalse(open().done().confirmedMissing)

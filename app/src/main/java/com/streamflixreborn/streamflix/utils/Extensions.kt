@@ -320,8 +320,10 @@ fun <T> CoroutineScope.asyncOrNull(
     return async(context, start) {
         try {
             block()
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (e: Exception) {
-            Log.e("Extensions", "asyncOrNull: ", e)
+            Log.e("Extensions", "asyncOrNull: ${e.javaClass.simpleName}")
             null
         }
     }

@@ -8,9 +8,22 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.streamflixreborn.streamflix.models.Video
+import com.streamflixreborn.streamflix.BuildConfig
+import com.streamflixreborn.streamflix.utils.normalizedLanguageTag
+import android.util.Log
+import java.util.concurrent.atomic.AtomicLong
 
 /** Main-thread ownership. Each installation captures a distinct generation, even for subtitle reloads. */
 internal class PlaybackBinding(private val stopProgress: () -> Unit) {
+    private companion object {
+        val attemptIds = AtomicLong()
+        val safeTag = Regex("[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?")
+        val knownMimeTypes = setOf("audio/mp4a-latm", "audio/ac3", "audio/eac3", "audio/eac3-joc",
+            "audio/opus", "audio/vorbis", "audio/flac", "audio/mpeg", "audio/raw",
+            "audio/ac4", "audio/vnd.dts", "audio/vnd.dts.hd", "text/vtt",
+            "application/x-subrip", "application/ttml+xml", "text/x-ssa")
+    }
+
     private var detach: (() -> Unit)? = null
     private var reinstall: (() -> Unit)? = null
     private var valid: () -> Boolean = { false }
@@ -40,6 +53,30 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
         valid = ::owns
         reinstall = { attach(player, owner, model, server, events) }
         val watchdog = PlaybackWatchdog(model.deadlines)
+        val diagnosticId = attemptIds.incrementAndGet()
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        fun logTracks(event: String, tracks: Tracks) {
+            if (!BuildConfig.DEBUG || !owns()) return
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            var count = 0
+            tracks.groups.forEachIndexed { groupIndex, group ->
+                if (group.type != C.TRACK_TYPE_AUDIO && group.type != C.TRACK_TYPE_TEXT) return@forEachIndexed
+                for (index in 0 until group.length) {
+                    count++
+                    val format = group.getTrackFormat(index)
+                    val language = normalizedLanguageTag(format.language.orEmpty())
+                        .takeIf { safeTag.matches(it) } ?: "unknown"
+                    val mime = format.sampleMimeType?.takeIf { it in knownMimeTypes } ?: "unknown"
+                    val overridden = player.trackSelectionParameters.overrides.containsKey(group.mediaTrackGroup)
+                    Log.d("PlaybackTracks", "attempt=$diagnosticId event=$event elapsedMs=$elapsed " +
+                        "type=${group.type} group=$groupIndex track=$index language=$language " +
+                        "labelPresent=${!format.label.isNullOrBlank()} roles=${format.roleFlags} " +
+                        "flags=${format.selectionFlags} mime=$mime channels=${format.channelCount} " +
+                        "support=${group.getTrackSupport(index)} selected=${group.isTrackSelected(index)} override=$overridden")
+                }
+            }
+            if (count == 0) Log.d("PlaybackTracks", "attempt=$diagnosticId event=$event elapsedMs=$elapsed audioText=unobserved")
+        }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!owns()) return
@@ -47,12 +84,16 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 if (owns()) events.onPlaybackStateChanged(playbackState)
             }
             override fun onTracksChanged(tracks: Tracks) {
-                if (owns()) events.onTracksChanged(tracks)
+                if (!owns()) return
+                logTracks("tracks_changed", tracks)
+                events.onTracksChanged(tracks)
             }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (owns()) events.onVideoSizeChanged(videoSize)
             }
             override fun onRenderedFirstFrame() {
+                if (!owns()) return
+                if (!attempt.tracker.rendered) logTracks("first_frame", player.currentTracks)
                 model.firstFrame(attempt)
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -86,7 +127,9 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                     player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
                     player.playbackState != Player.STATE_ENDED
                 val position = player.currentPosition
+                val wasConfirmed = attempt.tracker.confirmed
                 model.observe(attempt, eligible && player.isPlaying, position)
+                if (!wasConfirmed && attempt.tracker.confirmed) logTracks("confirmed", player.currentTracks)
                 if (model.host == null && model.discoveryProvider !is com.streamflixreborn.streamflix.providers.TmdbProvider) continue
                 watchdog.poll(android.os.SystemClock.elapsedRealtime(), eligible, attempt.tracker.rendered,
                     player.isPlaying, position)?.let { model.reportPlaybackFailure(attempt, it) }

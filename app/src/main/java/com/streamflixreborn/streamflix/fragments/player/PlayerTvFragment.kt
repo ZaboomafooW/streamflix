@@ -353,7 +353,7 @@ class PlayerTvFragment : Fragment() {
                             )
                             requireActivity().runOnUiThread {
                                 showQrDialog(qrContent)
-                                Log.d("Bypass", "Advertised WS URL: $wsUrl")
+                                Log.d("Bypass", "WebSocket endpoint advertised")
                             }
 
                             return@collect
@@ -1158,7 +1158,7 @@ class PlayerTvFragment : Fragment() {
 
                     if (extractedUrl != null) {
                         sourceUri = extractedUrl.toUri()
-                        Log.i("ExternalPlayer", "Link reale estratto TV: $sourceUri")
+                        Log.i("ExternalPlayer", "External playback URI resolved")
                     } else {
                         try {
                             val file = File(requireContext().cacheDir, "stream.m3u8")
@@ -1180,7 +1180,7 @@ class PlayerTvFragment : Fragment() {
                     sourceUri = initialSource.toUri()
                 }
 
-                Log.i("ExternalPlayer", "Avvio intent TV con URI: $sourceUri e MIME: $mimeType")
+                Log.i("ExternalPlayer", "Launching external playback")
 
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(sourceUri, mimeType)
@@ -1232,7 +1232,7 @@ class PlayerTvFragment : Fragment() {
                         )
                     }
                 } catch (e: Exception) {
-                    Log.e("ExternalPlayer", "Errore selettore app TV", e)
+                    Log.e("ExternalPlayer", "External player chooser failed: ${e.javaClass.simpleName}")
                     startActivity(
                         Intent.createChooser(
                             intent,
@@ -1255,16 +1255,6 @@ class PlayerTvFragment : Fragment() {
 
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                     super.onTracksChanged(tracks)
-                    val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
-                        (0 until group.length).map { index ->
-                            val format = group.getTrackFormat(index)
-                            val language = format.language ?: "und"
-                            "$language (supported=${group.isTrackSupported(index)}, selected=${group.isTrackSelected(index)})"
-                        }
-                    }
-                    if (audio.isNotEmpty()) {
-                        Log.d("PlaybackTracks", "${currentServer?.name}: audio=${audio.distinct().joinToString()}")
-                    }
                     val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                     val videoTracks = videoGroups.sumOf { it.length }
                     val selectedHeights = buildList {
@@ -1895,7 +1885,7 @@ class PlayerTvFragment : Fragment() {
         for (port in ports) {
             val server = BypassWebSocketServer(port) { token, cookies ->
                 requireActivity().runOnUiThread {
-                    Log.d("BypassWS", "DONE received for token: $token")
+                    Log.d("BypassWS", "Completion received")
                     onBypassCompleted(token, cookies)
                 }
             }
@@ -1908,11 +1898,11 @@ class PlayerTvFragment : Fragment() {
                     return actualPort
                 } else {
                     val error = server.getStartError()
-                    Log.e("BypassWS", "Server failed to start on port $port: ${error?.message}")
+                    Log.e("BypassWS", "WebSocket start failed: ${error?.javaClass?.simpleName}")
                     stopWebSocketServer()
                 }
             } catch (e: Exception) {
-                Log.e("BypassWS", "Failed to start on port $port", e)
+                Log.e("BypassWS", "WebSocket start failed: ${e.javaClass.simpleName}")
                 stopWebSocketServer()
             }
         }
@@ -1948,7 +1938,7 @@ class PlayerTvFragment : Fragment() {
     private fun onBypassCompleted(token: String, cookies: String?) {
         val session = activeBypassSession
         if (session == null || session.token != token) {
-            Log.w("BypassWS", "Ignoring bypass completion for stale token: $token")
+            Log.w("BypassWS", "Ignoring stale completion")
             return
         }
 

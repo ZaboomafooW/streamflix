@@ -40,7 +40,8 @@ class VidsrcToExtractor : Extractor() {
         val mediaId = service.get(link)
             .selectFirst("ul.episodes li a")
             ?.attr("data-id")
-            ?: throw Exception("Can't retrieve media ID")
+            ?.takeIf { it.isNotBlank() }
+            ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
 
         val keys = service.getKeys(key)
 

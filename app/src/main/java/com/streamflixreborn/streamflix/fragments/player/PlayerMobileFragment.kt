@@ -1000,7 +1000,7 @@ class PlayerMobileFragment : Fragment() {
                 
                 if (extractedUrl != null) {
                     sourceUri = extractedUrl.toUri()
-                    Log.i("ExternalPlayer", "Link reale estratto: $sourceUri")
+                    Log.i("ExternalPlayer", "External playback URI resolved")
                 } else {
                     try {
                         val file = File(requireContext().cacheDir, "stream.m3u8")
@@ -1014,7 +1014,7 @@ class PlayerMobileFragment : Fragment() {
                 sourceUri = initialSource.toUri()
             }
 
-            Log.i("ExternalPlayer", "Avvio intent con URI: $sourceUri e MIME: $mimeType")
+            Log.i("ExternalPlayer", "Launching external playback")
 
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(sourceUri, mimeType)
@@ -1054,24 +1054,11 @@ class PlayerMobileFragment : Fragment() {
                     startActivity(Intent.createChooser(intent, getString(R.string.player_external_player_title)))
                 }
             } catch (e: Exception) {
-                Log.e("ExternalPlayer", "Errore selettore app", e)
+                Log.e("ExternalPlayer", "External player chooser failed: ${e.javaClass.simpleName}")
                 startActivity(Intent.createChooser(intent, getString(R.string.player_external_player_title)))
             }
         }
         playback.attach(player, viewLifecycleOwner, viewModel, server, object : Player.Listener {
-            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
-                val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
-                    (0 until group.length).map { index ->
-                        val format = group.getTrackFormat(index)
-                        val language = format.language ?: "und"
-                        "$language (supported=${group.isTrackSupported(index)}, selected=${group.isTrackSelected(index)})"
-                    }
-                }
-                if (audio.isNotEmpty()) {
-                    Log.d("PlaybackTracks", "${currentServer?.name}: audio=${audio.distinct().joinToString()}")
-                }
-            }
-
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 super.onIsPlayingChanged(isPlaying)
                 binding.pvPlayer.keepScreenOn = isPlaying || UserPreferences.keepScreenOnWhenPaused
