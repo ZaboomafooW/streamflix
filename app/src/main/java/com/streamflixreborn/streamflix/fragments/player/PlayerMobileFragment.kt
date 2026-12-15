@@ -367,10 +367,7 @@ class PlayerMobileFragment : Fragment() {
                             binding.settings.setOnServerSelectedListener { server ->
                                 servers.firstOrNull { server.id == it.selectionId }?.let(viewModel::getVideo)
                             }
-                            val preferredServer = servers.firstOrNull {
-                                it.name.equals(args.preferredServerName, ignoreCase = true)
-                            }
-                            viewModel.getVideo(preferredServer ?: servers.first())
+                            viewModel.selectAutomatic(args.preferredServerName)
                         }
 
                     }

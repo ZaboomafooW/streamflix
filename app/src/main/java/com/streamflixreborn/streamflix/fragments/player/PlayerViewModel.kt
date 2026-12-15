@@ -6,6 +6,10 @@ import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.utils.ServerAvailability
 import com.streamflixreborn.streamflix.utils.Outcome
 import com.streamflixreborn.streamflix.utils.fresh
+import com.streamflixreborn.streamflix.utils.AudioEvidence
+import com.streamflixreborn.streamflix.utils.automaticAudioRank
+import com.streamflixreborn.streamflix.utils.preferenceWaitMs
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +53,8 @@ class PlayerViewModel internal constructor(
     private val _availableServers = MutableStateFlow<List<Video.Server>>(emptyList())
     val availableServers = _availableServers.asStateFlow()
     private var discovery: Job? = null
+    private var automaticSelection: Job? = null
+    private var preferenceDeadline: Long? = null
     private var videoRequest: Job? = null
     private val failedServers = mutableSetOf<String>()
     private val discoveryFinished = MutableStateFlow(false)
@@ -174,8 +180,12 @@ class PlayerViewModel internal constructor(
         discoveryStarted = android.os.SystemClock.elapsedRealtime()
         val session = requests.beginDiscovery()
         discovery?.cancel()
+        automaticSelection?.cancel()
         videoRequest?.cancel()
-        if (!retainFailures) failedServers.clear()
+        if (!retainFailures) {
+            failedServers.clear()
+            preferenceDeadline = null
+        }
         discoveryFinished.value = false
         lastVideoType = videoType
         lastId = id
@@ -193,6 +203,7 @@ class PlayerViewModel internal constructor(
                     _availableServers.value = available
                     discoveryFinished.value = result.finished
                     if (!started && available.isNotEmpty()) {
+                        if (preferenceDeadline == null) preferenceDeadline = android.os.SystemClock.elapsedRealtime() + 4000L
                         started = true
                         _state.value = State.SuccessLoadingServers(available)
                     } else if (!started && result.finished) {
@@ -236,8 +247,7 @@ class PlayerViewModel internal constructor(
             available.isNotEmpty() || finished || state !== failure
         }.first { it }
         if (_state.value !== failure) return null
-        val options = _availableServers.value
-        return options.firstOrNull { it.fresh() } ?: options.firstOrNull()
+        return automaticChoice(null)
     }
 
     internal fun reportPlaybackFailure(attempt: Attempt, error: Exception) {
@@ -248,9 +258,45 @@ class PlayerViewModel internal constructor(
         _state.value = State.FailedLoadingVideo(error, server)
     }
 
+    private fun kidsTmdb() = com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" &&
+        discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider
+
+    private fun automaticChoice(hint: String?): Video.Server? {
+        val options = _availableServers.value.filterNot { it.selectionId in failedServers }
+        val fresh = options.filter { it.fresh() }.ifEmpty { options }
+        val tmdb = discoveryProvider is com.streamflixreborn.streamflix.providers.TmdbProvider
+        val preferences = if (tmdb) audioLanguages() else emptyList()
+        val kids = kidsTmdb()
+        return fresh.minWithOrNull(compareBy<Video.Server>(
+            { if (tmdb) automaticAudioRank(it.candidate?.supportedAudioLanguages.orEmpty(), it.candidate?.audio ?: AudioEvidence.UNKNOWN, preferences, kids) else 0 },
+            { if (hint != null && it.name.equals(hint, ignoreCase = true)) 0 else 1 },
+            { it.candidate?.order ?: Int.MAX_VALUE }, { it.candidate?.representation ?: Int.MAX_VALUE }
+        ))
+    }
+
+    fun selectAutomatic(hint: String?) {
+        val expected = _state.value as? State.SuccessLoadingServers ?: return
+        if (automaticSelection?.isActive == true) return
+        automaticSelection = viewModelScope.launch {
+            val remaining = preferenceWaitMs(preferenceDeadline ?: 0L, android.os.SystemClock.elapsedRealtime())
+            if (kidsTmdb() && remaining > 0) {
+                withTimeoutOrNull(remaining) {
+                    combine(_availableServers, discoveryFinished, _state) { available, finished, state ->
+                        finished || state !== expected || available.any { it.fresh() && it.candidate?.audio == AudioEvidence.ENGLISH }
+                    }.first { it }
+                }
+            }
+            if (_state.value !== expected) return@launch
+            automaticSelection = null
+            automaticChoice(hint)?.let(::getVideo)
+        }
+    }
+
     fun getVideo(server: Video.Server) {
         val provider = discoveryProvider ?: return
         if (_availableServers.value.none { it === server }) return
+        automaticSelection?.cancel()
+        preferenceDeadline = android.os.SystemClock.elapsedRealtime()
         if (!server.fresh()) {
             // Never ask TMDb to resolve the expired copy. It returns server.video verbatim.
             getServers(lastVideoType ?: return, lastId ?: return, refresh = true, retainFailures = true)

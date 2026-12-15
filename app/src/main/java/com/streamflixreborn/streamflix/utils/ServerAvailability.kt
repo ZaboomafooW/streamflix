@@ -215,7 +215,7 @@ object ServerAvailability {
                         channelFlow<Pair<Provider, List<Video.Server>>> {
                             if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
                                 launch {
-                                    MatchedSources.discover(videoType, { result.value.servers.isEmpty() }, { record(0, "fallback", it) }) { owner, matches ->
+                                    MatchedSources.discover(videoType, { result.value.servers.none { it.fresh() && it.candidate?.audio == AudioEvidence.ENGLISH } }, { record(0, "fallback", it) }) { owner, matches ->
                                         send(owner to matches)
                                     }
                                 }
@@ -298,7 +298,7 @@ object ServerAvailability {
                                         }
                                         result.update { state ->
                                             if (state.finished) state else state.copy(
-                                                servers = (state.servers + checked).sortedWith(selectionOrder))
+                                                servers = (state.servers + checked).sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder))
                                         }
                                     }
                                 }
@@ -373,7 +373,7 @@ object ServerAvailability {
             DefaultPreloadManager.PreloadStatus.TRACKS_SELECTED
         }
             .setMediaSourceFactory(DefaultMediaSourceFactory(data))
-        if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
+        run {
             // Inspect the tracks already mapped by Media3 without a second manifest request.
             builder.setTrackSelectorFactory { ctx ->
                 object : DefaultTrackSelector(ctx) {
@@ -381,7 +381,7 @@ object ServerAvailability {
                         info: MappedTrackInfo, supports: Array<Array<IntArray>>,
                         mixed: IntArray, params: DefaultTrackSelector.Parameters
                     ) = super.selectAllTracks(info, supports, mixed, params).also {
-                        candidate.audio = audioEvidence(buildList {
+                        val tracks = buildList<Pair<String?, String?>> {
                             for (r in 0 until info.rendererCount) {
                                 if (info.getRendererType(r) != C.TRACK_TYPE_AUDIO) continue
                                 val groups = info.getTrackGroups(r)
@@ -396,7 +396,9 @@ object ServerAvailability {
                                     }
                                 }
                             }
-                        })
+                        }
+                        candidate.supportedAudioLanguages = tracks.mapNotNull { languageCode(it.first.orEmpty()).takeIf(String::isNotEmpty) }.toSet()
+                        candidate.audio = audioEvidence(tracks)
                     }
                 }
             }

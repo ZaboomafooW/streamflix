@@ -7,6 +7,7 @@ internal enum class Outcome { DISCOVERED, RESOLVED, PREPARED, RENDERING, CONFIRM
 /** One resolution of one representation. Never shared across discovery keys or refreshes. */
 internal class PlaybackCandidate(val order: Int, val representation: Int, val selectionId: String) {
     @Volatile var audio = AudioEvidence.UNKNOWN
+    @Volatile var supportedAudioLanguages: Set<String> = emptySet()
     @Volatile var outcome = Outcome.DISCOVERED
         private set
     private var resolvedAt = 0L
@@ -40,6 +41,8 @@ internal val Video.Server.selectionId: String get() = candidate?.selectionId ?: 
 internal fun Video.representations(): List<Video> =
     (listOf(copy(alternateSources = emptyList())) + alternateSources)
         .distinctBy { Triple(it.source, it.type, it.headers) }
+
+internal val sourceOrder = compareBy<Video.Server>({ it.candidate?.order }, { it.candidate?.representation })
 
 internal val selectionOrder = compareBy<Video.Server>(
     { it.candidate?.audio ?: AudioEvidence.UNKNOWN },
