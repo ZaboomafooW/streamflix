@@ -47,11 +47,12 @@ internal object SubtitleFiles {
         selected ?: throw IOException("No subtitle in archive")
     }
 
-    suspend fun download(url: String, gzipCharset: Charset? = null, name: String? = null): File =
+    suspend fun download(url: String, gzipCharset: Charset? = null, name: String? = null,
+                         transport: Call.Factory = client): File =
         suspendCancellableCoroutine { continuation ->
             if (!validRemoteMediaUrl(url)) throw UnsupportedProviderResponse()
             val request = Request.Builder().url(url).build()
-            val call = client.newCall(request)
+            val call = transport.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {

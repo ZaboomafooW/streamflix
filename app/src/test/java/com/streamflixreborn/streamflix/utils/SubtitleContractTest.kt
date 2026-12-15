@@ -58,7 +58,7 @@ class SubtitleContractTest {
         assertFalse(validSubtitlePayload("srt", byteArrayOf(0, 1, 2)))
     }
 
-    @Test fun redirectedZipAndCancelledDownload() = runBlocking {
+    @Test fun rejectRedirectAndVerifyDirectZipAndCancelledDownload() = runBlocking {
         val server = ServerSocket().apply {
             bind(InetSocketAddress("127.0.0.1", 0))
             soTimeout = 5000
@@ -66,7 +66,7 @@ class SubtitleContractTest {
         val entered = CompletableDeferred<Unit>()
         val release = java.util.concurrent.CountDownLatch(1)
         val fixture = launch(Dispatchers.IO) {
-            repeat(3) {
+            repeat(4) {
                 server.accept().use { socket ->
                     val reader = socket.getInputStream().bufferedReader()
                     val route = reader.readLine().split(" ")[1]
@@ -81,6 +81,8 @@ class SubtitleContractTest {
                                 "Connection: close\r\n\r\n").toByteArray())
                             output.write(data)
                         }
+                        "/missing" -> output.write(("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n" +
+                            "Connection: close\r\n\r\n").toByteArray())
                         "/slow" -> {
                             entered.complete(Unit)
                             release.await(5, java.util.concurrent.TimeUnit.SECONDS)
@@ -89,15 +91,27 @@ class SubtitleContractTest {
                 }
             }
         }
-        val base = "http://127.0.0.1:${server.localPort}"
+        // Only the injected test transport maps the validated HTTPS URL to a local socket.
+        val transport = okhttp3.OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+            val request = chain.request()
+            val loopback = request.url.newBuilder().scheme("http").host("127.0.0.1").port(server.localPort).build()
+            chain.proceed(request.newBuilder().url(loopback).build())
+        }.build()
+        val base = "https://fixture.invalid"
         try {
-            val file = SubtitleFiles.download("$base/redirect")
+            for ((path, code) in listOf("redirect" to 302, "missing" to 404)) {
+                try {
+                    SubtitleFiles.download("$base/$path", transport = transport)
+                    fail("Unexpected download")
+                } catch (error: MetadataHttpFailure) { assertEquals(code, error.status) }
+            }
+            val file = SubtitleFiles.download("$base/zip", transport = transport)
             try {
                 assertEquals("srt", file.extension)
                 assertTrue(file.readText().endsWith("안녕"))
                 assertTrue(file.readText().contains("00:00:01,000"))
             } finally { file.delete() }
-            val waiting = launch { SubtitleFiles.download("$base/slow") }
+            val waiting = launch { SubtitleFiles.download("$base/slow", transport = transport) }
             withTimeout(3000) { entered.await() }
             withTimeout(1000) { waiting.cancelAndJoin() }
             assertTrue(waiting.isCancelled)
