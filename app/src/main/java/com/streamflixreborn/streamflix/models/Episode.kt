@@ -53,6 +53,10 @@ class Episode(
     }
 
 
+    /** False when a provider supplied a display position rather than an explicit number. */
+    @Ignore
+    var numberIsExplicit: Boolean = true
+
     @Ignore
     override lateinit var itemType: AppAdapter.Type
 
@@ -74,7 +78,7 @@ class Episode(
         overview,
         tvShow,
         season,
-    )
+    ).also { it.numberIsExplicit = numberIsExplicit }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

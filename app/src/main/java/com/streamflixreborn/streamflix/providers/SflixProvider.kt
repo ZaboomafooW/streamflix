@@ -472,11 +472,13 @@ object SflixProvider : Provider {
             seasons = service.getTvShowSeasons(id.toNumericalId())
                 .select("div.dropdown-menu.dropdown-menu-model > a")
                 .mapIndexed { seasonNumber, seasonElement ->
+                    val title = seasonElement.text()
+                    val explicit = com.streamflixreborn.streamflix.utils.explicitSourceNumber(title, "season")
                     Season(
                         id = seasonElement.attr("data-id"),
-                        number = seasonNumber + 1,
-                        title = seasonElement.text(),
-                    )
+                        number = explicit ?: seasonNumber + 1,
+                        title = title,
+                    ).also { it.numberIsExplicit = explicit != null }
                 },
             genres = document.select("div.elements > .row > div > .row-line")
                 .find { it.select(".type").text().contains("Genre") }
@@ -548,16 +550,16 @@ object SflixProvider : Provider {
 
         val episodes = document.select("div.flw-item.film_single-item.episode-item.eps-item")
             .mapIndexed { episodeNumber, episodeElement ->
+                val explicit = com.streamflixreborn.streamflix.utils.explicitSourceNumber(
+                    episodeElement.selectFirst("div.episode-number")?.text().orEmpty(), "episode")
                 Episode(
                     id = episodeElement.attr("data-id"),
-                    number = episodeElement.selectFirst("div.episode-number")
-                        ?.text()?.substringAfter("Episode ")?.substringBefore(":")?.toIntOrNull()
-                        ?: episodeNumber,
+                    number = explicit ?: episodeNumber,
                     title = episodeElement.selectFirst("h3.film-name")
                         ?.text(),
                     poster = episodeElement.selectFirst("img")
                         ?.attr("src"),
-                )
+                ).also { it.numberIsExplicit = explicit != null }
             }
 
         return episodes

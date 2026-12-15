@@ -37,12 +37,36 @@ class MatchedSourcesTest {
         assertEquals("fixture", MatchedSources.lookup(provider, type).single().id)
         assertTrue(MatchedSources.lookup(provider, type.copy(number = 3)).isEmpty())
         assertTrue(MatchedSources.lookup(provider, type.copy(season = type.season.copy(number = 2))).isEmpty())
+        val season = series.seasons.single()
+        val episode = season.episodes.single()
+        episode.numberIsExplicit = false
+        assertTrue(MatchedSources.lookup(provider, type).isEmpty())
+        assertFalse(episode.copy().numberIsExplicit)
+        episode.numberIsExplicit = true
+        season.numberIsExplicit = false
+        assertTrue(MatchedSources.lookup(provider, type).isEmpty())
+        assertFalse(season.copy().numberIsExplicit)
+    }
+
+    @Test fun explicitNumberingNeverGuessesFromListPosition() {
+        assertEquals(1, explicitSourceNumber("Season 1", "season"))
+        assertEquals(0, explicitSourceNumber("season 0", "season"))
+        assertEquals(2, explicitSourceNumber("Episode 2: Hello", "episode"))
+        assertEquals(0, explicitSourceNumber("Episode 0", "episode"))
+        assertNull(explicitSourceNumber("Season 2 / 3", "season"))
+        assertNull(explicitSourceNumber("2", "season"))
+        assertNull(explicitSourceNumber("Episode 2-3", "episode"))
+        assertNull(explicitSourceNumber("Episode 1 & 2", "episode"))
+        assertNull(explicitSourceNumber("Episode 999999999999999", "episode"))
+        assertNull(explicitSourceNumber("Episode 2", "unknown"))
     }
 
     @Test fun movieRemakesRequireMatchingIdentity() {
         assertFalse(MatchedSources.matches("Hexed", 2026, null, "Hexed", 1993, null))
         assertFalse(MatchedSources.matches("Hexed", 2026, "tt1", "Hexed", 2026, "tt2"))
         assertTrue(MatchedSources.matches("Hexed", 2026, null, "Hexed", 2026, null))
+        assertFalse(MatchedSources.matches("Hexed", 2026, "tt1", "Hexed", 1993, "tt1"))
+        assertFalse(MatchedSources.matches("Hexed", 2026, "62211", "Hexed", 2026, "62211"))
     }
 
     @Test fun punctuationIsOptionalButSeriesAndShortsAreDifferent() {

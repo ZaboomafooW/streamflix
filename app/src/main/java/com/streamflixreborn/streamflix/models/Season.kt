@@ -25,6 +25,10 @@ class Season(
 ) : AppAdapter.Item {
 
 
+    /** False when a provider supplied a display position rather than an explicit number. */
+    @Ignore
+    var numberIsExplicit: Boolean = true
+
     @Ignore
     override lateinit var itemType: AppAdapter.Type
 
@@ -42,7 +46,7 @@ class Season(
         poster,
         tvShow,
         episodes,
-    )
+    ).also { it.numberIsExplicit = numberIsExplicit }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

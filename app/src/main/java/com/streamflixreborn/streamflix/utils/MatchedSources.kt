@@ -18,8 +18,7 @@ internal object MatchedSources {
     private fun normalized(value: String) = value.lowercase().filter(Char::isLetterOrDigit)
 
     internal fun matches(title: String, year: Int?, imdb: String?, candidate: String, date: Int?, external: String?): Boolean {
-        if (!imdb.isNullOrBlank() && !external.isNullOrBlank()) return imdb == external
-        return year != null && year == date && normalized(title).isNotEmpty() && normalized(title) == normalized(candidate)
+        return matchesWorkIdentity(title, year, imdb, candidate, date, external)
     }
 
     // Never decide a tie by search order, or issue unbounded detail requests.
@@ -54,10 +53,11 @@ internal object MatchedSources {
                     .filter { it.id.isNotBlank() && matches(target.title, target.releaseDate?.take(4)?.toIntOrNull(),
                         target.imdbId, it.title, it.released?.get(Calendar.YEAR), it.imdbId) }
                     .uniqueMatch() ?: return emptyList()
-                val season = show.seasons.filter { it.number == type.season.number }.uniqueMatch() ?: return emptyList()
+                val season = show.seasons.filter { it.number == type.season.number }.uniqueMatch()
+                    ?.takeIf { it.numberIsExplicit } ?: return emptyList()
                 val episodes = season.episodes.ifEmpty { provider.getEpisodesBySeason(season.id) }
                 val episode = episodes.filter { it.number == type.number && it.id.isNotBlank() }
-                    .uniqueMatch() ?: return emptyList()
+                    .uniqueMatch()?.takeIf { it.numberIsExplicit } ?: return emptyList()
                 type.copy(id = episode.id, tvShow = target.copy(id = show.id))
             }
         }
