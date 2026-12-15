@@ -1,5 +1,10 @@
 package com.streamflixreborn.streamflix.utils
 
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
 /** Rank observed, supported dialogue languages, never provider labels.
  * Saved track intent is ranked separately; an unavailable saved intent must
  * not alter the edition's ordinary language order.
@@ -31,4 +36,18 @@ internal class AudioPreferenceWindow(private val ceilingMs: Long = 4000L) {
         hasEligible && (!waitForTarget || hasTarget || finished || remaining(now) == 0L)
 
     fun close() { closed = true }
+}
+
+/** Suspends on producer publication or loss of ownership, never on a stale UI copy.
+ * The caller must re-read the producer after this returns, including on timeout.
+ */
+internal suspend fun <S, O : Any> awaitDecisionChange(
+    snapshot: StateFlow<S>, owner: StateFlow<O>, expected: O, timeoutMs: Long?,
+    ready: (S) -> Boolean
+) {
+    val await: suspend () -> Unit = {
+        combine(snapshot, owner) { data, state -> state !== expected || ready(data) }.first { it }
+        Unit
+    }
+    if (timeoutMs == null) await() else withTimeoutOrNull(timeoutMs) { await() }
 }

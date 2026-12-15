@@ -1,6 +1,7 @@
 package com.streamflixreborn.streamflix.fragments.player
 
 import com.streamflixreborn.streamflix.utils.selectionId
+import com.streamflixreborn.streamflix.utils.sourceAffinityId
 
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import com.streamflixreborn.streamflix.utils.TMDb3
@@ -295,6 +296,12 @@ class PlayerTvFragment : Fragment() {
                     is PlayerViewModel.State.SuccessLoadingServers -> {
                         servers = viewModel.availableServers.value
 
+                        // A prepared list can expire before this collector resumes.
+                        // Let the owned decision wait/refresh instead of reporting absence.
+                        if (servers.isEmpty() && state.servers.isNotEmpty()) {
+                            viewModel.selectAutomatic(args.preferredServerName)
+                            return@collect
+                        }
                         val sToServer = servers.firstOrNull {
                             isSerienStreamBypassUrl(it.id)
                         }
@@ -396,7 +403,7 @@ class PlayerTvFragment : Fragment() {
                             })
                             .build()
                         binding.settings.setOnServerSelectedListener { server ->
-                            servers.firstOrNull { server.id == it.selectionId }?.let(viewModel::getVideo)
+                            viewModel.selectServer(server.id)
                         }
                         viewModel.selectAutomatic(args.preferredServerName)
 
@@ -442,11 +449,7 @@ class PlayerTvFragment : Fragment() {
                                                 ) else it.toString()
                                             }
 
-                                    if (isTmdb) getString(
-                                        R.string.player_not_available_lang_message,
-                                        langDisplayName
-                                    )
-                                    else getString(R.string.player_retry_later_message)
+                                    getString(R.string.player_retry_later_message)
                                 } else {
                                     "All servers failed to load the video."
                                 }
@@ -573,7 +576,7 @@ class PlayerTvFragment : Fragment() {
                                 "subtitle",
                                 "S${nextEpisode.season.number} E${nextEpisode.number}  •  ${nextEpisode.title}"
                             )
-                            putString("preferredServerName", currentServer?.name)
+                            putString("preferredServerName", currentServer?.sourceAffinityId)
                         }
 
                         hideNextEpisodeOverlay()
