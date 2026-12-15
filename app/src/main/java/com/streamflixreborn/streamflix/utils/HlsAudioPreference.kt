@@ -16,32 +16,27 @@ internal object HlsAudioPreference {
         return line.substringBefore(':') + ":" + updated
     }
 
-    private fun matches(line: String, preference: String): Boolean {
-        val language = languageCode(attribute(line, "LANGUAGE").orEmpty())
-        if (language.isNotEmpty()) return language == preference
-        // Only an explicit rendition label may resolve an undeclared language.
-        val name = attribute(line, "NAME").orEmpty().trim().lowercase()
-        return when (name.substringBefore(' ').substringBefore('(')) {
-            "english" -> preference == "en"
-            "italian", "italiano" -> preference == "it"
-            "spanish", "español", "castellano" -> preference == "es"
-            else -> languageCode(name) == preference
-        }
-    }
+    private fun matches(line: String, preference: String): Boolean =
+        languageCode(attribute(line, "LANGUAGE").orEmpty()) == preference
 
     fun forcedSubtitles(lines: List<String>, language: String): List<String> {
         val preference = languageCode(language)
         if (preference.isEmpty()) return lines
-        val defaults = mutableSetOf<String>()
-        return lines.map { line ->
-            if (!line.startsWith("#EXT-X-MEDIA:") || attribute(line, "TYPE") != "SUBTITLES") return@map line
-            val group = attribute(line, "GROUP-ID") ?: return@map line
-            val forced = attribute(line, "FORCED")?.let { it == "YES" }
-                ?: Regex("""(?i)\bforced\b""").containsMatchIn(attribute(line, "NAME").orEmpty())
-            val selected = forced && matches(line, preference) && defaults.add(group)
-            val flag = if (selected) "YES" else "NO"
-            setFlag(setFlag(line, "DEFAULT", flag), "AUTOSELECT", flag)
+        val groups = lines.indices.filter {
+            lines[it].startsWith("#EXT-X-MEDIA:") && attribute(lines[it], "TYPE") == "SUBTITLES" &&
+                !attribute(lines[it], "GROUP-ID").isNullOrBlank()
+        }.groupBy { attribute(lines[it], "GROUP-ID") }
+        val result = lines.toMutableList()
+        for (group in groups.values) {
+            val candidates = group.filter { attribute(lines[it], "FORCED") == "YES" && matches(lines[it], preference) }
+            val chosen = candidates.firstOrNull { attribute(lines[it], "DEFAULT") == "YES" }
+                ?: candidates.firstOrNull() ?: continue
+            for (index in group) {
+                if (index == chosen) result[index] = setFlag(setFlag(lines[index], "DEFAULT", "YES"), "AUTOSELECT", "YES")
+                else if (attribute(lines[index], "DEFAULT") == "YES") result[index] = setFlag(lines[index], "DEFAULT", "NO")
+            }
         }
+        return result
     }
 
     fun prefer(lines: List<String>, language: String): List<String> {
@@ -56,7 +51,7 @@ internal object HlsAudioPreference {
         for (group in groups.values) {
             val candidates = group.filter { matches(lines[it], preference) }
             val ordinary = candidates.filterNot { attribute(lines[it], "CHARACTERISTICS")?.contains("describes-video") == true }
-            val preferred = ordinary.ifEmpty { candidates }
+            val preferred = ordinary
             val chosen = preferred.firstOrNull { attribute(lines[it], "DEFAULT") == "YES" }
                 ?: preferred.firstOrNull() ?: continue
 

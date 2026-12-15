@@ -298,10 +298,11 @@ inline fun <T1, T2, T3, T4, T5, T6, R> combine(
 }
 
 fun String.toSubtitleMimeType(): String {
-    return when {
-        endsWith("vtt", true) -> MimeTypes.TEXT_VTT
-        endsWith("srt", true) -> MimeTypes.APPLICATION_SUBRIP
-        endsWith("xml", true) || endsWith("ttml", true) -> MimeTypes.APPLICATION_TTML
+    return when (subtitleExtension(this)) {
+        "vtt" -> MimeTypes.TEXT_VTT
+        "srt" -> MimeTypes.APPLICATION_SUBRIP
+        "xml", "ttml" -> MimeTypes.APPLICATION_TTML
+        "ass", "ssa" -> MimeTypes.TEXT_SSA
         else -> MimeTypes.APPLICATION_SUBRIP
     }
 }

@@ -46,6 +46,16 @@ class HlsAudioPreferenceTest {
         assertEquals(lines, HlsAudioPreference.prefer(lines, "und"))
     }
 
+    @Test fun noMatchAndExplicitNonForcedPreserveAuthorFlags() {
+        val noMatch = listOf(
+            "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"cc\",LANGUAGE=\"it\",NAME=\"Italian\",FORCED=YES,DEFAULT=YES,AUTOSELECT=YES",
+            "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"cc\",LANGUAGE=\"en\",NAME=\"English forced\",FORCED=NO,DEFAULT=NO,AUTOSELECT=YES"
+        )
+        assertEquals(noMatch, HlsAudioPreference.forcedSubtitles(noMatch, "en"))
+        val unknown = listOf(track("a", "it", "Italian", "YES"), track("a", "und", "English"))
+        assertEquals(unknown, HlsAudioPreference.prefer(unknown, "en"))
+    }
+
     @Test fun forcedFlagsRespectLanguagesAndQuotedText() {
         val prefix = "#EXT-X-MEDIA:GROUP-ID=\"cc\",TYPE=SUBTITLES,"
         val lines = listOf(prefix + "LANGUAGE=\"fr\",NAME=\"French, forced\",FORCED=YES",
