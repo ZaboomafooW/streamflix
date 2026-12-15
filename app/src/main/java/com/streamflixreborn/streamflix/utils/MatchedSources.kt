@@ -69,23 +69,28 @@ internal object MatchedSources {
     }
 
     suspend fun discover(type: Video.Type, needed: () -> Boolean, failure: (Exception) -> Unit,
-                         skipped: () -> Unit = {}, publish: suspend (Provider, List<Video.Server>) -> Unit) {
-        delay(1500)
-        if (!needed()) {
-            skipped()
-            return
-        }
+                         skipped: () -> Unit = {}, retryOnly: Set<Provider>? = null,
+                         deferred: (Provider) -> Unit = {}, publish: suspend (Provider, List<Video.Server>) -> Unit) {
         val candidates = Provider.providers.filter { (p, support) ->
             p !is TmdbProvider && p !is IptvProvider &&
                 p !== FilmyOnlineCcProvider && p !== SerienStreamProvider &&
                 (if (type is Video.Type.Movie) support.movies else support.tvShows)
-        }.keys.sortedByDescending { it.language.startsWith("en") }
+        }.keys.filter { retryOnly == null || it in retryOnly }.sortedByDescending { it.language.startsWith("en") }
+        // Retrying deferred coverage is part of the same discovery budget; no new
+        // grace period or artificial delay. Only never-started lookups are resumed.
+        if (retryOnly == null) delay(1500)
+        if (!needed()) {
+            if (candidates.isNotEmpty()) skipped()
+            candidates.forEach(deferred)
+            return
+        }
         withTimeoutOrNull(35000L) {
             coroutineScope {
                 for (provider in candidates) launch {
                     permits.withPermit {
                         if (!needed()) {
                             skipped()
+                            deferred(provider)
                             return@withPermit
                         }
                         val servers = try {

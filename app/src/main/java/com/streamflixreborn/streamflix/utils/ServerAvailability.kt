@@ -220,8 +220,10 @@ object ServerAvailability {
             val terminal = session.prune().value
             if ((provider is TmdbProvider || provider is CacheableFixture) &&
                 terminal.error !is CancellationException &&
-                (terminal.servers.isNotEmpty() || terminal.fallbackSkipped)) cache[key] = session
-            else if (!refresh) return session.result
+                (terminal.servers.isNotEmpty() || terminal.fallbackSkipped)) {
+                cache[key] = session
+                if (cache.size > 4) cache.remove(cache.keys.first())
+            } else if (!refresh && terminal.error !is CancellationException) return session.result
         }
         var seed = emptyList<Video.Server>()
         var coverageRefreshUsed = false
@@ -254,14 +256,94 @@ object ServerAvailability {
             discoverySlots.measure(request, 0, "session") {
                 var attempted = false
                 try {
+                    val seen = mutableSetOf<String>()
+                    val deferredProviders = java.util.Collections.newSetFromMap(
+                        java.util.concurrent.ConcurrentHashMap<Provider, Boolean>())
+                    fun markSkipped() {
+                        result.update { if (it.finished) it else it.copy(fallbackSkipped = true) }
+                    }
+                    fun CoroutineScope.processBatch(owner: Provider, candidates: List<Video.Server>) {
+                        if (provider is SerienStreamProvider && candidates.any {
+                                android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
+                            }) {
+                            result.update { if (it.finished) it else Result(candidates, finished = true) }
+                            return
+                        }
+                        candidates.forEach { server ->
+                            val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
+                            val affinity = identity(owner.javaClass.name, owner.name, owner.language,
+                                server.resolver?.name.orEmpty())
+                            val descriptor = identity(key.language, key.id, key.series.orEmpty(),
+                                key.season?.toString().orEmpty(), key.episode?.toString().orEmpty(), affinity,
+                                server.id, server.src, server.video?.presentationIdentity().orEmpty(),
+                                if (server.src.isBlank()) server.name else "")
+                            if (!seen.add(descriptor)) return@forEach
+                            val index = seen.size
+                            if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
+                            attempted = true
+                            launch {
+                                val video = slots.measure(request, index, "resolution") {
+                                    try {
+                                        withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
+                                            owner.getVideo(server)
+                                        }.also {
+                                            if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
+                                        }
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (error: Exception) {
+                                        record(index, "extraction", error)
+                                        null
+                                    }
+                                } ?: return@launch
+
+                                val resolvedAt = monotonicMs()
+                                for ((variant, media) in video.representations().withIndex()) {
+                                    val token = identity(descriptor, media.presentationIdentity())
+                                    // Keep the already-published fresh object; don't replace it with an
+                                    // equal descriptor merely because another discovery resolved it again.
+                                    if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
+                                    val candidate = PlaybackCandidate(index, variant, token, affinity)
+                                    candidate.resolved(resolvedAt)
+                                    if (media.source.isBlank()) {
+                                        record(index, "extraction", IllegalArgumentException())
+                                        continue
+                                    }
+                                    val prepared = bufferSlot.measure(request, index, "validation") {
+                                        if (owner is FixtureValidation) owner.validate(media).also {
+                                            if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
+                                        }
+                                        else playable(media, candidate) { record(index, "validation", it) }
+                                    }
+                                    if (!prepared) {
+                                        candidate.record(Outcome.FAILED)
+                                        continue
+                                    }
+                                    candidate.record(Outcome.PREPARED)
+                                    if (!candidate.reusable(monotonicMs())) continue
+                                    val checked = server.copy(name = label, preparedSelectionId = token).also {
+                                        it.video = media
+                                        it.resolver = server.resolver
+                                        it.candidate = candidate
+                                    }
+                                    result.update { state ->
+                                        if (state.finished || state.servers.any { it.selectionId == token && it.fresh() }) state
+                                        else state.copy(
+                                            servers = (state.servers.filterNot { it.selectionId == checked.selectionId } + checked)
+                                                .sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder),
+                                            publication = state.publication + 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     coroutineScope {
-                        val seen = mutableSetOf<String>()
                         channelFlow<Pair<Provider, List<Video.Server>>> {
                             if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
                                 launch {
                                     MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
                                         { record(0, "fallback", it) },
-                                        { result.update { state -> if (state.finished) state else state.copy(fallbackSkipped = true) } }
+                                        skipped = ::markSkipped, deferred = { deferredProviders.add(it) }
                                     ) { owner, matches ->
                                         send(owner to matches)
                                     }
@@ -286,79 +368,23 @@ object ServerAvailability {
                                 result.update { if (it.finished) it else it.copy(error = error) }
                             }
                         }.collect { (owner, candidates) ->
-                            if (provider is SerienStreamProvider && candidates.any {
-                                    android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
-                                }) {
-                                result.update { if (it.finished) it else Result(candidates, finished = true) }
-                                return@collect
-                            }
-                            candidates.forEach { server ->
-                                val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
-                                val affinity = identity(owner.javaClass.name, owner.name, owner.language,
-                                    server.resolver?.name.orEmpty())
-                                val descriptor = identity(key.language, key.id, key.series.orEmpty(),
-                                    key.season?.toString().orEmpty(), key.episode?.toString().orEmpty(), affinity,
-                                    server.id, server.src, server.video?.presentationIdentity().orEmpty(),
-                                    if (server.src.isBlank()) server.name else "")
-                                if (!seen.add(descriptor)) return@forEach
-                                val index = seen.size
-                                if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
-                                attempted = true
-                                launch {
-                                    val video = slots.measure(request, index, "resolution") {
-                                        try {
-                                            withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                                owner.getVideo(server)
-                                            }.also {
-                                                if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
-                                            }
-                                        } catch (cancel: CancellationException) {
-                                            throw cancel
-                                        } catch (error: Exception) {
-                                            record(index, "extraction", error)
-                                            null
-                                        }
-                                    } ?: return@launch
-
-                                    val resolvedAt = monotonicMs()
-                                    for ((variant, media) in video.representations().withIndex()) {
-                                        val token = identity(descriptor, media.presentationIdentity())
-                                        // Keep the already-published fresh object; don't replace it with an
-                                        // equal descriptor merely because another discovery resolved it again.
-                                        if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
-                                        val candidate = PlaybackCandidate(index, variant, token, affinity)
-                                        candidate.resolved(resolvedAt)
-                                        if (media.source.isBlank()) {
-                                            record(index, "extraction", IllegalArgumentException())
-                                            continue
-                                        }
-                                        val prepared = bufferSlot.measure(request, index, "validation") {
-                                            if (owner is FixtureValidation) owner.validate(media).also {
-                                                if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
-                                            }
-                                            else playable(media, candidate) { record(index, "validation", it) }
-                                        }
-                                        if (!prepared) {
-                                            candidate.record(Outcome.FAILED)
-                                            continue
-                                        }
-                                        candidate.record(Outcome.PREPARED)
-                                        if (!candidate.reusable(monotonicMs())) continue
-                                        val checked = server.copy(name = label, preparedSelectionId = token).also {
-                                            it.video = media
-                                            it.resolver = server.resolver
-                                            it.candidate = candidate
-                                        }
-                                        result.update { state ->
-                                            if (state.finished || state.servers.any { it.selectionId == token && it.fresh() }) state
-                                            else state.copy(
-                                                servers = (state.servers.filterNot { it.selectionId == checked.selectionId } + checked)
-                                                    .sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder),
-                                                publication = state.publication + 1)
-                                        }
-                                    }
-                                }
-                            }
+                            processBatch(owner, candidates)
+                        }
+                    }
+                    // A qualified target may have failed or a different lease may have
+                    // joined while the primary/validation work was still running.
+                    // Reopen only deferred lookups once, inside the original session timer.
+                    val pending = deferredProviders.toSet()
+                    if (pending.isNotEmpty() && !result.value.finished && demand.needs(result.value.servers)) {
+                        deferredProviders.clear()
+                        result.update { if (it.finished) it else it.copy(fallbackSkipped = false) }
+                        coroutineScope {
+                            channelFlow<Pair<Provider, List<Video.Server>>> {
+                                MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
+                                    { record(0, "fallback", it) }, skipped = ::markSkipped,
+                                    retryOnly = pending, deferred = { deferredProviders.add(it) }
+                                ) { owner, matches -> send(owner to matches) }
+                            }.collect { (owner, candidates) -> processBatch(owner, candidates) }
                         }
                     }
                     result.update { state ->

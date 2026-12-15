@@ -12,7 +12,6 @@ import com.streamflixreborn.streamflix.utils.AudioPreferenceWindow
 import com.streamflixreborn.streamflix.utils.awaitDecisionChange
 import com.streamflixreborn.streamflix.utils.sourceAffinityId
 import com.streamflixreborn.streamflix.utils.matchTrackIntent
-import com.streamflixreborn.streamflix.utils.normalizedLanguageTag
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.StateFlow
 import com.streamflixreborn.streamflix.utils.meetsPreferredAudio
@@ -77,7 +76,7 @@ class PlayerViewModel internal constructor(
             Direction.NEXT -> EpisodeManager.hasNextEpisode()
         }
 
-        if (!hasEpisode || transitioning) return
+        if (!hasEpisode || transitioning || _playPreviousOrNextEpisode.subscriptionCount.value == 0) return
 
         val ep = when (direction) {
             Direction.PREVIOUS -> EpisodeManager.getPreviousEpisode()
@@ -107,7 +106,6 @@ class PlayerViewModel internal constructor(
 
         // A next/previous/autoplay transition supersedes the current decision before
         // navigation (and its asynchronous fragment teardown) can run.
-        if (_playPreviousOrNextEpisode.subscriptionCount.value == 0) return
         transitioning = true
         cancelOwnedPlayback()
         viewModelScope.launch {
@@ -207,15 +205,10 @@ class PlayerViewModel internal constructor(
         else listOfNotNull(provider?.language)
     }
 
-    fun audioLanguages(): List<String> {
-        // PlayerSettingsView restores the exact supported saved track. Do not turn
-        // a missing/ambiguous role or label into a generic language override.
-        val candidate = (_state.value as? State.SuccessLoadingVideo)?.server?.candidate
-        val explicit = savedAudioIntent()?.takeIf {
-            matchTrackIntent(it, candidate?.supportedAudioTracks.orEmpty()) != null
-        }?.let { normalizedLanguageTag(it.language) }?.takeIf(String::isNotEmpty)
-        return (listOfNotNull(explicit) + defaultAudioLanguages()).distinct()
-    }
+    // The real player's supported group inventory can differ from preloading.
+    // PlayerSettingsView applies an exact compatible saved-track override when it
+    // exists. Keep the language defaults separate so absent intent cannot displace them.
+    fun audioLanguages(): List<String> = defaultAudioLanguages()
     private val requests = PlaybackRequestSessionGate()
     val discoveryProvider: Provider? = host?.provider ?: UserPreferences.currentProvider
 
@@ -346,7 +339,11 @@ class PlayerViewModel internal constructor(
     /** Use the producer's current publication, not the last asynchronously collected
      * UI list. After a timeout, always re-read before choosing a fallback. */
     private suspend fun chooseAndDispatch(expected: State, hint: String?, recovery: Boolean): Boolean {
-        val snapshot = discoverySnapshot ?: return false
+        val snapshot = discoverySnapshot ?: run {
+            if (!recovery && _state.value === expected) _state.value = State.FailedLoadingServers(
+                IllegalStateException("Missing owned discovery"))
+            return !recovery
+        }
         while (!transitioning && _state.value === expected) {
             val result = snapshot.value
             val options = updateAvailable(result)
