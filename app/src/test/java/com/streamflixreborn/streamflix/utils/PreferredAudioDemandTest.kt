@@ -73,6 +73,37 @@ class PreferredAudioDemandTest {
         watcher.join()
     }
 
+    @Test fun lastPreferredCandidateFailureWakesCoverageDespitePlayableFallback() = runTest {
+        val english = TrackIntent("en", "English", 0, 0, 2)
+        val first = server(english, AudioEvidence.ENGLISH)
+        val second = server(english, AudioEvidence.ENGLISH)
+        val fallback = server(TrackIntent("it", "Italian", 0, 0, 2), AudioEvidence.OTHER)
+        val candidates = listOf(first, second, fallback)
+        val demand = PreferredAudioDemand(null)
+        demand.add(1, english)
+        val wake = CompletableDeferred<Unit>()
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            demand.watchCoverage {
+                if (demand.needs(candidates)) wake.complete(Unit)
+            }
+        }
+        try {
+            first.candidate!!.record(Outcome.FAILED)
+            demand.changed()
+            yield()
+            assertFalse(wake.isCompleted)
+            second.candidate!!.record(Outcome.FAILED)
+            demand.changed()
+            withTimeout(100) { wake.await() }
+            assertTrue(fallback.fresh())
+            assertTrue(demand.needs(candidates))
+            assertEquals(0L, testScheduler.currentTime)
+        } finally {
+            demand.finishCoverage()
+            watcher.join()
+        }
+    }
+
     @Test fun manualUpdateWakesOnlyLiveDemandAndCancellationStopsWatcher() = runTest {
         val a = server(TrackIntent("en", "English", 0, 0, 2), AudioEvidence.ENGLISH)
         val demand = PreferredAudioDemand(null)
