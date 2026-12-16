@@ -3,8 +3,17 @@ package com.streamflixreborn.streamflix.utils
 import com.streamflixreborn.streamflix.models.Video
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import androidx.media3.common.C
 
 class AudioEvidenceTest {
+    @Test fun unsupportedIsDistinctFromUnobservedOrExceedingCapabilities() {
+        assertEquals(false, definitivelyUnsupportedAudio(emptyList(), false))
+        assertEquals(true, definitivelyUnsupportedAudio(emptyList(), true))
+        assertEquals(true, definitivelyUnsupportedAudio(listOf(C.FORMAT_UNSUPPORTED_SUBTYPE, C.FORMAT_UNSUPPORTED_DRM), false))
+        assertEquals(false, definitivelyUnsupportedAudio(listOf(C.FORMAT_EXCEEDS_CAPABILITIES), true))
+        assertEquals(false, definitivelyUnsupportedAudio(listOf(C.FORMAT_UNSUPPORTED_TYPE, C.FORMAT_HANDLED), true))
+    }
+
     @Test fun confirmedEnglishOutranksUnknownAndItalianWithoutDroppingFallbacks() {
         fun source(order: Int, evidence: AudioEvidence) = Video.Server("$order", "stream").apply {
             candidate = PlaybackCandidate(order, 0, id).also { it.audio = evidence }

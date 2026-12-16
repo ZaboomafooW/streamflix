@@ -50,3 +50,12 @@ internal fun audioEvidence(tracks: List<Pair<String?, String?>>): AudioEvidence 
     }
     return if (unknown) AudioEvidence.UNKNOWN else AudioEvidence.OTHER
 }
+
+/** A stream with no audio information is unknown. A renderer may still try
+ * exceeds-capabilities audio, but it cannot satisfy preferred-language demand. */
+internal fun definitivelyUnsupportedAudio(support: List<Int>, unmappedAudio: Boolean): Boolean =
+    (unmappedAudio || support.isNotEmpty()) && support.all {
+        it == androidx.media3.common.C.FORMAT_UNSUPPORTED_TYPE ||
+            it == androidx.media3.common.C.FORMAT_UNSUPPORTED_SUBTYPE ||
+            it == androidx.media3.common.C.FORMAT_UNSUPPORTED_DRM
+    }

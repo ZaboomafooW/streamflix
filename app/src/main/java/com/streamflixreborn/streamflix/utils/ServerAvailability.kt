@@ -487,17 +487,37 @@ object ServerAvailability {
                         info: MappedTrackInfo, supports: Array<Array<IntArray>>,
                         mixed: IntArray, params: DefaultTrackSelector.Parameters
                     ) = super.selectAllTracks(info, supports, mixed, params).also {
-                        var mappedAudio = false
+                        val support = mutableListOf<Int>()
+                        val unmapped = info.unmappedTrackGroups
+                        val unmappedAudio = (0 until unmapped.length).any { unmapped[it].type == C.TRACK_TYPE_AUDIO }
+                        fun observe(group: androidx.media3.common.TrackGroup, r: Int, g: Int, t: Int, code: Int?) {
+                            if (!com.streamflixreborn.streamflix.BuildConfig.DEBUG) return
+                            val format = group.getFormat(t)
+                            val lang = normalizedLanguageTag(format.language.orEmpty()).ifBlank { "unknown" }
+                            Log.d("PlaybackTracks", "request=${candidate.requestId} candidate=${candidate.order} " +
+                                "variant=${candidate.representation} event=preload renderer=$r group=$g track=$t " +
+                                "type=${group.type} language=$lang roles=${format.roleFlags} flags=${format.selectionFlags} " +
+                                "channels=${format.channelCount} labelPresent=${!format.label.isNullOrBlank()} support=${code ?: "unmapped"}")
+                        }
+                        for (g in 0 until unmapped.length) {
+                            val group = unmapped[g]
+                            if (group.type == C.TRACK_TYPE_AUDIO || group.type == C.TRACK_TYPE_TEXT)
+                                for (t in 0 until group.length) observe(group, -1, g, t, null)
+                        }
                         val inventory = mutableListOf<TrackIntent>()
                         val tracks = buildList<Pair<String?, String?>> {
                             for (r in 0 until info.rendererCount) {
-                                if (info.getRendererType(r) != C.TRACK_TYPE_AUDIO) continue
+                                val audioRenderer = info.getRendererType(r) == C.TRACK_TYPE_AUDIO
+                                if (!audioRenderer && info.getRendererType(r) != C.TRACK_TYPE_TEXT) continue
                                 val groups = info.getTrackGroups(r)
                                 for (g in 0 until groups.length) {
                                     val group = groups[g]
                                     for (t in 0 until group.length) {
-                                        mappedAudio = true
-                                        if (info.getTrackSupport(r, g, t) != C.FORMAT_HANDLED) continue
+                                        val code = info.getTrackSupport(r, g, t)
+                                        observe(group, r, g, t, code)
+                                        if (!audioRenderer) continue
+                                        support.add(code)
+                                        if (code != C.FORMAT_HANDLED) continue
                                         val format = group.getFormat(t)
                                         inventory.add(SeriesTrackPreferences.describe(format))
                                         val nonDialogue = C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO
@@ -507,7 +527,7 @@ object ServerAvailability {
                                 }
                             }
                         }
-                        unsupportedAudio.set(mappedAudio && inventory.isEmpty())
+                        unsupportedAudio.set(definitivelyUnsupportedAudio(support, unmappedAudio))
                         candidate.supportedAudioTracks = inventory.toList()
                         candidate.supportedAudioLanguages = tracks.mapNotNull { languageCode(it.first.orEmpty()).takeIf(String::isNotEmpty) }.toSet()
                         candidate.audio = audioEvidence(tracks)
