@@ -31,7 +31,7 @@ object EpisodeManager {
 
         val current = getCurrentEpisode() ?: return
         val merged = (episodes + list)
-            .distinctBy { Triple(it.id, it.season.number, it.number) }
+            .distinctBy { listOf(it.tvShow.id, it.id, it.season.number, it.number) }
             .sortedWith(compareBy({ it.season.number }, { it.number }))
 
         episodes.clear()
@@ -104,9 +104,12 @@ object EpisodeManager {
     }
 
     suspend fun ensureNextEpisodeAvailable(type: Video.Type.Episode, database: AppDatabase): Boolean {
-        val owner = generation
-        val currentEpisode = getCurrentEpisode()?.takeIf { it.sameEpisode(type) } ?: return false
-        if (hasNextEpisode()) return true
+        val owner = synchronized(this) {
+            if (getCurrentEpisode()?.sameEpisode(type) != true) return false
+            if (hasNextEpisode()) return true
+            generation
+        }
+        val currentEpisode = type
         val provider = UserPreferences.currentProvider ?: return false
         val tvShowId = currentEpisode.tvShow.id
         val currentSeasonNumber = currentEpisode.season.number
@@ -183,7 +186,11 @@ object EpisodeManager {
         episodes.getOrNull(currentIndex)
 
     @Synchronized fun peekNextEpisode(): Episode? =
-        episodes.getOrNull(currentIndex + 1)
+        episodes.getOrNull(currentIndex + 1)?.takeIf { next ->
+            getCurrentEpisode()?.let { current ->
+                next.tvShow.id == current.tvShow.id && !next.sameEpisode(current)
+            } == true
+        }
 
     @Synchronized
     internal fun moveFrom(expected: Episode, next: Boolean): Episode? {
@@ -194,25 +201,27 @@ object EpisodeManager {
     }
 
     @Synchronized fun getNextEpisode(): Episode? {
-        if (currentIndex + 1 < episodes.size) {
+        if (hasNextEpisode()) {
             currentIndex++
             return episodes[currentIndex]
         }
         return null
     }
     @Synchronized fun getPreviousEpisode(): Episode? {
-        if (currentIndex -1 >= 0){
+        if (hasPreviousEpisode()) {
             currentIndex--
             return episodes[currentIndex]
         }
         return null
     }
     @Synchronized fun hasPreviousEpisode(): Boolean {
-        return currentIndex > 0
+        val current = getCurrentEpisode() ?: return false
+        val previous = episodes.getOrNull(currentIndex - 1) ?: return false
+        return previous.tvShow.id == current.tvShow.id && !previous.sameEpisode(current)
     }
 
     @Synchronized fun hasNextEpisode(): Boolean {
-        return currentIndex < episodes.size - 1
+        return peekNextEpisode() != null
     }
 
     @Synchronized fun listIsEmpty(episode: Episode): Boolean{
