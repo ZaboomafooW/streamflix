@@ -252,7 +252,7 @@ object EpisodeManager {
                     imdbId = tvShowFromDb?.imdbId ?: ep.tvShow?.imdbId
                 ),
                 season = Episode.Season(
-                    number = seasonFromDb?.number ?: seasonNumber,
+                    number = seasonFromDb?.number ?: ep.season?.number ?: seasonNumber,
                     title = seasonFromDb?.title ?: ep.season?.title
                 )
             )
