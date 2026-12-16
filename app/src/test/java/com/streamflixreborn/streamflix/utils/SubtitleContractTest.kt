@@ -49,6 +49,15 @@ class SubtitleContractTest {
         }
     }
 
+    @Test fun movieRejectsContradictoryYearsAndEpisodeRanges() {
+        val item = SubDL.Identity("tt1", "movie", 2025)
+        val valid = SubDL.Subtitle(url = "/movie.zip")
+        val response = SubDL.SearchResponse(listOf(item), true, listOf(valid,
+            valid.copy(season = 1), valid.copy(first = 1), valid.copy(last = 2)))
+        assertEquals(listOf(valid), response.checked("tt1", 2025, "movie", null, null))
+        assertTrue(response.checked("tt1", 2026, "movie", null, null).isEmpty())
+    }
+
     @Test fun noArbitraryFirstEntry() {
         assertThrows(IOException::class.java) { SubtitleFiles.unpack(archive("1.srt", "2.srt").inputStream()) }
         assertThrows(IOException::class.java) { SubtitleFiles.unpack(archive("readme.txt").inputStream()) }

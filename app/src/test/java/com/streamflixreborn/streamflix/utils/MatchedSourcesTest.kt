@@ -37,6 +37,7 @@ class MatchedSourcesTest {
         assertEquals("fixture", MatchedSources.lookup(provider, type).single().id)
         assertTrue(MatchedSources.lookup(provider, type.copy(number = 3)).isEmpty())
         assertTrue(MatchedSources.lookup(provider, type.copy(season = type.season.copy(number = 2))).isEmpty())
+        assertTrue(MatchedSources.lookup(provider, type.copy(tvShow = type.tvShow.copy(imdbId = "tt999"))).isEmpty())
         val season = series.seasons.single()
         val episode = season.episodes.single()
         episode.numberIsExplicit = false
@@ -91,6 +92,11 @@ class MatchedSourcesTest {
         } as Provider
         val type = Video.Type.Movie("other", "Fixture", "2025", "", "tt123")
         assertTrue(runCatching { MatchedSources.lookup(provider, type) }.exceptionOrNull() is IllegalArgumentException)
+        val conflicting = Movie("first", "Fixture", imdbId = "tt456")
+        for (order in listOf(listOf(first, conflicting), listOf(conflicting, first))) {
+            results = order
+            assertTrue(runCatching { MatchedSources.lookup(provider, type) }.exceptionOrNull() is IllegalArgumentException)
+        }
         results = listOf(first, first)
         assertEquals("ok", MatchedSources.lookup(provider, type).single().id)
     }

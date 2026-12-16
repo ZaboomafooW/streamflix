@@ -128,10 +128,10 @@ internal fun SubDL.SearchResponse.checked(
     val item = results?.singleOrNull() ?: throw IllegalArgumentException("Ambiguous subtitle title")
     if (type != null && item.type != type) return emptyList()
     if (id != null && item.imdb != id) return emptyList()
-    if (id == null && year != null && item.year != year) return emptyList()
+    if (year != null && (id == null || item.year != null) && item.year != year) return emptyList()
     return rows.filter { row ->
         !row.url.isNullOrBlank() && !row.pack &&
-            if (episode == null) (row.episode ?: 0) == 0
+            if (episode == null) listOf(row.season, row.episode, row.first, row.last).all { it == null || it == 0 }
             else row.season == season && row.episode == episode &&
                 (row.first ?: episode) == episode && (row.last ?: episode) == episode
     }

@@ -22,8 +22,11 @@ internal object MatchedSources {
     }
 
     // Never decide a tie by search order, or issue unbounded detail requests.
-    private fun <T> candidates(items: List<T>, id: (T) -> String): List<T> {
-        val unique = items.distinctBy(id)
+    private fun <T> candidates(items: List<T>, identity: (T) -> Triple<String, String?, Int?>): List<T> {
+        val unique = items.distinctBy(identity)
+        require(unique.distinctBy { identity(it).first }.size == unique.size) {
+            "Conflicting identity for a single provider result"
+        }
         require(unique.size <= 2) { "Ambiguous provider search" }
         return unique
     }
@@ -39,7 +42,7 @@ internal object MatchedSources {
                 val year = type.releaseDate.take(4).toIntOrNull()
                 val results = provider.search(type.title).filterIsInstance<Movie>()
                     .filter { it.id.isNotBlank() && normalized(it.title) == normalized(type.title) }
-                val match = candidates(results) { it.id }.filter {
+                val match = candidates(results) { Triple(it.id, it.imdbId, it.released?.get(Calendar.YEAR)) }.filter {
                     val movie = if (it.released == null && it.imdbId.isNullOrBlank()) provider.getMovie(it.id) else it
                     movie.id == it.id && matches(type.title, year, type.imdbId, movie.title, movie.released?.get(Calendar.YEAR), movie.imdbId)
                 }.uniqueMatch() ?: return emptyList()
@@ -49,8 +52,17 @@ internal object MatchedSources {
                 val target = type.tvShow
                 val results = provider.search(target.title).filterIsInstance<TvShow>()
                     .filter { it.id.isNotBlank() && normalized(it.title) == normalized(target.title) }
-                val show = candidates(results) { it.id }.mapNotNull { hit ->
-                    provider.getTvShow(hit.id).takeIf { it.id == hit.id }
+                val show = candidates(results) { Triple(it.id, it.imdbId, it.released?.get(Calendar.YEAR)) }.mapNotNull { hit ->
+                    val year = hit.released?.get(Calendar.YEAR)
+                    val expectedYear = target.releaseDate?.take(4)?.toIntOrNull()
+                    if (year != null && expectedYear != null && year != expectedYear) return@mapNotNull null
+                    if (!hit.imdbId.isNullOrBlank() && !target.imdbId.isNullOrBlank() &&
+                        hit.imdbId != target.imdbId) return@mapNotNull null
+                    provider.getTvShow(hit.id).takeIf { detail ->
+                        detail.id == hit.id &&
+                            (hit.imdbId.isNullOrBlank() || detail.imdbId.isNullOrBlank() || hit.imdbId == detail.imdbId) &&
+                            (year == null || detail.released == null || year == detail.released?.get(Calendar.YEAR))
+                    }
                 }
                     .filter { it.id.isNotBlank() && matches(target.title, target.releaseDate?.take(4)?.toIntOrNull(),
                         target.imdbId, it.title, it.released?.get(Calendar.YEAR), it.imdbId) }
