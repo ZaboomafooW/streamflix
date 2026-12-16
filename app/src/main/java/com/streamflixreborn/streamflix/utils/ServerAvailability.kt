@@ -230,7 +230,11 @@ object ServerAvailability {
                 (terminal.servers.isNotEmpty() || terminal.fallbackSkipped)) {
                 cache[key] = session
                 if (cache.size > 4) cache.remove(cache.keys.first())
-            } else if (!refresh && terminal.error !is CancellationException) return session.result
+            } else if (!refresh && terminal.error !is CancellationException && terminal.servers.any(eligible)) {
+                return session.result
+            }
+            // An empty terminal result belongs to the previous request. A retry
+            // must start discovery even if the completion callback is still waiting.
         }
         var seed = emptyList<Video.Server>()
         var coverageRefreshUsed = false

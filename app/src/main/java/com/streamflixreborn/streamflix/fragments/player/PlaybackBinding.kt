@@ -171,6 +171,9 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
         }
         owner.lifecycle.addObserver(lifecycle)
         val monitor = owner.lifecycleScope.launch {
+            // Bound diagnostics for attempts that render but never confirm.
+            var nextSampleAt = 0L
+            var samplesLeft = 6
             while (owns()) {
                 delay(250)
                 if (!owns()) break
@@ -182,6 +185,17 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 val wasConfirmed = attempt.tracker.confirmed
                 model.observe(attempt, eligible && player.isPlaying, position)
                 if (!wasConfirmed && attempt.tracker.confirmed) logTracks("confirmed", player.currentTracks)
+                if (BuildConfig.DEBUG && attempt.tracker.rendered && !attempt.tracker.confirmed && samplesLeft > 0) {
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+                    if (elapsed >= nextSampleAt) {
+                        samplesLeft--
+                        nextSampleAt = elapsed + 3_000L
+                        Log.d("PlaybackTracks", "$correlation event=awaiting_confirmation elapsedMs=$elapsed " +
+                            "positionMs=$position state=${player.playbackState} playing=${player.isPlaying} " +
+                            "playWhenReady=${player.playWhenReady} suppression=${player.playbackSuppressionReason} " +
+                            "lifecycle=${owner.lifecycle.currentState} eligible=$eligible")
+                    }
+                }
                 if (model.host == null && model.discoveryProvider !is com.streamflixreborn.streamflix.providers.TmdbProvider) continue
                 watchdog.poll(android.os.SystemClock.elapsedRealtime(), eligible, attempt.tracker.rendered,
                     player.isPlaying, position)?.let { model.reportPlaybackFailure(attempt, it) }

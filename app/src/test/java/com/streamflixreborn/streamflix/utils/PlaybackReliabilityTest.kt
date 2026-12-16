@@ -83,6 +83,19 @@ class PlaybackReliabilityTest {
         first.servers.zip(second.servers).forEach { (before, after) -> assertSame(before, after) }
     }
 
+    @Test fun retryDuringFailedTerminalHandoffStartsFreshDiscovery() {
+        provider.checkMedia = { false }
+        // Hold the completion callback outside the registry until the retry joins.
+        val retry = synchronized(ServerAvailability) {
+            val failed = open()
+            assertTrue(runBlocking { failed.done() }.servers.isEmpty())
+            provider.checkMedia = { true }
+            open().also { assertNotSame(failed, it) }
+        }
+        assertEquals(2, runBlocking { retry.done() }.servers.size)
+        assertEquals(2, provider.calls.get())
+    }
+
     @Test fun t08AgeStartsAtResolution() {
         val candidate = PlaybackCandidate(1, 0, "one")
         candidate.resolved(20)
