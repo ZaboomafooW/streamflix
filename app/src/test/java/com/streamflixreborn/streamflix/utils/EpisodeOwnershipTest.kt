@@ -11,6 +11,13 @@ class EpisodeOwnershipTest {
     private val special = first.copy(season = Episode.Season(0, null))
     private val other = first.copy(tvShow = first.tvShow.copy(id = "B"))
 
+    @Test fun seasonConversionPreservesExplicitIdentityWithoutStoredSeason() {
+        assertEquals(0, EpisodeManager.resolveSeasonNumber(null, 0, 1))
+        assertEquals(2, EpisodeManager.resolveSeasonNumber(null, 2, 1))
+        assertEquals(3, EpisodeManager.resolveSeasonNumber(3, 2, 1))
+        assertEquals(1, EpisodeManager.resolveSeasonNumber(null, null, 1))
+    }
+
     @After fun reset() { EpisodeManager.clearEpisodes() }
 
     @Test fun staleAutoplayCannotAdvanceAnotherSeriesOrRepeatAMove() {

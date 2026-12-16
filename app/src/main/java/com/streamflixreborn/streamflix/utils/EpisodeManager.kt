@@ -15,6 +15,9 @@ object EpisodeManager {
         tvShow.id == other.tvShow.id && id == other.id && number == other.number &&
             season.number == other.season.number
 
+    internal fun resolveSeasonNumber(stored: Int?, explicit: Int?, requested: Int): Int =
+        stored ?: explicit ?: requested
+
     private val episodes = mutableListOf<Episode>()
     @Volatile var currentIndex = 0
         private set
@@ -252,7 +255,7 @@ object EpisodeManager {
                     imdbId = tvShowFromDb?.imdbId ?: ep.tvShow?.imdbId
                 ),
                 season = Episode.Season(
-                    number = seasonFromDb?.number ?: ep.season?.number ?: seasonNumber,
+                    number = resolveSeasonNumber(seasonFromDb?.number, ep.season?.number, seasonNumber),
                     title = seasonFromDb?.title ?: ep.season?.title
                 )
             )
