@@ -83,6 +83,9 @@ class AutomaticIntegrationTest {
                         val loaded = runBlocking { withTimeout(5000) {
                             vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
                         } } as PlayerViewModel.State.SuccessLoadingVideo
+                        vm.selectServer(loaded.server.selectionId)
+                        assertSame(loaded, runBlocking { vm.state.first() })
+                        assertEquals(1, dispatched.size)
                         val attempt = requireNotNull(vm.beginAttempt(loaded.server))
                         repeat(2) { vm.reportPlaybackFailure(attempt, java.io.IOException()) }
                         val failure = runBlocking { vm.state.first() } as PlayerViewModel.State.FailedLoadingVideo

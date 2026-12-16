@@ -409,6 +409,9 @@ class PlayerViewModel internal constructor(
         val server = discoverySnapshot?.value?.servers?.firstOrNull {
             it.selectionId == selectionId && eligible(it)
         } ?: return
+        // A settings row may still be focused when automatic dispatch finishes.
+        // Selecting that row is idempotent. Explicit reloads still use getVideo.
+        if ((_state.value as? State.SuccessLoadingVideo)?.server === server) return
         getVideo(server)
     }
 
