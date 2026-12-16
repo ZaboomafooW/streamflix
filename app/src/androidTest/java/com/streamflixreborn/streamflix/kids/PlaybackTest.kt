@@ -73,7 +73,12 @@ class PlaybackTest : Instrumentation() {
                 .setLabel("English").setRoleFlags(androidx.media3.common.C.ROLE_FLAG_CAPTION)
                 .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_FORCED).build()
             store.write(targetContext, key, text, format)
-            check(store.decode(store.read(targetContext, key, text)) == store.describe(format))
+            // Media3 normalizes tags to lowercase. Persistence uses BCP-47 case.
+            val restored = store.decode(store.read(targetContext, key, text))
+            val expected = store.describe(format).copy(language = "en-US")
+            check(restored == expected) { "Expected $expected, restored $restored" }
+            check(com.streamflixreborn.streamflix.utils.matchTrackIntent(expected,
+                listOf(store.describe(format))) == 0)
             check(store.read(targetContext, other, text) == null)
             check(store.read(targetContext, key, audio) == null)
             prefs.edit().putInt("$key:$audio", 7).apply()
