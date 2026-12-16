@@ -76,17 +76,9 @@ class PlayerViewModel internal constructor(
     private var lastVideoType: Video.Type? = null
     private var lastId: String? = null
     fun playEpisode(direction: Direction) {
-        val hasEpisode = when (direction) {
-            Direction.PREVIOUS -> EpisodeManager.hasPreviousEpisode()
-            Direction.NEXT -> EpisodeManager.hasNextEpisode()
-        }
-
-        if (!hasEpisode || transitioning || _playPreviousOrNextEpisode.subscriptionCount.value == 0) return
-
-        val ep = when (direction) {
-            Direction.PREVIOUS -> EpisodeManager.getPreviousEpisode()
-            Direction.NEXT -> EpisodeManager.getNextEpisode()
-        } ?: return
+        if (transitioning || _playPreviousOrNextEpisode.subscriptionCount.value == 0) return
+        val current = lastVideoType as? Video.Type.Episode ?: return
+        val ep = EpisodeManager.moveFrom(current, direction == Direction.NEXT) ?: return
 
         val nextEpisode = Video.Type.Episode(
             id = ep.id,

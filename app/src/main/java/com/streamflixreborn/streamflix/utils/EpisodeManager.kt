@@ -1,17 +1,26 @@
 package com.streamflixreborn.streamflix.utils
 
 import com.streamflixreborn.streamflix.database.AppDatabase
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
 import com.streamflixreborn.streamflix.models.Season
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.models.Video.Type.Episode
 
 object EpisodeManager {
+    @Volatile private var generation = 0L
+    private fun Episode.sameEpisode(other: Episode) =
+        tvShow.id == other.tvShow.id && id == other.id && number == other.number &&
+            season.number == other.season.number
+
     private val episodes = mutableListOf<Episode>()
-    var currentIndex = 0
+    @Volatile var currentIndex = 0
         private set
 
-    fun addEpisodes(list: List<Episode>) {
+    @Synchronized fun addEpisodes(list: List<Episode>) {
+        generation++
         episodes.clear()
         episodes.addAll(list)
         currentIndex = 0
@@ -20,20 +29,19 @@ object EpisodeManager {
     private fun mergeEpisodes(list: List<Episode>) {
         if (list.isEmpty()) return
 
-        val currentEpisodeId = getCurrentEpisode()?.id
+        val current = getCurrentEpisode() ?: return
         val merged = (episodes + list)
-            .distinctBy { it.id }
+            .distinctBy { Triple(it.id, it.season.number, it.number) }
             .sortedWith(compareBy({ it.season.number }, { it.number }))
 
         episodes.clear()
         episodes.addAll(merged)
 
-        currentIndex = currentEpisodeId
-            ?.let { id -> episodes.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
-            ?: 0
+        currentIndex = episodes.indexOfFirst { it.sameEpisode(current) }
     }
 
     suspend fun addEpisodesFromDb(type: Video.Type.Episode, database: AppDatabase) {
+        val owner = generation
         val tvShowId = type.tvShow.id
         val seasonNumber = type.season.number
         var episodesFromDb = database.episodeDao().getByTvShowIdAndSeasonNumber(tvShowId, seasonNumber)
@@ -60,7 +68,7 @@ object EpisodeManager {
         if (provider != null) {
             try {
                 val tvShow = provider.getTvShow(tvShowId)
-                val season = tvShow.seasons.find { it.number == seasonNumber }
+                val season = tvShow.takeIf { it.id == tvShowId }?.seasons?.singleOrNull { it.number == seasonNumber }
                 if (season != null) {
                     val fetchedEpisodes = provider.getEpisodesBySeason(season.id)
                     if (fetchedEpisodes.isNotEmpty()) {
@@ -72,8 +80,10 @@ object EpisodeManager {
                         episodesFromDb = fetchedEpisodes
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // A cached season may still be available.
             }
         }
 
@@ -82,16 +92,21 @@ object EpisodeManager {
                 episode.tvShow = episode.tvShow ?: tvShowContext
                 episode.season = episode.season ?: seasonContext
             }
-            addEpisodes(convertToVideoTypeEpisodes(episodesFromDb, database, seasonNumber))
+            val converted = convertToVideoTypeEpisodes(episodesFromDb, database, seasonNumber)
+            currentCoroutineContext().ensureActive()
+            synchronized(this) {
+                if (owner == generation && converted.any { it.sameEpisode(type) }) {
+                    addEpisodes(converted.filter { it.tvShow.id == tvShowId })
+                    setCurrentEpisode(type)
+                }
+            }
         }
     }
 
     suspend fun ensureNextEpisodeAvailable(type: Video.Type.Episode, database: AppDatabase): Boolean {
+        val owner = generation
+        val currentEpisode = getCurrentEpisode()?.takeIf { it.sameEpisode(type) } ?: return false
         if (hasNextEpisode()) return true
-
-        val currentEpisode = getCurrentEpisode()
-            ?.takeIf { current -> current.id == type.id }
-            ?: type
         val provider = UserPreferences.currentProvider ?: return false
         val tvShowId = currentEpisode.tvShow.id
         val currentSeasonNumber = currentEpisode.season.number
@@ -106,7 +121,9 @@ object EpisodeManager {
 
         if (nextSeason == null) {
             runCatching { provider.getTvShow(tvShowId) }
+                .onFailure { if (it is CancellationException) throw it }
                 .getOrNull()
+                ?.takeIf { it.id == tvShowId }
                 ?.also { tvShow ->
                     database.tvShowDao().save(tvShow)
                     tvShow.seasons.forEach { season ->
@@ -124,7 +141,7 @@ object EpisodeManager {
         if (nextSeasonEpisodes.isEmpty() && seasonToLoad.id.isNotBlank()) {
             nextSeasonEpisodes = runCatching {
                 provider.getEpisodesBySeason(seasonToLoad.id)
-            }.getOrDefault(emptyList()).also { fetchedEpisodes ->
+            }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList()).also { fetchedEpisodes ->
                 if (fetchedEpisodes.isNotEmpty()) {
                     fetchedEpisodes.forEach { episode ->
                         episode.tvShow = episode.tvShow ?: seasonToLoad.tvShow
@@ -142,50 +159,64 @@ object EpisodeManager {
             episode.season = episode.season ?: seasonToLoad
         }
 
-        mergeEpisodes(convertToVideoTypeEpisodes(nextSeasonEpisodes, database, seasonToLoad.number))
-        return hasNextEpisode()
+        val converted = convertToVideoTypeEpisodes(nextSeasonEpisodes, database, seasonToLoad.number)
+        currentCoroutineContext().ensureActive()
+        return synchronized(this) {
+            if (owner != generation || getCurrentEpisode()?.sameEpisode(type) != true) return false
+            mergeEpisodes(converted.filter { it.tvShow.id == tvShowId && it.season.number == seasonToLoad.number })
+            hasNextEpisode()
+        }
     }
-    fun clearEpisodes(){
+    @Synchronized fun clearEpisodes(){
+        generation++
         episodes.clear()
         currentIndex = 0
     }
-    fun setCurrentEpisode(episode: Episode) {
-        val index = episodes.indexOfFirst { it.id == episode.id }
+    @Synchronized fun setCurrentEpisode(episode: Episode) {
+        val index = episodes.indexOfFirst { it.sameEpisode(episode) }
         if (index >= 0) {
             currentIndex = index
         }
     }
 
-    fun getCurrentEpisode(): Episode? =
+    @Synchronized fun getCurrentEpisode(): Episode? =
         episodes.getOrNull(currentIndex)
 
-    fun peekNextEpisode(): Episode? =
+    @Synchronized fun peekNextEpisode(): Episode? =
         episodes.getOrNull(currentIndex + 1)
 
-    fun getNextEpisode(): Episode? {
+    @Synchronized
+    internal fun moveFrom(expected: Episode, next: Boolean): Episode? {
+        if (getCurrentEpisode()?.sameEpisode(expected) != true) return null
+        val target = episodes.getOrNull(currentIndex + if (next) 1 else -1) ?: return null
+        if (target.tvShow.id != expected.tvShow.id || target.sameEpisode(expected)) return null
+        return if (next) getNextEpisode() else getPreviousEpisode()
+    }
+
+    @Synchronized fun getNextEpisode(): Episode? {
         if (currentIndex + 1 < episodes.size) {
             currentIndex++
             return episodes[currentIndex]
         }
         return null
     }
-    fun getPreviousEpisode(): Episode? {
+    @Synchronized fun getPreviousEpisode(): Episode? {
         if (currentIndex -1 >= 0){
             currentIndex--
             return episodes[currentIndex]
         }
         return null
     }
-    fun hasPreviousEpisode(): Boolean {
+    @Synchronized fun hasPreviousEpisode(): Boolean {
         return currentIndex > 0
     }
 
-    fun hasNextEpisode(): Boolean {
+    @Synchronized fun hasNextEpisode(): Boolean {
         return currentIndex < episodes.size - 1
     }
 
-    fun listIsEmpty(episode: Episode): Boolean{
-        return episodes.isEmpty() || episodes.none { it.id == episode.id }
+    @Synchronized fun listIsEmpty(episode: Episode): Boolean{
+        return episodes.isEmpty() || episodes.none { it.sameEpisode(episode) }
     }
 
     fun convertToVideoTypeEpisodes(episodes: List<com.streamflixreborn.streamflix.models.Episode>, database: AppDatabase, seasonNumber: Int): List<Episode> {
