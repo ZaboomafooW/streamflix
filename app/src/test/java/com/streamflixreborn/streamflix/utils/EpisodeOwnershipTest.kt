@@ -23,6 +23,17 @@ class EpisodeOwnershipTest {
         assertEquals(0, EpisodeManager.currentIndex)
     }
 
+    @Test fun availabilityAndDirectNavigationRejectForeignSeries() {
+        EpisodeManager.addEpisodes(listOf(first, other))
+        assertFalse(EpisodeManager.hasNextEpisode())
+        assertNull(EpisodeManager.peekNextEpisode())
+        assertNull(EpisodeManager.getNextEpisode())
+        EpisodeManager.setCurrentEpisode(other)
+        assertFalse(EpisodeManager.hasPreviousEpisode())
+        assertNull(EpisodeManager.getPreviousEpisode())
+        assertSame(other, EpisodeManager.getCurrentEpisode())
+    }
+
     @Test fun queueLookupIncludesParentAndSeasonEvenWhenNativeIdsRepeat() {
         EpisodeManager.addEpisodes(listOf(special, first))
         assertTrue(EpisodeManager.listIsEmpty(other))
