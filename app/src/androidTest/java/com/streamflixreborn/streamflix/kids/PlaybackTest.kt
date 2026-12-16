@@ -24,10 +24,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.*
 
 class PlaybackTest : Instrumentation() {
+    private var inspectFirstFrame = false
     private var selectedModes: List<String>? = null
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        inspectFirstFrame = arguments?.getString("inspectFirstFrame") == "true"
         selectedModes = arguments?.getString("modes")?.split(',')
         start()
     }
@@ -38,8 +40,11 @@ class PlaybackTest : Instrumentation() {
             val defaults = listOf("webview", "mp4", "episode", "dash", "missing", "audio", "startup", "error", "stall",
                     "pause", "repeat", "short", "back", "discover", "exhaust")
             for (mode in selectedModes ?: defaults) {
-                require(mode in defaults || mode in listOf("dualMP4", "dualHLS", "dualDASH"))
-                val value = if (mode == "webview") {
+                require(mode in defaults || mode in listOf("dualMP4", "dualHLS", "dualDASH", "preferences"))
+                val value = if (mode == "preferences") {
+                    preferenceRoundTrip()
+                    "passed"
+                } else if (mode == "webview") {
                     cancelWebViewLookupFromWorker()
                     "passed"
                 } else play(mode)
@@ -49,6 +54,34 @@ class PlaybackTest : Instrumentation() {
         }
         result.exceptionOrNull()?.let { report.putString("failure", it.stackTraceToString()) }
         finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, report)
+    }
+
+    // Uses actual SharedPreferences and Android JSON without touching real series keys.
+    private fun preferenceRoundTrip() {
+        val store = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences
+        val series = java.util.UUID.randomUUID().toString()
+        val key = requireNotNull(store.key("fixture-A", series))
+        val other = requireNotNull(store.key("fixture-B", series))
+        val text = androidx.media3.common.C.TRACK_TYPE_TEXT
+        val audio = androidx.media3.common.C.TRACK_TYPE_AUDIO
+        val prefs = targetContext.getSharedPreferences("series_track_choices", 0)
+        try {
+            check(store.key("fixture-A", null) == null)
+            store.write(targetContext, key, text, null)
+            check(store.read(targetContext, key, text) == "off")
+            val format = androidx.media3.common.Format.Builder().setLanguage("en-US")
+                .setLabel("English").setRoleFlags(androidx.media3.common.C.ROLE_FLAG_CAPTION)
+                .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_FORCED).build()
+            store.write(targetContext, key, text, format)
+            check(store.decode(store.read(targetContext, key, text)) == store.describe(format))
+            check(store.read(targetContext, other, text) == null)
+            check(store.read(targetContext, key, audio) == null)
+            prefs.edit().putInt("$key:$audio", 7).apply()
+            check(store.read(targetContext, key, audio) == null)
+            check(store.decode("invalid") == null)
+        } finally {
+            prefs.edit().remove("$key:$audio").remove("$key:$text").apply()
+        }
     }
 
     private fun play(mode: String) = FixtureServer(context.assets).use { http ->
@@ -214,8 +247,9 @@ class PlaybackTest : Instrumentation() {
                     }
                 }
                 else -> {
-                    waitEvent("confirmed")
-                    runOnMainSync { check(player().currentPosition > 0 && player().videoSize.width > 0) }
+                    val frameOnly = inspectFirstFrame && mode.startsWith("dual")
+                    waitEvent(if (frameOnly) "frame" else "confirmed")
+                    runOnMainSync { check((frameOnly || player().currentPosition > 0) && player().videoSize.width > 0) }
                     if (mode.startsWith("dual")) runOnMainSync {
                         val groups = player().currentTracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
                         val tracks = groups.flatMap { group ->
@@ -226,8 +260,9 @@ class PlaybackTest : Instrumentation() {
                         check(tracks.map { it.first }.toSet().containsAll(listOf("en", "it"))) { "inventory=$tracks" }
                         val expected = if (BuildConfig.FLAVOR == "kidflix") "en" else "it"
                         check(tracks.single { it.second }.first == expected) { "selected=$tracks" }
+                        events.add("selected-$expected" to SystemClock.elapsedRealtime())
                     }
-                    check(count("frame") >= 1 && count("confirmed") == 1)
+                    check(count("frame") >= 1 && (frameOnly || count("confirmed") == 1))
                 }
             }
         } finally {
