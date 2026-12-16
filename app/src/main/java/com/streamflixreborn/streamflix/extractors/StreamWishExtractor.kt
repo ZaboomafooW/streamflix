@@ -139,7 +139,9 @@ open class StreamWishExtractor : Extractor() {
             StreamWishPlaylist.find(scripts) ?: throw Exception("Can't retrieve stream playlist")
         }
         val script = match.first
-        val finalSource = java.net.URI(redirectedUrl).resolve(match.second).toString()
+        val sources = StreamWishPlaylist.sources(script, match.second, redirectedUrl)
+        val finalSource = sources.firstOrNull()
+            ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
         if (readRenderedPlayer) android.util.Log.d("ServerAvailability",
             if (rendered != null) "2Embed: rendered playlist found" else "2Embed: static playlist found")
 
@@ -150,11 +152,8 @@ open class StreamWishExtractor : Extractor() {
                     ?: ""
             )
                 .filter { it.groupValues[3] == "captions" }
-                .map {
-                    Video.Subtitle(
-                        label = it.groupValues[2],
-                        file = it.groupValues[1],
-                    )
+                .mapNotNull {
+                    com.streamflixreborn.streamflix.utils.remoteSubtitle(redirectedUrl, it.groupValues[2], it.groupValues[1])
                 }
                 .toList()
 
@@ -171,7 +170,7 @@ open class StreamWishExtractor : Extractor() {
             ),
         )
 
-        return video
+        return video.copy(alternateSources = sources.drop(1).map { video.copy(source = it) })
     }
 
     @SuppressLint("SetJavaScriptEnabled")

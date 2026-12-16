@@ -78,7 +78,10 @@ class VidsrcToExtractor : Extractor() {
         } catch (_: Exception) {
             emptyList()
         }
-        return video.copy(subtitles = com.streamflixreborn.streamflix.utils.mergeSubtitles(video.subtitles, parentSubtitles))
+        fun withCaptions(source: Video) = source.copy(
+            subtitles = com.streamflixreborn.streamflix.utils.mergeSubtitles(source.subtitles, parentSubtitles)
+        )
+        return withCaptions(video).copy(alternateSources = video.alternateSources.map(::withCaptions))
     }
 
     private fun decryptUrl(key: String, encUrl: String): String {

@@ -2,7 +2,7 @@ package com.streamflixreborn.streamflix.extractors
 
 import android.text.Html
 import android.util.Base64
-import androidx.core.net.toUri
+import com.streamflixreborn.streamflix.utils.remoteSubtitle
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.DnsResolver
@@ -14,6 +14,11 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Url
 import java.util.concurrent.TimeUnit
+
+internal fun vidSrcAlternatives(value: String): List<String> =
+    value.splitToSequence(" or ").map { it.trim().replace(Regex("\\{[a-z]\\d+\\}"), "quibblezoomfable.com") }
+        .filter { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
+        .distinct().take(8).toList()
 
 class VidsrcNetExtractor : Extractor() {
 
@@ -75,10 +80,8 @@ class VidsrcNetExtractor : Extractor() {
         if (decryptedData.isNullOrBlank())
             throw Exception("Can't retrieve file")
 
-        val streamUrl = decryptedData.split(" or ")
-            .firstOrNull()
-            ?.replace(Regex("\\{[a-z]\\d+\\}"), "quibblezoomfable.com")
-            ?: throw Exception("No stream found after decryption")
+        val streams = vidSrcAlternatives(decryptedData)
+        if (streams.isEmpty()) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
 
         /* Now try to extract subtitles */
         val regex = Regex(
@@ -88,8 +91,6 @@ class VidsrcNetExtractor : Extractor() {
 
         val subtitlesRaw = regex.find(script)?.groupValues?.get(1)?:""
         val subtitles = if (subtitlesRaw.isNotBlank()) {
-            val base = iframedoc.toUri()
-            val baseUrl = "${base.scheme}://${base.host}"
 
             /* Subtitles are selected based on the provider's language, except when the language is English */
             val preferredSubtitle =
@@ -105,26 +106,17 @@ class VidsrcNetExtractor : Extractor() {
                     val language = item.substringAfter("[")
                         .substringBefore("]")
                     val url = item.substringAfter("]")
-                    if (!url.startsWith("/")) return@mapNotNull null
-                    Video.Subtitle(
-                        label = Html.fromHtml(language).toString(),
-                        file = "${baseUrl}/${url}",
-                        default = if (alreadySet == false && preferredSubtitle.isNotEmpty() && language.contains(
-                                preferredSubtitle, ignoreCase = true
-                                    )) {
-                                        alreadySet = true
-                                        true
-                                    } else false
-                    )
+                    if ("]" !in item) return@mapNotNull null
+                    val caption = remoteSubtitle(iframedoc, Html.fromHtml(language).toString(), url)
+                        ?: return@mapNotNull null
+                    if (!alreadySet && preferredSubtitle.isNotEmpty() && language.contains(preferredSubtitle, true)) {
+                        alreadySet = true
+                        caption.copy(default = true)
+                    } else caption
                 }
         } else emptyList()
-        return Video(
-            source = streamUrl,
-            subtitles = subtitles,
-            headers = mapOf(
-                "Referer" to iframedoc
-            ),
-        )
+        val media = streams.map { Video(it, subtitles, mapOf("Referer" to iframedoc)) }
+        return media.first().copy(alternateSources = media.drop(1))
     }
 
     private fun decrypt(id: String, encrypted: String): String {

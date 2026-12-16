@@ -89,18 +89,11 @@ class VidzeeExtractor : Extractor() {
             }.distinct()
             if (urls.isEmpty()) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
 
-            val tracks = json.optJSONArray("tracks")
-            val subtitles = mutableListOf<Video.Subtitle>()
-            if (tracks != null) {
-                for (i in 0 until tracks.length()) {
-                    val track = tracks.getJSONObject(i)
-                    val subUrl = track.optString("url")
-                    if (subUrl.isNotEmpty()) {
-                        subtitles.add(Video.Subtitle(
-                            label = track.optString("lang", "Unknown"),
-                            file = subUrl
-                        ))
-                    }
+            val subtitles = json.optJSONArray("tracks").let { tracks ->
+                (0 until (tracks?.length() ?: 0)).mapNotNull { index ->
+                    val track = tracks?.optJSONObject(index) ?: return@mapNotNull null
+                    val path = track.opt("url") as? String ?: return@mapNotNull null
+                    com.streamflixreborn.streamflix.utils.remoteSubtitle(link, track.opt("lang") as? String, path)
                 }
             }
 

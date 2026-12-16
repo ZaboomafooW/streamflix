@@ -787,7 +787,7 @@ class TmdbProvider(override val language: String) : Provider {
         when (lang) {
             "it" -> {
                 // Se la lingua è italiano, includiamo solo i server noti per l'italiano.
-                servers.add(VixSrcExtractor().server(videoType))
+                servers.add(VixSrcExtractor().server(videoType, language))
             }
             "de" -> {
                 // Solo server tedeschi
@@ -836,7 +836,7 @@ class TmdbProvider(override val language: String) : Provider {
             }
             else -> {
                 if (lang == "en") {
-                    servers.add(VixSrcExtractor().server(videoType))
+                    servers.add(VixSrcExtractor().server(videoType, language))
                     servers.add(VidsrcNetExtractor().server(videoType))
 
                     suspend fun discover(name: String, lookup: suspend () -> List<Video.Server>): List<Video.Server> {
@@ -887,7 +887,7 @@ class TmdbProvider(override val language: String) : Provider {
                 } else {
                     // Preserve the existing global fallback set for non-English TMDb languages.
                     servers.addAll(listOf(
-                        VixSrcExtractor().server(videoType),
+                        VixSrcExtractor().server(videoType, language),
                         TwoEmbedExtractor().server(videoType),
                         VidsrcNetExtractor().server(videoType),
                         VidLinkExtractor().server(videoType),

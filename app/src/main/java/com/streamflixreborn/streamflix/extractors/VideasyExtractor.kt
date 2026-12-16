@@ -106,20 +106,11 @@ class VideasyExtractor : Extractor() {
         // 4. Parse result (JSON string containing sources)
         val resultJson = JSONObject(result)
         val sources = resultJson.optJSONArray("sources")
-        val subtitles = mutableListOf<Video.Subtitle>()
-        
-        val tracks = resultJson.optJSONArray("subtitles")
-        if (tracks != null) {
-            for (i in 0 until tracks.length()) {
-                val track = tracks.getJSONObject(i)
-                val label = track.optString("lang", "Unknown")
-                val url = track.optString("url")
-                if (url.isNotEmpty()) {
-                    subtitles.add(Video.Subtitle(
-                        label = label,
-                        file = url
-                    ))
-                }
+        val subtitles = resultJson.optJSONArray("subtitles").let { tracks ->
+            (0 until (tracks?.length() ?: 0)).mapNotNull { index ->
+                val track = tracks?.optJSONObject(index) ?: return@mapNotNull null
+                val path = track.opt("url") as? String ?: return@mapNotNull null
+                com.streamflixreborn.streamflix.utils.remoteSubtitle(link, track.opt("lang") as? String, path)
             }
         }
 

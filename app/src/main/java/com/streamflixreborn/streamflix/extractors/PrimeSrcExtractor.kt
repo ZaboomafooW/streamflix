@@ -22,22 +22,7 @@ class PrimeSrcExtractor : Extractor() {
             val service = Service.build(mainUrl)
             val serversResponse = service.getServers(apiUrl)
 
-            // Track server name counts to number duplicates
-            val nameCount = mutableMapOf<String, Int>()
-
-            serversResponse.servers.filter { it.name.isNotBlank() && it.key.isNotBlank() }.map { server ->
-                val count = nameCount.getOrDefault(server.name, 0) + 1
-                nameCount[server.name] = count
-
-                val suffix = if (count > 1) " $count" else ""
-                val displayName = "${server.name}$suffix (PrimeSrc)"
-
-                Video.Server(
-                    id = "${server.name}-${server.key} (PrimeSrc)",
-                    name = displayName,
-                    src = com.streamflixreborn.streamflix.utils.encodedQueryUrl("$mainUrl/api/v1/l", "key" to server.key)
-                )
-            }
+            serversResponse.candidates(mainUrl)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -54,6 +39,8 @@ class PrimeSrcExtractor : Extractor() {
         val service = Service.build(mainUrl)
 
         val videoLink = service.getLink(link).link
+            ?.takeIf { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
+            ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
 
         return Extractor.extract(videoLink)
     }
@@ -78,16 +65,24 @@ class PrimeSrcExtractor : Extractor() {
         suspend fun getLink(@Url url: String): LinkResponse
     }
 
-    data class ServersResponse(
-        val servers: List<Server>
-    )
+    data class ServersResponse(val servers: List<Server?>?) {
+        fun candidates(origin: String): List<Video.Server> {
+            val rows = servers ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+            val counts = mutableMapOf<String, Int>()
+            val valid = rows.mapNotNull { row ->
+                val name = row?.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val key = row.key?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val count = counts.getOrDefault(name, 0) + 1
+                counts[name] = count
+                val suffix = if (count > 1) " $count" else ""
+                Video.Server("$name-$key (PrimeSrc)", "$name$suffix (PrimeSrc)",
+                    com.streamflixreborn.streamflix.utils.encodedQueryUrl("$origin/api/v1/l", "key" to key))
+            }
+            if (rows.isNotEmpty() && valid.isEmpty()) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+            return valid
+        }
+    }
 
-    data class Server(
-        val name: String,
-        val key: String
-    )
-
-    data class LinkResponse(
-        val link: String
-    )
+    data class Server(val name: String?, val key: String?)
+    data class LinkResponse(val link: String?)
 }

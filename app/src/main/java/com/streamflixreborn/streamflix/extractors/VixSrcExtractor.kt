@@ -21,33 +21,46 @@ import okhttp3.Request
 import com.streamflixreborn.streamflix.utils.UserPreferences
 import java.util.concurrent.TimeUnit
 
+internal fun vixLanguage(url: okhttp3.HttpUrl, fallback: () -> String): String {
+    val values = url.queryParameterValues("lang")
+    if (values.isEmpty()) return com.streamflixreborn.streamflix.utils.languageCode(fallback()).ifBlank { "en" }
+    return values.singleOrNull()?.takeIf {
+        it.matches(Regex("[A-Za-z]{2,3}([-_][A-Za-z0-9]{1,8})*")) &&
+            com.streamflixreborn.streamflix.utils.languageCode(it).isNotBlank()
+    } ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+}
+
 class VixSrcExtractor : Extractor() {
 
     override val name = "VixSrc"
     override val mainUrl = "https://vixsrc.to"
 
-    fun server(videoType: Video.Type): Video.Server {
+    fun server(videoType: Video.Type, language: String = "en"): Video.Server {
+        val requestedLanguage = com.streamflixreborn.streamflix.utils.languageCode(language).ifBlank { "en" }
         return Video.Server(
             id = name,
             name = name,
-            src = when (videoType) {
+            src = (when (videoType) {
                 is Video.Type.Episode -> "$mainUrl/api/tv/${videoType.tvShow.id}/${videoType.season.number}/${videoType.number}"
                 is Video.Type.Movie -> "$mainUrl/api/movie/${videoType.id}"
-            },
+            }) + "?lang=$requestedLanguage",
         )
     }
 
     override suspend fun extract(link: String): Video {
-        val providerLang = UserPreferences.currentProvider?.language ?: "en"
-        val acceptLanguage = if (providerLang.substringBefore("-").equals("en", true)) "en-US,en;q=0.9"
-            else "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7"
-        val service = VixSrcExtractorService.build(mainUrl, acceptLanguage)
-        
         val base = requireNotNull(mainUrl.toHttpUrlOrNull())
         val requested = com.streamflixreborn.streamflix.utils.sameHttpsOrigin(base, link)
+        // The initiating TMDb request owns the language, even during background discovery.
+        val providerLang = vixLanguage(requested) { UserPreferences.currentProvider?.language ?: "en" }
+        val acceptLanguage = when (com.streamflixreborn.streamflix.utils.languageCode(providerLang)) {
+            "en" -> "en-US,en;q=0.9"
+            "it" -> "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7"
+            else -> "$providerLang,en;q=0.7"
+        }
+        val service = VixSrcExtractorService.build(mainUrl, acceptLanguage)
+
         val path = requested.encodedPath.trimStart('/')
         val apiBuilder = requested.newBuilder().encodedPath(if (path.startsWith("api/")) "/$path" else "/api/$path")
-        if (requested.queryParameterValues("lang").size > 1) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
         if (requested.queryParameter("lang") == null) apiBuilder.addQueryParameter("lang", providerLang)
         val apiUrl = apiBuilder.build()
         val apiPath = apiUrl.encodedPath.trimStart('/') + (apiUrl.encodedQuery?.let { "?$it" } ?: "")
