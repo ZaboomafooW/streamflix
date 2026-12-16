@@ -143,6 +143,7 @@ object ServerAvailability {
                 if (state.servers.none { it === server }) state
                 else state.copy(playbackFailed = true, servers = state.servers.filterNot { it === server }, publication = state.publication + 1)
             }
+            session.demand.changed()
         }
         // Retain incomplete coverage metadata even when the failed target was the last candidate.
         cache.entries.removeAll { it.value.result.value.let { result -> result.servers.isEmpty() && !result.fallbackSkipped } }
@@ -260,11 +261,14 @@ object ServerAvailability {
         }
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             discoverySlots.measure(request, 0, "session") {
-                var attempted = false
                 try {
                     val seen = mutableSetOf<String>()
-                    val deferredProviders = java.util.Collections.newSetFromMap(
-                        java.util.concurrent.ConcurrentHashMap<Provider, Boolean>())
+                    val deferredProviders = mutableSetOf<Provider>()
+                    fun defer(owner: Provider) {
+                        synchronized(deferredProviders) { deferredProviders.add(owner) }
+                        demand.changed()
+                    }
+                    val skippedAgain = java.util.concurrent.atomic.AtomicBoolean()
                     fun markSkipped() {
                         result.update { if (it.finished) it else it.copy(fallbackSkipped = true) }
                     }
@@ -283,10 +287,11 @@ object ServerAvailability {
                                 key.season?.toString().orEmpty(), key.episode?.toString().orEmpty(), affinity,
                                 server.id, server.src, server.video?.presentationIdentity().orEmpty(),
                                 if (server.src.isBlank()) server.name else "")
-                            if (!seen.add(descriptor)) return@forEach
-                            val index = seen.size
+                            val index = synchronized(seen) {
+                                if (!seen.add(descriptor)) return@forEach
+                                seen.size
+                            }
                             if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
-                            attempted = true
                             launch {
                                 val video = slots.measure(request, index, "resolution") {
                                     try {
@@ -351,61 +356,64 @@ object ServerAvailability {
                         }
                     }
                     coroutineScope {
-                        channelFlow<Pair<Provider, List<Video.Server>>> {
-                            if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
-                                launch {
-                                    MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
-                                        { record(0, "fallback", it) },
-                                        skipped = ::markSkipped, deferred = { deferredProviders.add(it) }
-                                    ) { owner, matches ->
-                                        send(owner to matches)
-                                    }
+                        // A slow primary request must not hold back never-started lookups
+                        // after failure or a lease change. Claim each deferred owner once.
+                        launch {
+                            demand.watchCoverage {
+                                if (result.value.finished || !demand.needs(result.value.servers)) return@watchCoverage
+                                val pending = synchronized(deferredProviders) {
+                                    deferredProviders.toSet().also { deferredProviders.clear() }
                                 }
+                                if (pending.isEmpty()) return@watchCoverage
+                                MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
+                                    { record(0, "fallback", it) }, skipped = { skippedAgain.set(true); markSkipped() },
+                                    retryOnly = pending
+                                ) { owner, matches -> processBatch(owner, matches) }
                             }
-                            // A primary lookup failure must not cancel fallback discovery or validation
-                            // of an already published batch.
-                            try {
-                                val enumStart = System.nanoTime()
-                                val candidates = withTimeoutOrNull(60_000L) {
-                                    if (provider is TmdbProvider) {
-                                        provider.discoverServers(id, videoType, { record(0, "discovery", it) }) { send(provider to it) }
-                                    } else provider.getServers(id, videoType)
-                                } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
-                                timings?.invoke(Timing(request, 0, "enumeration", 0, (System.nanoTime() - enumStart) / 1000))
-                                send(provider to candidates)
-                            } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (error: Exception) {
-                                if (provider !is TmdbProvider || com.streamflixreborn.streamflix.BuildConfig.FLAVOR != "kidflix") throw error
-                                record(0, "discovery", error)
-                                result.update { if (it.finished) it else it.copy(error = error) }
-                            }
-                        }.collect { (owner, candidates) ->
-                            processBatch(owner, candidates)
                         }
-                    }
-                    // A qualified target may have failed or a different lease may have
-                    // joined while the primary/validation work was still running.
-                    // Reopen only deferred lookups once, inside the original session timer.
-                    val pending = deferredProviders.toSet()
-                    if (pending.isNotEmpty() && !result.value.finished && demand.needs(result.value.servers)) {
-                        deferredProviders.clear()
-                        result.update { if (it.finished) it else it.copy(fallbackSkipped = false) }
                         coroutineScope {
                             channelFlow<Pair<Provider, List<Video.Server>>> {
-                                MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
-                                    { record(0, "fallback", it) }, skipped = ::markSkipped,
-                                    retryOnly = pending, deferred = { deferredProviders.add(it) }
-                                ) { owner, matches -> send(owner to matches) }
-                            }.collect { (owner, candidates) -> processBatch(owner, candidates) }
+                                if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
+                                    launch {
+                                        MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
+                                            { record(0, "fallback", it) },
+                                            skipped = ::markSkipped, deferred = ::defer
+                                        ) { owner, matches ->
+                                            send(owner to matches)
+                                        }
+                                    }
+                                }
+                                // A primary lookup failure must not cancel fallback discovery or validation
+                                // of an already published batch.
+                                try {
+                                    val enumStart = System.nanoTime()
+                                    val candidates = withTimeoutOrNull(60_000L) {
+                                        if (provider is TmdbProvider) {
+                                            provider.discoverServers(id, videoType, { record(0, "discovery", it) }) { send(provider to it) }
+                                        } else provider.getServers(id, videoType)
+                                    } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
+                                    timings?.invoke(Timing(request, 0, "enumeration", 0, (System.nanoTime() - enumStart) / 1000))
+                                    send(provider to candidates)
+                                } catch (cancel: CancellationException) {
+                                    throw cancel
+                                } catch (error: Exception) {
+                                    if (provider !is TmdbProvider || com.streamflixreborn.streamflix.BuildConfig.FLAVOR != "kidflix") throw error
+                                    record(0, "discovery", error)
+                                    result.update { if (it.finished) it else it.copy(error = error) }
+                                }
+                            }.collect { (owner, candidates) ->
+                                processBatch(owner, candidates)
+                            }
                         }
+                        demand.finishCoverage()
                     }
                     result.update { state ->
                         if (state.finished) state else state.copy(
                             finished = true,
+                            fallbackSkipped = deferredProviders.isNotEmpty() || skippedAgain.get(),
                             error = when {
                                 state.servers.isNotEmpty() -> null
-                                attempted -> java.io.IOException("All playback candidates failed")
+                                seen.isNotEmpty() -> java.io.IOException("All playback candidates failed")
                                 else -> state.error
                             }
                         )

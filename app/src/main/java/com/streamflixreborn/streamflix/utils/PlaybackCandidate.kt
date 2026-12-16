@@ -108,14 +108,29 @@ internal class PreferredAudioDemand(private val speculativeIntent: TrackIntent?)
     private data class Target(val intent: TrackIntent?, val eligible: (Video.Server) -> Boolean)
     private val targets = mutableMapOf<Long, Target>()
     private var leased = false
+    private val changes = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    fun changed() { changes.trySend(Unit) }
+
+    // One consumer per session. The final signal covers target expiry while primary
+    // lookups were active. Closing drains the pending signal without a polling job.
+    fun finishCoverage() {
+        changed()
+        changes.close()
+    }
+
+    suspend fun watchCoverage(check: suspend () -> Unit) {
+        for (signal in changes) check()
+    }
 
     @Synchronized fun add(id: Long, intent: TrackIntent?, eligible: (Video.Server) -> Boolean = { true }) {
         leased = true
         targets[id] = Target(intent, eligible)
+        changed()
     }
 
     @Synchronized fun update(id: Long, intent: TrackIntent?) {
-        targets[id]?.let { targets[id] = it.copy(intent = intent) }
+        targets[id]?.let { targets[id] = it.copy(intent = intent); changed() }
     }
 
     @Synchronized fun remove(id: Long) { targets.remove(id) }
