@@ -1,124 +1,107 @@
 package com.streamflixreborn.streamflix.extractors
 
-import android.text.Html
 import android.util.Base64
-import com.streamflixreborn.streamflix.utils.remoteSubtitle
-import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
+import com.streamflixreborn.streamflix.extractors.PlayerMetadata.stage
 import com.streamflixreborn.streamflix.models.Video
-import com.streamflixreborn.streamflix.utils.DnsResolver
-import com.streamflixreborn.streamflix.utils.UserPreferences
-import okhttp3.OkHttpClient
+import com.streamflixreborn.streamflix.utils.*
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import retrofit2.Retrofit
-import retrofit2.http.GET
-import retrofit2.http.Header
-import retrofit2.http.Url
-import java.util.concurrent.TimeUnit
+import org.jsoup.parser.Parser
 
 internal fun vidSrcAlternatives(value: String): List<String> =
     value.splitToSequence(" or ").map { it.trim().replace(Regex("\\{[a-z]\\d+\\}"), "quibblezoomfable.com") }
-        .filter { com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(it) }
-        .distinct().take(8).toList()
+        .filter(::validRemoteMediaUrl).distinct().take(8).toList()
+
+internal suspend fun vidFrame(page: HttpUrl, document: Document, get: suspend (HttpUrl) -> String): HttpUrl {
+    val frame = document.select("iframe#player_iframe").singleOrNull() ?: throw UnsupportedProviderResponse()
+    val api = frame.attr("data-api").trim()
+    val src = if (api.isEmpty()) frame.attr("src") else {
+        val endpoint = sameHttpsOrigin(page, api)
+        PlayerMetadata.source(get(endpoint))
+    }
+    return page.mediaReference(src)?.toHttpUrl() ?: throw UnsupportedProviderResponse()
+}
 
 class VidsrcNetExtractor : Extractor() {
-
     override val name = "Vidsrc.net"
     override val mainUrl = "https://vidsrc.sh"
     override val aliasUrls = listOf("https://vidsrc-embed.ru", "https://vsembed.ru")
 
     fun server(videoType: Video.Type): Video.Server {
-        return Video.Server(
-            id = name,
-            name = name,
-            src = when (videoType) {
-                is Video.Type.Episode -> "$mainUrl/embed/tv?tmdb=${videoType.tvShow.id}&season=${videoType.season.number}&episode=${videoType.number}"
-                is Video.Type.Movie -> "$mainUrl/embed/movie?tmdb=${videoType.id}"
-            },
-        )
+        val link = when (videoType) {
+            is Video.Type.Movie -> encodedQueryUrl("$mainUrl/embed/movie", "tmdb" to videoType.id)
+            is Video.Type.Episode -> encodedQueryUrl("$mainUrl/embed/tv",
+                "tmdb" to videoType.tvShow.id, "season" to videoType.season.number.toString(),
+                "episode" to videoType.number.toString())
+        }
+        return Video.Server(id = name, name = name, src = link)
     }
 
     override suspend fun extract(link: String): Video {
-        val service = Service.build(mainUrl)
+        val entry = link.toHttpUrl()
+        if (!validRemoteMediaUrl(link) || entry.port != 443 ||
+            (aliasUrls + mainUrl).none { it.toHttpUrl().host == entry.host.removePrefix("www.") })
+            throw UnsupportedProviderResponse()
+        val page = stage("VidSrc embed") { PlayerMetadata.get(entry, emptyMap()) }
+        val doc = Jsoup.parse(page.text, page.url.toString())
+        val headers = mapOf("Referer" to page.url.toString())
+        if (doc.selectFirst("iframe#player_iframe") == null)
+            htmlMedia(doc, page.url.toString())?.let { return it }
 
-        val frame = service.get(link).apply { setBaseUri(link) }.selectFirst("iframe#player_iframe")
-            ?: throw IllegalStateException("VidSrc player frame is missing")
-        val api = frame.absUrl("data-api")
-        val iframedoc = if (api.isNotBlank() && com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(api) && java.net.URI(api).rawAuthority == java.net.URI(link).rawAuthority) {
-            val src = org.json.JSONObject(service.get(api, link).text()).getString("src")
-            java.net.URI(link).resolve(src).toString()
-        } else frame.absUrl("src")
-        require(com.streamflixreborn.streamflix.utils.validRemoteMediaUrl(iframedoc)) { "VidSrc player URL is unavailable" }
-        val doc = service.get(iframedoc, link).apply { setBaseUri(iframedoc) }
-        com.streamflixreborn.streamflix.utils.htmlMedia(doc, iframedoc)?.let { return it }
-        val prorcp = Regex("src: '(/prorcp/.*?)'")
-            .find(doc.toString())?.groupValues?.get(1)
-            ?.let { iframedoc.substringBefore("/rcp") + it }
-            ?: throw Exception("Can't retrieve prorcp")
-
-        val script = service.get(
-            prorcp,
-            referer = iframedoc
-        ).toString()
-
-        val playerId = Regex("Playerjs.*file: ([a-zA-Z0-9]*?) ,")
-            .find(script)?.groupValues?.get(1)
-            ?: "";
-
-        val decryptedData =
-            if (playerId.isNotBlank()) {
-                val encryptedSource =
-                    Regex("""<div id="$playerId" style="display:none;">\s*(.*?)\s*</div>""")
-                        .find(script)?.groupValues?.get(1)
-                        ?: throw Exception("Can't retrieve encrypted source")
-
-                decrypt(playerId, encryptedSource)
-            } else {
-                Regex("""Playerjs.*file: "([^"]*?)" ,""")
-                    .find(script)?.groupValues?.get(1)
+        val frame = stage("VidSrc frame") {
+            vidFrame(page.url, doc) { api ->
+                stage("VidSrc API") { PlayerMetadata.get(api, headers).text }
             }
-
-        if (decryptedData.isNullOrBlank())
-            throw Exception("Can't retrieve file")
-
-        val streams = vidSrcAlternatives(decryptedData)
-        if (streams.isEmpty()) throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
-
-        /* Now try to extract subtitles */
-        val regex = Regex(
-                """default_subtitles\s*=\s*["']([^"']+)["']""",
-                RegexOption.DOT_MATCHES_ALL
-        )
-
-        val subtitlesRaw = regex.find(script)?.groupValues?.get(1)?:""
-        val subtitles = if (subtitlesRaw.isNotBlank()) {
-
-            /* Subtitles are selected based on the provider's language, except when the language is English */
-            val preferredSubtitle =
-                if (subtitlesRaw.isNotEmpty() &&
-                    !UserPreferences.providerLanguage.isNullOrEmpty() && UserPreferences.providerLanguage != "en")
-                        UserPreferences.providerLanguage.orEmpty()
-                else ""
-
-            var alreadySet = false
-            @Suppress("DEPRECATION")
-            subtitlesRaw.split(",")
-                .mapNotNull { item ->
-                    val language = item.substringAfter("[")
-                        .substringBefore("]")
-                    val url = item.substringAfter("]")
-                    if ("]" !in item) return@mapNotNull null
-                    val caption = remoteSubtitle(iframedoc, Html.fromHtml(language).toString(), url)
-                        ?: return@mapNotNull null
-                    if (!alreadySet && preferredSubtitle.isNotEmpty() && language.contains(preferredSubtitle, true)) {
-                        alreadySet = true
-                        caption.copy(default = true)
-                    } else caption
-                }
-        } else emptyList()
-        val media = streams.map { Video(it, subtitles, mapOf("Referer" to iframedoc)) }
-        return media.first().copy(alternateSources = media.drop(1))
+        }
+        mediaPathMime(frame.toString())?.let { return Video(frame.toString(), headers = headers, type = it) }
+        val player = stage("VidSrc player") { PlayerMetadata.get(frame, headers) }
+        val playerDoc = Jsoup.parse(player.text, player.url.toString())
+        htmlMedia(playerDoc, player.url.toString())?.let { return it }
+        val nested = Regex("""\bsrc\s*:\s*['"](/prorcp/[^'"]+)['"]""")
+            .findAll(player.text).map { it.groupValues[1] }.distinct().take(2).toList()
+        val data = when (nested.size) {
+            0 -> player
+            1 -> stage("VidSrc nested player") {
+                PlayerMetadata.get(sameHttpsOrigin(player.url, nested.single()),
+                    mapOf("Referer" to player.url.toString()))
+            }
+            else -> throw UnsupportedProviderResponse()
+        }
+        if (data !== player) htmlMedia(Jsoup.parse(data.text), data.url.toString())?.let { return it }
+        return stage("VidSrc PlayerJS") { playerJs(data.text, player.url.toString(), UserPreferences.providerLanguage) }
     }
 
+    internal fun playerJs(body: String, referer: String, language: String? = null): Video {
+        val file = Regex("""\bPlayerjs\s*\(\s*\{[^}]*?\bfile\s*:\s*(?:["']([^"']+)["']|([a-zA-Z0-9]+))""")
+            .findAll(body).singleOrNull() ?: throw UnsupportedProviderResponse()
+        val raw = file.groupValues[1].ifBlank {
+            val id = file.groupValues[2]
+            val payload = Jsoup.parse(body).select("div#$id").singleOrNull()?.text()
+                ?: throw UnsupportedProviderResponse()
+            decrypt(id, payload)
+        }
+        val tracks = Regex("""\bdefault_subtitles\s*=\s*["']([^"']+)["']""")
+            .find(body)?.groupValues?.get(1).orEmpty()
+        val captions = tracks.split(',').mapNotNull { item ->
+            if ('[' !in item || ']' !in item) return@mapNotNull null
+            val label = Parser.unescapeEntities(item.substringAfter('[').substringBefore(']'), false)
+            remoteSubtitle(referer, label, item.substringAfter(']').trim())
+        }
+        val preferred = language?.takeUnless { it.isBlank() || it == "en" }
+        val index = if (preferred == null) -1 else captions.indexOfFirst { it.label.contains(preferred, true) }
+        val subtitles = captions.mapIndexed { i, caption ->
+            if (i == index) caption.copy(default = true) else caption
+        }
+        val choices = vidSrcAlternatives(raw.replace("\\/", "/")).map {
+            Video(it, subtitles, mapOf("Referer" to referer), mediaPathMime(it))
+        }
+        return choices.firstOrNull()?.copy(alternateSources = choices.drop(1))
+            ?: throw UnsupportedProviderResponse()
+    }
+
+    // Preserve the existing legacy payload codecs for older PlayerJS responses.
     private fun decrypt(id: String, encrypted: String): String {
         return when (id) {
             "NdonQLf1Tzyx7bMG" -> NdonQLf1Tzyx7bMG(encrypted)
@@ -260,36 +243,5 @@ class VidsrcNetExtractor : Extractor() {
             e += (ch.code - f).toChar()
         }
         return e
-    }
-
-
-
-    private interface Service {
-
-        companion object {
-            private val client = OkHttpClient.Builder()
-                .followRedirects(false)
-                .callTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .dns(DnsResolver.doh)
-                .build()
-
-            fun build(baseUrl: String): Service {
-                val retrofit = Retrofit.Builder()
-                    .baseUrl(baseUrl)
-                    .addConverterFactory(JsoupConverterFactory.create())
-                    .client(client)
-                    .build()
-
-                return retrofit.create(Service::class.java)
-            }
-        }
-
-        @GET
-        suspend fun get(
-            @Url url: String,
-            @Header("referer") referer: String = ""
-        ): Document
     }
 }
