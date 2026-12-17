@@ -38,7 +38,9 @@ class VidsrcToExtractor : Extractor() {
     override suspend fun extract(link: String): Video {
         val service = Service.build(mainUrl)
 
-        val mediaId = uniqueMediaId(service.get(link))
+        val document = service.get(link)
+        vidSrcPlayerFrame(link, document)?.let { return VidsrcNetExtractor().extract(it) }
+        val mediaId = uniqueMediaId(document)
 
         val keys = service.getKeys(key)
 
@@ -206,3 +208,20 @@ internal fun uniqueMediaId(document: org.jsoup.nodes.Document): String =
     document.select("ul.episodes li a").map { it.attr("data-id").trim() }.distinct()
         .singleOrNull()?.takeIf { it.isNotEmpty() }
         ?: throw com.streamflixreborn.streamflix.utils.UnsupportedProviderResponse()
+
+// Publisher examples now wrap a VidSrc player. Never pass an arbitrary iframe
+// or a different title to the downstream adapter. Keep legacy episode pages intact.
+internal fun vidSrcPlayerFrame(link: String, document: org.jsoup.nodes.Document): String? {
+    if (document.selectFirst("ul.episodes li a") != null) return null
+    val src = document.select("iframe").singleOrNull()?.attr("src")?.trim() ?: return null
+    val movie = Regex("""https://vidsrc\.to/embed/movie/([0-9]+)""").matchEntire(link)
+    val expected = if (movie != null) {
+        "https://vidsrc.sh/embed/movie/${movie.groupValues[1]}/"
+    } else {
+        val match = Regex("""https://vidsrc\.to/embed/tv/([0-9]+)/([0-9]+)/([0-9]+)""")
+            .matchEntire(link) ?: return null
+        val (series, season, episode) = match.destructured
+        "https://vidsrc.sh/embed/tv/$series/$season-$episode"
+    }
+    return expected.takeIf { it == src }
+}
