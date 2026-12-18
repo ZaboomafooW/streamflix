@@ -447,6 +447,26 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         }
     }
 
+    private val historyPreferences by lazy { context.getSharedPreferences("kidflix_history_dismissals", Context.MODE_PRIVATE) }
+    private val historyDismissals = KidHistoryDismissals(
+        read = { historyPreferences.all },
+        write = { key, title ->
+            val edit = historyPreferences.edit()
+            if (title == null) edit.remove(key) else edit.putString(key, title)
+            edit.apply()
+        }
+    )
+    @Volatile private var historyMembership: Map<KidHistoryRow, Set<String>> = emptyMap()
+
+    fun dismissHistoryTitle(title: KidTitle, row: KidHistoryRow) =
+        historyDismissals.dismiss(row, title.key, title.name)
+
+    fun restoreHistoryTitle(key: String, row: KidHistoryRow) = historyDismissals.restore(row, key)
+
+    fun dismissedHistoryTitles(row: KidHistoryRow): Map<String, String> = historyDismissals.dismissed(row)
+
+    fun historyRowsForTitle(key: String): Set<KidHistoryRow> = historyDismissals.rowsFor(key, historyMembership)
+
     private val airedEpisodes get() = context.getSharedPreferences("kidflix_last_aired", Context.MODE_PRIVATE)
 
     private fun rememberLastAired(id: String, episodeId: Int) {
@@ -486,7 +506,12 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         }
         val visible = watching.sortedByDescending { it.second }.map { it.first }.filterNot { hidden.contains(it.key) }
         val repeats = sorted(completed.filterNot { hidden.contains(it.key) }, "Featured")
-        return visible to repeats
+        historyMembership = mapOf(
+            KidHistoryRow.CONTINUE_WATCHING to visible.mapTo(mutableSetOf(), KidTitle::key),
+            KidHistoryRow.WATCH_AGAIN to repeats.mapTo(mutableSetOf(), KidTitle::key)
+        )
+        return historyDismissals.visible(KidHistoryRow.CONTINUE_WATCHING, visible, KidTitle::key) to
+            historyDismissals.visible(KidHistoryRow.WATCH_AGAIN, repeats, KidTitle::key)
     }
     fun select(title: KidTitle): Boolean {
         if (!isVisible(title)) return false

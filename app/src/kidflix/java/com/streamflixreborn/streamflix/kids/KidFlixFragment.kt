@@ -6,6 +6,8 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.core.view.doOnNextLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -152,7 +154,9 @@ class KidFlixFragment : Fragment() {
     private val sections = mutableMapOf<Destination, SectionView>()
     private var sectionPages: KidFlixViewModel.BrowsePages? = null
     private var catalogNavigation: Job? = null
+    private var titleMenuFocus: TitleMenuFocus? = null
     private fun navigate(entry: Destination) {
+        titleMenuFocus = null
         val previous = model.destination
         if (!model.canGoBack && !detailOpen && previous == entry && model.pages != null && !model.hasNewCatalog()) {
             destinations[entry]?.requestFocus()
@@ -315,6 +319,7 @@ class KidFlixFragment : Fragment() {
         homeExpansion?.cancel()
         sections.clear()
         restoredFocus = null
+        titleMenuFocus = null
         afterSplash = null
         sectionPages = null
         super.onDestroyView()
@@ -492,6 +497,7 @@ class KidFlixFragment : Fragment() {
                 body.addView(button("Edit title types and tags") { findTitleForTagEdit() })
                 body.addView(button("Playback diagnostics") { KidPlaybackDiagnosticsDialog.show(this) })
                 body.addView(button("Hidden titles") { settings(0) })
+                body.addView(button("Restore Watch rows") { restoreWatchRows() })
                 body.addView(button("TMDb API key") { settings(1) })
             }
         }
@@ -565,6 +571,7 @@ class KidFlixFragment : Fragment() {
 
     private class HomeStrip(context: Context) : RecyclerView(context) {
         lateinit var cursor: ShelfCursor
+        var rowName: String? = null
 
         // Retain visited cards only for the active shelf. Release them back to
         // the shared pool on vertical navigation instead of pinning every row.
@@ -683,6 +690,7 @@ class KidFlixFragment : Fragment() {
             fun bind(row: HomeShelf) {
                 if (row === shelf) return
                 strip.cursor = row.cursor
+                strip.rowName = row.name
                 shelf = row
                 heading.text = row.name
                 cards.notifyDataSetChanged()
@@ -730,6 +738,7 @@ class KidFlixFragment : Fragment() {
             add("Watch Again", repeats, historyRows) { collectionPage("Watch Again", repeats) }
             rows.addAll(0, historyRows)
             if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(1, historyRows.size)
+            restoreTitleMenuHomeFocus(feed, rows)
             val visibleRows = (body.height - hero.layoutParams.height).coerceAtLeast(0) / dp(cardHeight + 8) + 1
             val count = (feed.width.coerceAtLeast(dp(cardWidth)) + dp(cardWidth) - 1) / dp(cardWidth)
             startup?.join()
@@ -850,8 +859,10 @@ class KidFlixFragment : Fragment() {
             }
         }
         panel.setOnClickListener { openTitle(items[index], carousel = true) }
+        attachTitleOptions(panel) { items[index] }
         panel.layoutParams = FrameLayout.LayoutParams(-1, cardHeight + dp(22))
-        show(0, false)
+        val selected = titleMenuFocus?.takeIf { it.homeRow == 0 }?.key
+        show(items.indexOfFirst { it.key == selected }.coerceAtLeast(0), false)
         val expand: () -> Unit = {
             offsets = listOf(0, -1, 1, -2, 2)
             show(index, false)
@@ -860,13 +871,13 @@ class KidFlixFragment : Fragment() {
         return panel
     }
 
-    private fun collectionPage(name: String, items: List<KidTitle>) {
+    private fun collectionPage(name: String, items: List<KidTitle>, initialSort: String = "Featured") {
         rememberSection()
         model.openCollection(name, items)
         body.removeAllViews()
         status.visibility = View.VISIBLE
         status.text = name
-        model.sort = "Featured"
+        model.sort = initialSort
         sortedPage(false, model.collectionItems)
         browseBack.isEnabled = true
         focusContent()
@@ -1171,7 +1182,7 @@ class KidFlixFragment : Fragment() {
         }
     }
 
-    private fun editTitleTags(title: KidTitle) {
+    private fun editTitleTags(title: KidTitle, afterEdit: () -> Unit = { rebuildCatalogAfterSettings() }) {
         val existing = model.contentOf(title)
         val formats = KidContentFormat.entries.filter {
             when (it) {
@@ -1185,7 +1196,7 @@ class KidFlixFragment : Fragment() {
             .setSingleChoiceItems(formats.map { it.caption }.toTypedArray(), formats.indexOf(format)) { _, index -> format = formats[index] }
             .setNeutralButton("Reset") { _, _ ->
                 model.saveTitleTagEdit(title, null, null)
-                rebuildCatalogAfterSettings()
+                afterEdit()
             }
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Next") { _, _ ->
@@ -1196,9 +1207,212 @@ class KidFlixFragment : Fragment() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Save") { _, _ ->
                         model.saveTitleTagEdit(title, format, tags.filterIndexed { index, _ -> checked[index] }.toSet())
-                        rebuildCatalogAfterSettings()
+                        afterEdit()
                     }.show()
             }.show()
+    }
+
+    private data class TitleMenuFocus(
+        val key: String,
+        val homeRow: Int,
+        val rowName: String?,
+        val item: Int,
+        val gridState: android.os.Parcelable?,
+    )
+
+    private data class TitleMenuSurface(
+        val destination: Destination,
+        val collection: String?,
+        val collectionItems: List<KidTitle>,
+        val shelf: Shelf?,
+        val query: String,
+        val sort: String,
+        val focus: TitleMenuFocus,
+    )
+
+    private fun attachTitleOptions(view: View, title: () -> KidTitle?) {
+        view.setOnLongClickListener {
+            val selected = title() ?: return@setOnLongClickListener false
+            showTitleOptions(selected, view)
+            true
+        }
+        ViewCompat.replaceAccessibilityAction(view,
+            AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK, "Title options") { target, _ ->
+            target.performLongClick()
+        }
+    }
+
+    private fun captureTitleMenuSurface(source: View, title: KidTitle): TitleMenuSurface {
+        val parents = generateSequence(source) { it.parent as? View }.toList()
+        val feed = parents.filterIsInstance<RecyclerView>().firstOrNull { it.tag == "homeFeed" }
+        val strip = parents.filterIsInstance<HomeStrip>().firstOrNull()
+        val grid = parents.filterIsInstance<RecyclerView>().firstOrNull { it.tag == "titleGrid" }
+        val item = (strip ?: grid)?.findContainingViewHolder(source)?.bindingAdapterPosition ?: 0
+        val homeRow = feed?.findContainingViewHolder(source)?.bindingAdapterPosition ?: -1
+        return TitleMenuSurface(model.destination, model.collection, model.collectionItems, model.shelf, model.query,
+            model.sort, TitleMenuFocus(title.key, homeRow, strip?.rowName, item.coerceAtLeast(0), grid?.layoutManager?.onSaveInstanceState()))
+    }
+
+    private fun showTitleOptions(title: KidTitle, source: View) {
+        val surface = captureTitleMenuSurface(source, title)
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        for (row in model.historyRowsForTitle(title.key).sortedBy { it.ordinal }) {
+            options += "Remove from ${row.label}" to {
+                model.dismissHistoryTitle(title, row)
+                refreshAfterTitleAction(surface, dismissed = row, catalogChanged = false)
+            }
+        }
+        val kind = if (title.shelf.movie) "movie" else "series"
+        options += "Hide $kind" to {
+            AlertDialog.Builder(requireContext()).setTitle("Hide this $kind?")
+                .setMessage("${title.name} will be hidden across KidFlix. You can restore it in Settings → Hidden titles.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Hide") { _, _ ->
+                    model.hide(title)
+                    refreshAfterTitleAction(surface)
+                }.show()
+        }
+        val content = model.contentOf(title)
+        val current = model.contentFilters()
+        val formats = listOf(content.format).filter {
+            it !in current.hiddenFormats && it != KidContentFormat.MOVIE && it != KidContentFormat.SERIES
+        }
+        val tags = KidContentTag.entries.filter { it in content.tags && it !in current.hiddenTags }
+        if (formats.isNotEmpty() || tags.isNotEmpty()) {
+            options += "Hide a content type across KidFlix…" to {
+                showTileTypePicker(surface, formats, tags)
+            }
+        }
+        options += "Edit this title’s type and tags…" to {
+            editTitleTags(title) { refreshAfterTitleAction(surface) }
+        }
+        AlertDialog.Builder(requireContext()).setTitle(title.name)
+            .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }
+            .setNegativeButton("Cancel", null)
+            .create().apply {
+                setOnCancelListener {
+                    source.post { if (source.isAttachedToWindow && source.hasWindowFocus()) source.requestFocus() }
+                }
+            }.show()
+    }
+
+    private fun showTileTypePicker(surface: TitleMenuSurface, formats: List<KidContentFormat>, tags: List<KidContentTag>) {
+        val labels = formats.map { it.caption } + tags.map { it.caption }
+        AlertDialog.Builder(requireContext()).setTitle("Choose a catalog-wide filter")
+            .setItems(labels.toTypedArray()) { _, index ->
+                val label = labels[index]
+                AlertDialog.Builder(requireContext()).setTitle("Hide all titles tagged $label?")
+                    .setMessage("This affects every matching title in KidFlix, not just the one you selected. You can undo it in Settings → Content types.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Hide all matching titles") { _, _ ->
+                        val filters = model.contentFilters()
+                        val format = formats.getOrNull(index)
+                        val tag = tags.getOrNull(index - formats.size)
+                        model.saveContentFilters(filters.copy(
+                            hiddenFormats = filters.hiddenFormats + listOfNotNull(format),
+                            hiddenTags = filters.hiddenTags + listOfNotNull(tag)
+                        ))
+                        refreshAfterTitleAction(surface)
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun refreshAfterTitleAction(surface: TitleMenuSurface, dismissed: KidHistoryRow? = null,
+                                        catalogChanged: Boolean = true) {
+        sections.remove(Destination.HOME)
+        if (!catalogChanged && surface.focus.homeRow < 0 && surface.collection != dismissed?.label) return
+        sections.remove(surface.destination)
+        job?.cancel()
+        catalogNavigation?.cancel()
+        catalogNavigation = viewLifecycleOwner.lifecycleScope.launch {
+            if (catalogChanged) {
+                model.awaitCatalog()
+                if (model.channel != null) brands = model.pages?.brands?.await()
+            }
+            if (!isActive || model.destination != surface.destination) return@launch
+            titleMenuFocus = surface.focus
+            pendingGridFocus = false
+            when {
+                surface.collection != null -> {
+                    val visible = model.catalog().associateBy { it.key }
+                    val remaining = surface.collectionItems.mapNotNull { previous ->
+                        visible[previous.key]?.takeUnless { dismissed?.label == surface.collection && previous.key == surface.focus.key }
+                    }
+                    if (remaining.isNotEmpty()) collectionPage(surface.collection, remaining, surface.sort)
+                    else {
+                        // Returning to an empty More screen would leave a stale row on Back.
+                        titleMenuFocus = if (surface.destination == Destination.HOME) surface.focus.copy(
+                            homeRow = 1, rowName = surface.collection, item = 0, gridState = null
+                        ) else null
+                        home()
+                        if (titleMenuFocus == null) focusContent()
+                    }
+                }
+                surface.query.isNotEmpty() || surface.shelf != null -> {
+                    model.search(surface.shelf, surface.query)
+                }
+                else -> {
+                    model.sort = surface.sort
+                    home()
+                }
+            }
+        }
+    }
+
+    private fun restoreTitleMenuHomeFocus(feed: RecyclerView, rows: List<HomeShelf>) {
+        val saved = titleMenuFocus?.takeIf { it.homeRow >= 0 } ?: return
+        titleMenuFocus = null
+        val exactRow = rows.indexOfFirst { it.name == saved.rowName }.takeIf { it >= 0 }?.plus(1)
+        val row = exactRow ?: saved.homeRow.coerceIn(0, rows.size)
+        feed.post {
+            if (!feed.isAttachedToWindow || rail.hasFocus()) return@post
+            focusItem(feed, row) { view ->
+                val strip = view.findViewWithTag<HomeStrip>("shelf")
+                if (strip == null) view.findViewWithTag<View>("featured")?.requestFocus()
+                else {
+                    val cards = rows.getOrNull(row - 1)?.titles.orEmpty()
+                    val position = cards.indexOfFirst { it.key == saved.key }.takeIf { it >= 0 }
+                        ?: saved.item.coerceAtMost(((strip.adapter?.itemCount ?: 0) - 1).coerceAtLeast(0))
+                    focusItem(strip, position)
+                }
+            }
+        }
+    }
+
+    private fun restoreTitleMenuGridFocus(grid: RecyclerView, entries: List<GridItem>): Boolean {
+        val saved = titleMenuFocus?.takeIf { it.homeRow < 0 } ?: return false
+        titleMenuFocus = null
+        pendingGridFocus = false
+        val position = entries.indexOfFirst { it.title?.key == saved.key }.takeIf { it >= 0 }
+            ?: entries.indices.filter { entries[it].title != null }.minByOrNull { kotlin.math.abs(it - saved.item) }
+        grid.post {
+            if (!grid.isAttachedToWindow || rail.hasFocus()) return@post
+            if (position != null) {
+                saved.gridState?.let { grid.layoutManager?.onRestoreInstanceState(it) }
+                focusItem(grid, position)
+            } else if (searchField.isShown) searchField.requestFocus()
+            else body.findViewWithTag<View>("sortTabs")?.requestFocus(View.FOCUS_FORWARD)
+        }
+        return true
+    }
+
+    private fun restoreWatchRows() {
+        val rows = KidHistoryRow.entries.filter { model.dismissedHistoryTitles(it).isNotEmpty() }
+        if (rows.isEmpty()) {
+            Toast.makeText(requireContext(), "No titles removed from Watch rows", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(requireContext()).setTitle("Restore to a Watch row")
+            .setItems(rows.map { it.label }.toTypedArray()) { _, index ->
+                val row = rows[index]
+                val titles = model.dismissedHistoryTitles(row).entries.toList()
+                AlertDialog.Builder(requireContext()).setTitle("Restore to ${row.label}")
+                    .setItems(titles.map { it.value }.toTypedArray()) { _, titleIndex ->
+                        model.restoreHistoryTitle(titles[titleIndex].key, row)
+                        sections.remove(Destination.HOME)
+                        Toast.makeText(requireContext(), "Restored to ${row.label}", Toast.LENGTH_SHORT).show()
+                    }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun settings(n: Int) {
@@ -1275,7 +1489,7 @@ class KidFlixFragment : Fragment() {
         }
         parent.addView(grid, remainingSpace())
         if (entries.isEmpty()) grid.visibility = View.GONE
-        focusFirstTitle(grid)
+        if (!restoreTitleMenuGridFocus(grid, entries)) focusFirstTitle(grid)
     }
     private fun artwork(image: ImageView, url: String?) {
         Glide.with(image).load(KidArtwork.source(url)).dontAnimate().into(image)
@@ -1311,22 +1525,8 @@ class KidFlixFragment : Fragment() {
                 caption.visibility = if (focused) View.VISIBLE else View.INVISIBLE
                 if (focused) (tag as? KidTitle)?.let { warmBackdrop(it) }
             }
-            setOnClickListener { openTitle(tag as KidTitle) }
-            setOnLongClickListener {
-                val title = tag as KidTitle
-                job?.cancel()
-                model.hide(title)
-                if (model.query.isNotEmpty() || model.shelf != null) {
-                    val shelf = model.shelf
-                    val query = model.query
-                    job?.cancel()
-                    job = viewLifecycleOwner.lifecycleScope.launch {
-                        model.awaitCatalog()
-                        model.search(shelf, query)
-                    }
-                } else home()
-                true
-            }
+            setOnClickListener { (tag as? KidTitle)?.let { openTitle(it) } }
+            attachTitleOptions(this) { tag as? KidTitle }
         }
 
         override fun onAttachedToWindow() {
