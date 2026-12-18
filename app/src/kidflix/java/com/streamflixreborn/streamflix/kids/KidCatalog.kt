@@ -28,10 +28,12 @@ internal object KidCatalog {
     private fun tv(brand: String, vararg ids: Int) = Shelf(brand, false, "with_networks", ids.toSet())
     private fun films(brand: String, vararg ids: Int) = Shelf(brand, true, "with_companies", ids.toSet())
     private val favorites = tv("Family Favorites")
+    private val familyMovies = films("Family Favorites")
+    internal fun familyShelf(movie: Boolean): Shelf = if (movie) familyMovies else favorites
     private val pbs = tv("PBS KIDS", 122)
     private val specials = films("PBS KIDS")
     val homeShelves = listOf(pbs, specials)
-    val shelves = listOf(pbs, specials, favorites,
+    val shelves = listOf(pbs, specials, favorites, familyMovies,
         tv("Nickelodeon", 13, 35), films("Nickelodeon", 2348),
         tv("Disney", 54, 44, 281, 2739), films("Pixar", 3),
         Shelf("Pixar", false, "with_companies", setOf(3)),
@@ -175,7 +177,10 @@ internal object KidCatalog {
     private var refreshJob: kotlinx.coroutines.Job? = null
     @Synchronized fun refreshInBackground() {
         if (refreshJob?.isActive == true) return
-        refreshJob = scope.launch { if (KidDiscovery.refresh()) updates.value = readSnapshot() }
+        refreshJob = scope.launch {
+            KidDiscovery.expandBackCatalog { updates.value = readSnapshot() }
+            if (KidDiscovery.refresh()) updates.value = readSnapshot()
+        }
     }
 
     suspend fun expand(shelf: Shelf, append: (KidTitle) -> Unit) {

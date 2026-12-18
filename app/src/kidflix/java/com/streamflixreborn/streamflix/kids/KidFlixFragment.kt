@@ -151,15 +151,30 @@ class KidFlixFragment : Fragment() {
     private var startup: Job? = null
     private val sections = mutableMapOf<Destination, SectionView>()
     private var sectionPages: KidFlixViewModel.BrowsePages? = null
+    private var catalogNavigation: Job? = null
     private fun navigate(entry: Destination) {
         val previous = model.destination
-        if (!model.canGoBack && !detailOpen && previous == entry && model.pages != null) {
+        if (!model.canGoBack && !detailOpen && previous == entry && model.pages != null && !model.hasNewCatalog()) {
             destinations[entry]?.requestFocus()
             return
         }
         if (entry != previous) rememberSection()
         model.navigate(entry)
-        home()
+        catalogNavigation?.cancel()
+        if (!model.hasNewCatalog()) {
+            home()
+            return
+        }
+        catalogNavigation = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                model.awaitCatalog()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                android.util.Log.w("KidFlix", "Could not adopt catalog update", error)
+            }
+            if (isActive && model.destination == entry) home()
+        }
     }
     private fun rememberSection() {
         if (sectionPages !== model.pages || model.channel != null || model.collection != null || model.shelf != null) return

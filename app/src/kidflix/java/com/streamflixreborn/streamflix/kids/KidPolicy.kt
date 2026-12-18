@@ -17,10 +17,18 @@ internal object KidPolicy {
         RegexOption.IGNORE_CASE
     )
     private val formats = Regex(
-        """\b(?:based on|inspired by) (?:the |a |an )?(?:popular |collectible |collectible toy |fashion )?(?:toy line|doll line|line of dolls|line of toys|toy franchise)\b|\bunbox(?:ings?|es)?\b|\btoy[ -]?(?:play|reviews?|channels?|unboxing|hauls?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkid[ -]?fluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
+        """\bunbox(?:ings?|es)?\b|\btoy[ -]?(?:play|reviews?|channels?|unboxing|hauls?)\b|\b(?:pretend[ -]play|toy[ -]playhouse|playhouse[ -]videos?|playhouse[ -]vlogs?)\b|\b(?:child|family) influencers?\b|\b(?:family|kids?) vlog(?:s|gers?|ging)?\b|\bkid[ -]?fluencers?\b|\bkid(?:s)? influencers?\b|\blet.s play videos?\b|\bgameplay (?:videos?|channel)\b""",
         RegexOption.IGNORE_CASE
     )
 
+    private val toyAdaptation = Regex(
+        """\b(?:based on|inspired by) (?:the |a |an )?(?:popular |collectible |collectible toy |fashion )?(?:toy line|doll line|line of dolls|line of toys|toy franchise)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val transformers = Regex(
+        """^(?:the )?transformers(?:\b|:)|^(?:beast wars|beast machines):? transformers\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val mockbuster = Regex("""\bmockbuster\b""", RegexOption.IGNORE_CASE)
 
     fun approvedEducator(tvId: Int) = tvId == 258124 || tvId == 282238 || tvId == 255552
@@ -28,6 +36,7 @@ internal object KidPolicy {
     fun excluded(title: String, overview: String?, companies: List<TMDb3.Company>): Boolean {
         return blockedTitles.containsMatchIn(title) || brands.containsMatchIn(title) || formats.containsMatchIn(title) ||
             blockedTitles.containsMatchIn(overview.orEmpty()) || brands.containsMatchIn(overview.orEmpty()) || formats.containsMatchIn(overview.orEmpty()) || mockbuster.containsMatchIn(overview.orEmpty()) ||
+            (!transformers.containsMatchIn(title) && toyAdaptation.containsMatchIn(overview.orEmpty())) ||
             companies.any { it.id in excludedProducers || brands.containsMatchIn(it.name.orEmpty()) }
     }
 

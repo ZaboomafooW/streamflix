@@ -140,7 +140,17 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private var preparation = preparePages()
     var pages: BrowsePages? = null
         private set
-    suspend fun awaitCatalog() { pages = preparation.await() }
+    fun hasNewCatalog(): Boolean {
+        val latest = KidCatalog.snapshot ?: return false
+        val visible = pages ?: return false
+        return visible.source !== latest
+    }
+
+    suspend fun awaitCatalog() {
+        // Adopt background results on navigation rather than moving focus on a live screen.
+        if (hasNewCatalog() && preparation.isCompleted) invalidatePages(keepVisible = true)
+        pages = preparation.await()
+    }
 
     private fun readLogos(): Map<String, String> {
         val logos = context.assets.open("kidflix_brand_logos.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
@@ -175,7 +185,8 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             KidCatalog.refreshInBackground()
             prepareFiles(warm.drop(pageSize))
             for (tab in prepared.tabs.values) prepareCards(tab.await().take(pageSize))
-            prepareFiles(brands.images.values + prepared.catalog.mapNotNull { artwork(it) })
+            // A larger back catalog must not turn startup into a full artwork download.
+            prepareFiles(brands.images.values + prepared.catalog.take(120).mapNotNull { artwork(it) })
         }
     }
 
@@ -211,10 +222,10 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
 
     fun retryCatalog() = invalidatePages()
 
-    private fun invalidatePages() {
+    private fun invalidatePages(keepVisible: Boolean = false) {
         pages?.tabs?.values?.forEach { it.cancel() }
         pages?.brands?.cancel()
-        pages = null
+        if (!keepVisible) pages = null
         backgroundImages?.cancel()
         backgroundImages = null
         pageOwner.cancel()

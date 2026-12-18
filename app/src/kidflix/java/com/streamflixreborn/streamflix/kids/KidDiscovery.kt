@@ -122,7 +122,8 @@ internal object KidDiscovery {
 
     private val pbsSpecials = mapOf("Arthur\u0027s Perfect Christmas" to "2000", "Wild Kratts: A Creature Christmas" to "2015", "Curious George: A Halloween Boo Fest" to "2013")
 
-    private suspend fun inspect(movie: Boolean, id: Int): JSONObject? {
+    private suspend fun inspect(movie: Boolean, id: Int, selectedShelf: Shelf? = null,
+                                expected: CatalogSeed? = null): JSONObject? {
         val type = if (movie) "movie" else "tv"
         val ratingsField = if (movie) "release_dates" else "content_ratings"
         val d = get("$type/$id", mapOf("append_to_response" to "$ratingsField,watch/providers,keywords")) ?: return null
@@ -131,6 +132,10 @@ internal object KidDiscovery {
             d.optJSONObject(ratingsField)?.optJSONArray("results") == null
         ) throw IOException("Incomplete title metadata")
         val name = d.getString(if (movie) "title" else "name")
+        val released = d.optString(if (movie) "release_date" else "first_air_date")
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        if (name.isBlank() || !released.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) || released > today) return null
+        if (expected != null && expected.match(listOf(CatalogHit(id, name, released))) != id) return null
         val companies = d.objects("production_companies").map { TMDb3.Company(it.getInt("id"), name = it.optString("name")) }
         val keywords = d.optJSONObject("keywords")?.objects(if (movie) "keywords" else "results").orEmpty()
         val description = d.optString("overview") + " " + keywords.joinToString(" ") { it.optString("name") }
@@ -143,23 +148,136 @@ internal object KidDiscovery {
         val pbsMovie = movie && (verifiedSpecial || ("PBS KIDS" in apps && d.objects("genres").any { it.optInt("id") == 10751 }))
         val channels = if (pbsMovie) memberships + KidCatalog.shelves.first { it.movie && it.brand == "PBS KIDS" } else memberships
         val rachel = !movie && KidPolicy.approvedEducator(id)
-        val shelf = channels.firstOrNull() ?: KidCatalog.bundledShelf("$type/$id") ?: if (rachel) KidCatalog.shelves.first { it.brand == "Family Favorites" } else return null
-        val genres = d.objects("genres").map { it.getInt("id") }
-        if (10751 !in genres && 10762 !in genres && !rachel && shelf.brand != "PBS KIDS") return null
+        val savedSelection = records["$type/$id"]?.optString("catalogSelection")
+        val curated = selectedShelf ?: KidCatalog.shelves.firstOrNull { it.movie == movie && it.label == savedSelection }
+        val bundledShelf = KidCatalog.bundledShelf("$type/$id")
+        val shelf = curated ?: channels.firstOrNull() ?: bundledShelf ?: KidCatalog.familyShelf(movie)
+        val genres = d.objects("genres").map { it.getInt("id") }.toSet()
+        val trustedAnimation = memberships.any { it.brand in animationBrands }
+        if (!rachel && shelf.brand != "PBS KIDS" && !familyAudience(
+                genres, channels.isNotEmpty() || bundledShelf != null, trustedAnimation,
+                d.optInt("vote_count", 0), curated != null
+            )) return null
         val usRatings = d.optJSONObject(ratingsField)?.objects("results").orEmpty().filter { it.optString("iso_3166_1") == "US" }
         val ratings = if (movie) usRatings.flatMap { it.objects("release_dates") }.map { it.optString("certification") }
             else usRatings.map { it.optString("rating") }
-        if (!KidPolicy.allowedRatings(ratings, movie, pbs = pbsMovie || shelf.brand == "PBS KIDS", favorite = rachel)) return null
+        // Only existing verified PBS membership/specials may use the PBS unrated exception.
+        if (!KidPolicy.allowedRatings(ratings, movie, pbs = pbsMovie || channels.any { it.brand == "PBS KIDS" }, favorite = rachel)) return null
         
         val categories = mutableListOf<String>()
         if (rachel || keywords.any { it.optString("name") in setOf("educational","science","mathematics") }) categories.add("Science & Learning")
         for ((genre, category) in mapOf(12 to "Adventure",10759 to "Adventure",35 to "Comedy",14 to "Fantasy",878 to "Science Fiction",10402 to "Music & Musicals",9648 to "Mysteries")) {
             if (genre in genres) categories.add(category)
         }
-        return JSONObject().put("id",id).put("name",name).put("date",d.optString(if (movie) "release_date" else "first_air_date"))
-            .put("poster",d.optString("poster_path")).put("shelf",shelf.label).put("channels",JSONArray(channels.map { it.brand }.distinct()))
+        return JSONObject().put("id",id).put("name",name).put("date",released)
+            .put("catalogSelection", curated?.label.orEmpty())
+            .put("poster",d.optString("poster_path")).put("shelf",shelf.label)
+            .put("channels",JSONArray((channels.map { it.brand } + listOfNotNull(curated?.brand)).distinct()))
             .put("genres",JSONArray(categories)).put("backdrop",d.optString("backdrop_path").takeIf { it.startsWith("/") }.orEmpty())
             .put("popularity",d.optDouble("popularity",0.0)).put("apps",JSONArray(apps))
+    }
+
+    /** Resume older catalog pages in bounded batches after the first screen is ready. */
+    suspend fun expandBackCatalog(publish: () -> Unit) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val prefix = "catalogExpansion/1/"
+            val seen = mutableSetOf<String>()
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+            suspend fun add(movie: Boolean, id: Int, shelf: Shelf? = null, seed: CatalogSeed? = null): Boolean {
+                if (id <= 0) return false
+                val key = (if (movie) "movie/" else "tv/") + id
+                if (shelf == null && (records.containsKey(key) || !seen.add(key))) return false
+                if (shelf != null && records[key]?.optString("catalogSelection") == shelf.label) return false
+                val record = inspect(movie, id, shelf, seed)
+                if (record == null) return false
+                records[key] = record
+                prefs.edit().putString(key, record.toString()).remove("excluded/$key").apply()
+                return true
+            }
+
+            // Explicit requests and representative favorites populate alongside discovery,
+            // not instead of it. Titles that don't match the right year are never guessed.
+            var changed = false
+            try {
+                var index = prefs.getInt(prefix + "seed", 0)
+                repeat(18) {
+                    val seed = expansionSeeds.getOrNull(index) ?: return@repeat
+                    currentCoroutineContext().ensureActive()
+                    val type = if (seed.movie) "movie" else "tv"
+                    val date = if (seed.movie) "release_date" else "first_air_date"
+                    val field = if (seed.movie) "primary_release_year" else "first_air_date_year"
+                    val matched = get("search/$type", mapOf("query" to seed.aliases.first(),
+                        field to seed.year.toString(), "include_adult" to "false", "language" to "en-US"))
+                        ?: throw IOException("Missing catalog seed search")
+                    if (matched.optJSONArray("results") == null) throw IOException("Incomplete catalog seed search")
+                    val id = seed.match(matched.objects("results").filterNot { it.optBoolean("adult") }.map {
+                        CatalogHit(it.optInt("id"), it.optString(if (seed.movie) "title" else "name"), it.optString(date))
+                    })
+                    if (id != null) {
+                        val shelf = KidCatalog.shelves.firstOrNull { it.movie == seed.movie && it.brand == seed.brand }
+                            ?: KidCatalog.familyShelf(seed.movie)
+                        changed = add(seed.movie, id, shelf, seed) || changed
+                    }
+                    prefs.edit().putInt(prefix + "seed", ++index).apply()
+                }
+            } catch (_: org.json.JSONException) {
+                // Leave the seed cursor at the last completed item.
+            } catch (_: IOException) {
+                // A temporary transport error must not change catalog eligibility.
+            }
+            if (changed) publish()
+
+            fun animationFilter(movie: Boolean): Pair<String, String> {
+                val field = if (movie) "with_companies" else "with_networks"
+                return field to KidCatalog.shelves.filter {
+                    it.movie == movie && it.field == field && it.brand in animationBrands
+                }.flatMap { it.ids }.distinct().joinToString("|")
+            }
+
+            // Round robin so family, legacy cartoon, and studio lanes all make progress.
+            val lanes = listOf(
+                Triple("tv-family", false, mapOf("with_genres" to "10751|10762")),
+                Triple("movie-family", true, mapOf("with_genres" to "10751")),
+                Triple("tv-animation", false, mapOf("with_genres" to "16", animationFilter(false))),
+                Triple("movie-animation", true, mapOf("with_genres" to "16", animationFilter(true)))
+            )
+            repeat(8) {
+                currentCoroutineContext().ensureActive()
+                val index = prefs.getInt(prefix + "lane", 0) % lanes.size
+                val (name, movie, filters) = lanes[index]
+                prefs.edit().putInt(prefix + "lane", (index + 1) % lanes.size).apply()
+                val key = prefix + name
+                val newestDecade = today.take(4).toInt() / 10 * 10
+                val decade = prefs.getInt("$key/decade", newestDecade)
+                val page = prefs.getInt(key, 1)
+                if (decade < 1900 || filters.values.any(String::isBlank)) return@repeat
+                val type = if (movie) "movie" else "tv"
+                val date = if (movie) "primary_release_date" else "first_air_date"
+                var pageChanged = false
+                try {
+                    val end = minOf(today, "${decade + 9}-12-31")
+                    val response = get("discover/$type", filters + mapOf("include_adult" to "false",
+                        "language" to "en-US", "$date.gte" to "$decade-01-01", "$date.lte" to end,
+                        "sort_by" to "popularity.desc",
+                        "page" to page.toString())) ?: throw IOException("Missing historical catalog page")
+                    val next = response.nextPage(page)
+                    for (hit in response.objects("results")) {
+                        currentCoroutineContext().ensureActive()
+                        pageChanged = add(movie, hit.getInt("id")) || pageChanged
+                    }
+                    // Separate decades prevent the API's 500-page cap from hiding older titles.
+                    val progress = prefs.edit().putInt(key, if (next == 0) 1 else next)
+                    if (next == 0) progress.putInt("$key/decade", decade - 10)
+                    progress.apply()
+                } catch (_: org.json.JSONException) {
+                    // Resume this lane from the same page.
+                } catch (_: IOException) {
+                    if (pageChanged) publish()
+                    return@withLock
+                }
+                if (pageChanged) publish()
+            }
+        }
     }
 
     suspend fun livePage(movie: Boolean, mode: String, page: Int): Boolean = withContext(Dispatchers.IO) {
