@@ -7,7 +7,9 @@ import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.R
 import com.streamflixreborn.streamflix.StreamFlixApp
 import com.streamflixreborn.streamflix.adapters.AppAdapter
+import com.streamflixreborn.streamflix.extractors.CloseloadExtractor
 import com.streamflixreborn.streamflix.extractors.Extractor
+import com.streamflixreborn.streamflix.extractors.RidooExtractor
 import com.streamflixreborn.streamflix.models.Category
 import com.streamflixreborn.streamflix.models.Episode
 import com.streamflixreborn.streamflix.models.Genre
@@ -17,12 +19,15 @@ import com.streamflixreborn.streamflix.models.Season
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.NetworkClient
+import com.streamflixreborn.streamflix.utils.ProviderRateLimit
 import com.streamflixreborn.streamflix.utils.RidomoviesRateLimit
 import com.streamflixreborn.streamflix.utils.TmdbUtils
 import com.streamflixreborn.streamflix.utils.UserPreferences
 import com.streamflixreborn.streamflix.utils.WebViewResolver
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -39,6 +44,8 @@ import retrofit2.http.Url
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 object RidomoviesProvider : Provider {
 
@@ -256,23 +263,10 @@ object RidomoviesProvider : Provider {
         val slug = seasonId.substringBeforeLast('/')
         val season = seasonId.substringAfterLast('/').toIntOrNull() ?: return emptyList()
         val showUrl = "${URL}tv/$slug"
-        val seasonUrl = "$showUrl/season-$season"
         val showDoc = document(showUrl)
         val metadata = metadata(showDoc, "TVSeries")
 
-        val ajax = runCatching {
-            val html = json(
-                seasonUrl,
-                mapOf(
-                    "Referer" to showUrl,
-                    "X-Requested-With" to "XMLHttpRequest",
-                    "X-Content-Mode" to "episodes_only",
-                ),
-            ).string("episodesHtml")
-            html?.takeIf { it.isNotBlank() }?.let { Jsoup.parse(it, showUrl) }
-        }.getOrNull()
-
-        val seasonDoc = ajax ?: runCatching { document(seasonUrl) }.getOrDefault(showDoc)
+        val seasonDoc = seasonPage(slug, season, showDoc)
         var resolvedEpisodes = episodes(seasonDoc, slug, season) { number ->
             cachedEpisodePoster(slug, season, number)
         }
@@ -321,6 +315,89 @@ object RidomoviesProvider : Provider {
     override suspend fun getPeople(id: String, page: Int): People =
         throw Exception("Not yet implemented")
 
+    private object KidflixPlaybackLookup : AbstractCoroutineContextElement(Key) {
+        object Key : CoroutineContext.Key<KidflixPlaybackLookup>
+    }
+
+    // KidFlix starts this alongside its other sources, without opening the browser.
+    internal suspend fun findKidflixServers(type: Video.Type): List<Video.Server> =
+        withContext(KidflixPlaybackLookup) {
+            val movie = type is Video.Type.Movie
+            val kind = if (movie) "movie" else "tv"
+            val title = when (type) {
+                is Video.Type.Movie -> type.title
+                is Video.Type.Episode -> type.tvShow.title
+            }
+            if (ridoTitleKey(title).isBlank()) return@withContext emptyList()
+            val releaseYear = when (type) {
+                is Video.Type.Movie -> year(type.releaseDate)
+                is Video.Type.Episode -> year(type.tvShow.releaseDate)
+            }
+            val imdb = when (type) {
+                is Video.Type.Movie -> type.imdbId
+                is Video.Type.Episode -> type.tvShow.imdbId
+            }
+            val tmdb = when (type) {
+                is Video.Type.Movie -> type.id
+                is Video.Type.Episode -> type.tvShow.id
+            }.toIntOrNull()
+
+            val searchUrl = apiUrl("api/search", "q" to title, "lang" to "en", "limit" to "32")
+            val hits = json(searchUrl).array("data").mapNotNull { it.obj() }.mapNotNull { row ->
+                if (!row.string("type").equals(kind, true)) return@mapNotNull null
+                val name = row.string("title") ?: row.string("original_title") ?: return@mapNotNull null
+                if (ridoTitleKey(name) != ridoTitleKey(title)) return@mapNotNull null
+                val nativeId = row.string("slug") ?: row.string("slug_en") ?: return@mapNotNull null
+                if (!nativeId.matches(Regex("[a-zA-Z0-9_-]+"))) return@mapNotNull null
+                val candidateTmdb = row.int("tmdb_id")?.takeIf { it > 0 }
+                if (tmdb != null && candidateTmdb != null && candidateTmdb != tmdb) return@mapNotNull null
+                nativeId to candidateTmdb
+            }.distinct()
+            if (hits.size > 2 || hits.map { it.first }.distinct().size != hits.size) return@withContext emptyList()
+
+            val qualified = hits.mapNotNull { (slug, candidateTmdb) ->
+                val doc = optionalMetadata { document("${URL}$kind/$slug") } ?: return@mapNotNull null
+                val data = metadata(doc, if (movie) "Movie" else "TVSeries")
+                if (!matchesRidoPlayback(title, releaseYear, imdb, tmdb, data.title, data.released, data.imdbId, candidateTmdb)) {
+                    return@mapNotNull null
+                }
+                slug to doc
+            }.singleOrNull() ?: return@withContext emptyList()
+
+            val (slug, details) = qualified
+            val page = when (type) {
+                is Video.Type.Movie -> details
+                is Video.Type.Episode -> {
+                    val season = type.season.number
+                    if (season !in seasonNumbers(details) || type.number < 1) return@withContext emptyList()
+                    val listing = seasonPage(slug, season, details)
+                    val episode = episodes(listing, slug, season) { null }
+                        .singleOrNull { it.number == type.number } ?: return@withContext emptyList()
+                    val titleKey = ridoTitleKey(type.title.orEmpty())
+                    val foundKey = ridoTitleKey(episode.title.orEmpty())
+                    if (titleKey.isNotEmpty() && foundKey != titleKey && foundKey != "episode${type.number}") {
+                        return@withContext emptyList()
+                    }
+                    document("${URL}${episode.id}")
+                }
+            }
+            servers(page).filter { kidflixExtractor(it.src) != null }
+        }
+
+    private fun kidflixExtractor(link: String): Extractor? {
+        val url = link.toHttpUrlOrNull()
+            ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
+        return when (val host = url.host.removePrefix("www.")) {
+            "closeload.top" -> CloseloadExtractor()
+            "ridoo.net" -> RidooExtractor()
+            else -> RidooExtractor().takeIf { adapter -> adapter.rotatingDomain.any { it.containsMatchIn(host) } }
+        }
+    }
+
+    internal suspend fun getKidflixVideo(server: Video.Server): Video =
+        (kidflixExtractor(server.src) ?: throw IllegalArgumentException("Unsupported Ridomovies server"))
+            .extract(server.src, server)
+
     override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
         val url = when (videoType) {
             is Video.Type.Movie -> "${URL}movie/${slug(id)}"
@@ -341,6 +418,24 @@ object RidomoviesProvider : Provider {
     override suspend fun getVideo(server: Video.Server): Video =
         Extractor.extract(server.src.ifBlank { server.id }, server)
 
+    private suspend fun seasonPage(slug: String, season: Int, showDoc: Document): Document {
+        val showUrl = "${URL}tv/$slug"
+        val seasonUrl = "$showUrl/season-$season"
+        val ajax = optionalMetadata {
+            val html = json(
+                seasonUrl,
+                mapOf(
+                    "Referer" to showUrl,
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "X-Content-Mode" to "episodes_only",
+                ),
+            ).string("episodesHtml")
+            html?.takeIf { it.isNotBlank() }?.let { Jsoup.parse(it, showUrl) }
+        }
+
+        return ajax ?: optionalMetadata { document(seasonUrl) } ?: showDoc
+    }
+
     private suspend fun document(
         url: String,
         extraHeaders: Map<String, String> = emptyMap(),
@@ -360,7 +455,7 @@ object RidomoviesProvider : Provider {
 
     private suspend fun text(url: String, extraHeaders: Map<String, String>): String {
         if (RidomoviesRateLimit.remainingCooldownNanos() > 0L) {
-            throw Exception(RidomoviesRateLimit.message())
+            throw ProviderRateLimit(RidomoviesRateLimit.message())
         }
 
         val headers = linkedMapOf(
@@ -373,6 +468,9 @@ object RidomoviesProvider : Provider {
         if (response.code() == 429) throw rateLimit(response)
         var body = responseBody(response)
         if (challenge(response.code(), response.headers()["Server"], body)) {
+            if (currentCoroutineContext()[KidflixPlaybackLookup.Key] != null) {
+                throw SecurityException("Ridomovies requires browser verification")
+            }
             clearChallenge()
             response = service.get(url, headers)
             if (response.code() == 429) throw rateLimit(response)
@@ -388,7 +486,7 @@ object RidomoviesProvider : Provider {
 
     private fun rateLimit(response: retrofit2.Response<ResponseBody>): Exception {
         RidomoviesRateLimit.recordRetryAfter(response.headers()["Retry-After"])
-        return Exception(RidomoviesRateLimit.message())
+        return ProviderRateLimit(RidomoviesRateLimit.message())
     }
 
     private fun responseBody(response: retrofit2.Response<ResponseBody>) =
@@ -589,19 +687,19 @@ object RidomoviesProvider : Provider {
         if (!UserPreferences.enableTmdb || title.isBlank()) return null
 
         val url = apiUrl("api/search", "q" to title, "lang" to "en", "limit" to "32")
-        val row = runCatching {
+        val match = optionalMetadata {
             json(url).array("data")
                 .mapNotNull { it.obj() }
-                .firstOrNull { candidate ->
+                .filter { candidate ->
                     candidate.string("type")?.equals(type, true) == true &&
                         listOfNotNull(
                             candidate.string("slug"),
                             candidate.string("slug_en"),
                         ).any { it.equals(slug, true) }
-                }
-        }.getOrNull() ?: return null
+                }.mapNotNull { it.int("tmdb_id") }.distinct().singleOrNull()
+        } ?: return null
 
-        return row.int("tmdb_id")?.also { rememberTmdbId(type, slug, it) }
+        return match.also { rememberTmdbId(type, slug, it) }
     }
 
     private fun item(card: Card): AppAdapter.Item = if (card.movie) movie(card) else tvShow(card)
@@ -879,4 +977,19 @@ object RidomoviesProvider : Provider {
 
     private fun JsonElement.stringValue(): String? =
         if (isJsonPrimitive) runCatching { asString }.getOrNull() else null
+}
+
+internal suspend fun <T> optionalMetadata(load: suspend () -> T): T? = try {
+    load()
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: ProviderRateLimit) {
+    throw e
+} catch (e: SecurityException) {
+    throw e
+} catch (e: HttpException) {
+    if (e.code() in listOf(401, 403, 429)) throw e
+    null
+} catch (_: Exception) {
+    null
 }

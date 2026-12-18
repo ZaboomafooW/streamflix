@@ -12,9 +12,11 @@ import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
 import androidx.media3.exoplayer.source.preload.PreloadException
 import androidx.media3.exoplayer.source.preload.PreloadManagerListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.StreamFlixApp
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.providers.Provider
+import com.streamflixreborn.streamflix.providers.RidomoviesProvider
 import com.streamflixreborn.streamflix.providers.SerienStreamProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -80,15 +82,36 @@ object ServerAvailability {
         val job = scope.launch {
             try {
                 coroutineScope {
-                    val seen = mutableSetOf<Pair<String, String>>()
-                    channelFlow<List<Video.Server>> {
-                        val candidates = withTimeoutOrNull(60_000L) {
-                            if (provider is TmdbProvider) {
-                                provider.discoverServers(id, videoType) { send(it) }
-                            } else provider.getServers(id, videoType)
-                        } ?: throw java.io.IOException("Source discovery timed out")
-                        send(candidates)
-                    }.collect { candidates ->
+                    val seen = mutableSetOf<Triple<Provider, String, String>>()
+                    val useRido = BuildConfig.FLAVOR == "kidflix" &&
+                        provider is TmdbProvider && provider.language.substringBefore('-').equals("en", true)
+                    channelFlow<Pair<Provider, List<Video.Server>>> {
+                        if (useRido) launch {
+                            try {
+                                val matches = withTimeoutOrNull(15_000L) {
+                                    RidomoviesProvider.findKidflixServers(videoType)
+                                }.orEmpty()
+                                if (matches.isNotEmpty()) send(RidomoviesProvider to matches)
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (error: Exception) {
+                                Log.w(TAG, "Ridomovies discovery unavailable (${error.javaClass.simpleName})")
+                            }
+                        }
+                        try {
+                            val candidates = withTimeoutOrNull(60_000L) {
+                                if (provider is TmdbProvider) {
+                                    provider.discoverServers(id, videoType) { send(provider to it) }
+                                } else provider.getServers(id, videoType)
+                            } ?: throw java.io.IOException("Source discovery timed out")
+                            send(provider to candidates)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            if (!useRido) throw error
+                            result.update { it.copy(error = error) }
+                        }
+                    }.collect { (owner, candidates) ->
                         if (provider === SerienStreamProvider && candidates.any {
                                 android.net.Uri.parse(it.id).host?.equals(android.net.Uri.parse(provider.baseUrl).host, true) == true
                             }) {
@@ -96,12 +119,14 @@ object ServerAvailability {
                             return@collect
                         }
                         candidates.forEach { server ->
-                            if (!seen.add(server.id to server.name)) return@forEach
+                            if (!seen.add(Triple(owner, server.id, server.name))) return@forEach
                             launch {
                                 val video = slots.withPermit {
                                     try {
                                         withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                            provider.getVideo(server)
+                                            if (provider is TmdbProvider && owner === RidomoviesProvider) {
+                                                RidomoviesProvider.getKidflixVideo(server)
+                                            } else owner.getVideo(server)
                                         }.also {
                                             if (it == null) Log.w(TAG, "${server.name}: extraction timed out")
                                         }
@@ -123,8 +148,14 @@ object ServerAvailability {
                                     bufferSlot.withPermit { playable(server.name, candidate) }
                                 }
                                 if (working != null) {
-                                    val checked = server.copy().also { it.video = working }
-                                    result.update { it.copy(servers = it.servers + checked) }
+                                    val label = if (owner === provider) server.name else "${owner.name} · ${server.name}"
+                                    val checked = server.copy(name = label).also { it.video = working }
+                                    result.update {
+                                        val ready = it.servers + checked
+                                        it.copy(servers = if (useRido) ready.sortedBy { entry ->
+                                            !entry.name.startsWith("Ridomovies · ")
+                                        } else ready)
+                                    }
                                 }
                             }
                         }
