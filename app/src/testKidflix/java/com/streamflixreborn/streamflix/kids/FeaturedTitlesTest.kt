@@ -96,4 +96,37 @@ class FeaturedTitlesTest {
         }
         println("Ranked both Featured pages and verified twenty hero cards 100 times in ${(System.nanoTime() - start) / 1_000_000} ms")
     }
+    @Test fun bundledHomeShowsDifferentLeadCardsWithoutChangingNewestOrder() {
+        val assets = java.io.File("src/kidflix/assets")
+        fun json(name: String) = assets.resolve(name).bufferedReader().use(com.google.gson.JsonParser::parseReader)
+        val metadata = json("kidflix_browse.json").asJsonObject
+        val titles = json("kidflix_catalog.json").asJsonArray.map { record ->
+            val row = record.asJsonObject
+            KidTitle(row["id"].asInt, row["name"].asString, null,
+                KidCatalog.shelves.single { it.label == row["shelf"].asString },
+                row["releaseDate"]?.asString.orEmpty(),
+                row["genres"]?.asJsonArray?.map { it.asString }.orEmpty())
+        }.distinctBy(KidTitle::key).filterNot { KidPolicy.excluded(it.name, null, emptyList()) }
+        val ranked = FeaturedTitles.rank(titles, "2024-12-18", "2026-12-18") {
+            metadata[it.key]?.asJsonObject?.get("popularity")?.asDouble ?: 0.0
+        }
+        val recent = ranked.sortedWith(KidCatalog.newestFirst)
+        val previews = HomeGenrePreview(KidTitle::key).apply { reserve(recent) }
+        previews.preview(ranked.filter { "Science & Learning" in it.genres })
+        KidCatalog.homeShelves.forEach { shelf -> previews.preview(ranked.filter { it.belongsTo(shelf) }) }
+        assertEquals(recent, previews.fixed(recent))
+        previews.preview(KidCatalog.curatedPicks(ranked))
+        val targets = setOf("Adventure", "Comedy", "Fantasy")
+        val leadKeys = KidCatalog.homeGenres.mapNotNull { genre ->
+            if (genre == "Science & Learning") return@mapNotNull null
+            val full = ranked.filter { genre in it.genres }
+            val preview = previews.preview(full, optional = true)
+            if (genre !in targets) return@mapNotNull null
+            requireNotNull(preview)
+            assertEquals(full.map(KidTitle::key).toSet(), preview.map(KidTitle::key).toSet())
+            preview.first().key
+        }
+        assertEquals(targets.size, leadKeys.distinct().size)
+        assertEquals(emptySet<String>(), leadKeys.toSet().intersect(recent.take(4).map(KidTitle::key).toSet()))
+    }
 }

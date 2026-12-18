@@ -1308,7 +1308,10 @@ object TMDb3 {
             @SerializedName("videos") val videos: Result<Video>? = null,
             @SerializedName("images") val images: Images? = null,
             @SerializedName("recommendations") val recommendations: PageResult<MultiItem>? = null,
+            @SerializedName("keywords") val keywordResults: MovieKeywords? = null,
         )
+
+        data class MovieKeywords(val keywords: List<Keyword>)
 
         data class Country(
             @SerializedName("iso_3166_1") val iso3166: String,
@@ -1433,6 +1436,7 @@ object TMDb3 {
             @SerializedName("images") val images: Images? = null,
             @SerializedName("created_by") val createdBy: List<CreatedBy>? = null,
             @SerializedName("recommendations") val recommendations: PageResult<MultiItem>? = null,
+            @SerializedName("keywords") val keywordResults: Result<Keyword>? = null,
         )
 
         data class ContentRating(

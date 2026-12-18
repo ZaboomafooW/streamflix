@@ -99,7 +99,8 @@ internal object KidDiscovery {
             contentTags = row.optJSONArray("contentTags")?.let { values ->
                 (0 until values.length()).mapNotNull { index -> KidContentTag.entries.firstOrNull { it.name == values.optString(index) } }.toSet()
             }.orEmpty(),
-            contentChecked = row.has("usRatings"))
+            contentChecked = row.has("usRatings"),
+            contentFormat = KidContentFormat.entries.firstOrNull { it.name == row.optString("contentFormat") })
     }
 
     private suspend fun get(path: String, params: Map<String,String>): JSONObject? {
@@ -144,8 +145,6 @@ internal object KidDiscovery {
         val companies = d.objects("production_companies").map { TMDb3.Company(it.getInt("id"), name = it.optString("name")) }
         val keywords = d.optJSONObject("keywords")?.objects(if (movie) "keywords" else "results").orEmpty()
         if (d.optBoolean("adult") || d.optBoolean("video") || KidPolicy.hardExcluded(name)) return null
-        val tags = KidPolicy.tags(name, d.optString("overview"), companies, keywords.map { it.optString("name") },
-            approvedCreator = !movie && KidPolicy.approvedEducator(id))
         val networks = d.objects("networks").map { it.getInt("id") }
         val memberships = KidCatalog.shelves.filter { shelf -> shelf.movie == movie &&
             shelf.ids.any { if (shelf.field == "with_companies") companies.any { c -> c.id == it } else it in networks } }
@@ -159,6 +158,11 @@ internal object KidDiscovery {
         val bundledShelf = KidCatalog.bundledShelf("$type/$id")
         val shelf = curated ?: channels.firstOrNull() ?: bundledShelf ?: KidCatalog.familyShelf(movie)
         val genres = d.objects("genres").map { it.getInt("id") }.toSet()
+        val keywordsText = keywords.map { it.optString("name") }
+        val classification = KidContentClassification.identify(movie, id, genres, keywords = keywordsText)
+        val tags = KidPolicy.tags(name, d.optString("overview"), companies, keywordsText,
+            approvedCreator = !movie && KidPolicy.approvedEducator(id),
+            producedAnimation = classification.format in setOf(KidContentFormat.ANIMATED_FEATURE, KidContentFormat.ANIMATED_SERIES))
         val trustedAnimation = memberships.any { it.brand in animationBrands }
         if (!rachel && shelf.brand != "PBS KIDS" && !familyAudience(
                 genres, channels.isNotEmpty() || bundledShelf != null, trustedAnimation,
@@ -180,7 +184,8 @@ internal object KidDiscovery {
             .put("poster",d.optString("poster_path")).put("shelf",shelf.label)
             .put("channels",JSONArray((channels.map { it.brand } + listOfNotNull(curated?.brand)).distinct()))
             .put("usRatings", JSONArray(KidPolicy.knownRatings(ratings)))
-            .put("contentTags", JSONArray(tags.map { it.name }))
+            .put("contentFormat", classification.format.name)
+            .put("contentTags", JSONArray((tags + classification.tags).map { it.name }))
             .put("genres",JSONArray(categories)).put("backdrop",d.optString("backdrop_path").takeIf { it.startsWith("/") }.orEmpty())
             .put("popularity",d.optDouble("popularity",0.0)).put("apps",JSONArray(apps))
     }
@@ -209,17 +214,22 @@ internal object KidDiscovery {
             val bundledKeys = KidCatalog.bundledKeys().toSet()
             val oldDenied = prefs.all.keys.asSequence().filter { it.startsWith("excluded/") }
                 .map { it.removePrefix("excluded/") }.sorted().toList()
-            val unclassified = records.filterValues { !it.has("usRatings") }.keys.sorted()
-            val policyKeys = (bundledKeys.sorted() + unclassified + oldDenied).distinct()
+            val unclassified = records.filterValues { !it.has("contentFormat") }.keys.sorted()
+            val policyKeys = listOf(bundledKeys.sorted().iterator(), unclassified.iterator(), oldDenied.iterator())
+            val rotatingKeys = sequence {
+                while (policyKeys.any { it.hasNext() }) {
+                    for (lane in policyKeys) if (lane.hasNext()) yield(lane.next())
+                }
+            }.distinct()
             var policyChanged = false
-            for (key in policyKeys.asSequence().filterNot { prefs.getBoolean("policyChecked/$it", false) }.take(12)) {
+            for (key in rotatingKeys.filterNot { prefs.getBoolean("contentPolicyCheckedV2/$it", false) }.take(12)) {
                 currentCoroutineContext().ensureActive()
                 val id = key.substringAfter('/').toIntOrNull() ?: continue
                 val movie = key.startsWith("movie/")
                 val entry = try { inspect(movie, id, KidCatalog.bundledShelf(key)) }
                     catch (_: IOException) { break }
                     catch (_: org.json.JSONException) { break }
-                val edit = prefs.edit().putBoolean("policyChecked/$key", true)
+                val edit = prefs.edit().putBoolean("contentPolicyCheckedV2/$key", true)
                 if (entry != null) {
                     records[key] = entry
                     edit.putString(key, entry.toString()).remove("excluded/$key")

@@ -16,7 +16,11 @@ internal data class Shelf(val brand: String, val movie: Boolean, val field: Stri
 
 internal data class KidTitle(val id: Int, val name: String, val poster: String?, val shelf: Shelf, val releaseDate: String, val genres: List<String> = emptyList(), val channels: List<String> = emptyList(),
                              val ratings: List<String> = emptyList(), val contentTags: Set<KidContentTag> = emptySet(),
-                             val contentChecked: Boolean = false) {
+                             val contentChecked: Boolean = false,
+                             val contentFormat: KidContentFormat? = null) {
+    val content get() = KidContentClassification.identify(shelf.movie, id, browseGenres = genres).let {
+        KidContentClassification(contentFormat ?: it.format, contentTags + it.tags)
+    }
     fun belongsTo(section: Shelf) = shelf == section || (shelf.movie == section.movie && section.brand in channels)
     val key = (if (shelf.movie) "movie" else "tv") + "/$id"
 }

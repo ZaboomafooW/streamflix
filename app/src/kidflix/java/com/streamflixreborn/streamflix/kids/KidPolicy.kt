@@ -43,7 +43,8 @@ internal object KidPolicy {
     fun hardExcluded(title: String) = blockedTitles.containsMatchIn(title)
 
     fun tags(title: String, overview: String?, companies: List<TMDb3.Company>,
-             keywords: List<String> = emptyList(), approvedCreator: Boolean = false): Set<KidContentTag> {
+             keywords: List<String> = emptyList(), approvedCreator: Boolean = false,
+             producedAnimation: Boolean = false): Set<KidContentTag> {
         val names = listOf(title) + companies.mapNotNull { it.name }
         val signals = listOf(title, overview.orEmpty()) + keywords
         return buildSet {
@@ -51,12 +52,17 @@ internal object KidPolicy {
                 add(KidContentTag.KIDFLUENCER)
             }
             if (signals.any(unboxing::containsMatchIn)) add(KidContentTag.UNBOXING)
-            if (signals.any(pretend::containsMatchIn)) add(KidContentTag.PRETEND_PLAY)
+            // A scripted cartoon can depict pretend play without being a toy-play video.
+            val formatSignals = if (producedAnimation) listOf(title) else signals
+            if (formatSignals.any(pretend::containsMatchIn)) add(KidContentTag.PRETEND_PLAY)
             if (signals.any(gameplay::containsMatchIn)) add(KidContentTag.GAMEPLAY)
             if (names.any(creatorStudios::containsMatchIn) || companies.any { it.id in excludedProducers }) {
                 add(KidContentTag.CREATOR_STUDIO)
             }
-            if (names.any(studioBrands::containsMatchIn) || signals.any(mockbuster::containsMatchIn)) {
+            val verifiedFillerLabel = keywords.any {
+                it.trim().lowercase(Locale.ROOT) in setOf("b movie", "b-movie", "mockbuster")
+            }
+            if (verifiedFillerLabel || names.any(studioBrands::containsMatchIn) || signals.any(mockbuster::containsMatchIn)) {
                 add(KidContentTag.MOCKBUSTER)
             }
             if (!transformers.containsMatchIn(title) && signals.any(toyAdaptation::containsMatchIn)) {
@@ -66,7 +72,7 @@ internal object KidPolicy {
     }
 
     fun excluded(title: String, overview: String?, companies: List<TMDb3.Company>): Boolean =
-        hardExcluded(title) || tags(title, overview, companies).isNotEmpty()
+        hardExcluded(title) || tags(title, overview, companies).any { !it.allowedByDefault }
 
     fun knownRatings(ratings: List<String>) = ratings.map { it.trim().uppercase(Locale.US) }
         .filterNot { it in missingRatings }.distinct()

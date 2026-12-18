@@ -39,15 +39,17 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private val contentPreferences get() = context.getSharedPreferences("kidflix_content_filters", Context.MODE_PRIVATE)
     fun contentFilters(): KidContentFilters = KidContentFilters(
         allowedRatings = contentPreferences.getStringSet("ratings", null)?.toSet() ?: KidContentFilters.ratingChoices.toSet(),
-        hiddenTags = contentPreferences.getStringSet("hiddenTypes", null)?.let { saved ->
-            KidContentTag.entries.filter { it.name in saved }.toSet()
-        } ?: KidContentTag.entries.toSet(),
-        allowApprovedUnrated = contentPreferences.getBoolean("approvedUnrated", true)
+        hiddenTags = KidContentFilters.restoreHiddenTags(contentPreferences.getStringSet("hiddenTypes", null)),
+        allowApprovedUnrated = contentPreferences.getBoolean("approvedUnrated", true),
+        hiddenFormats = contentPreferences.getStringSet("hiddenFormats", null)?.let { saved ->
+            KidContentFormat.entries.filter { it.name in saved }.toSet()
+        }.orEmpty()
     )
 
     fun saveContentFilters(filters: KidContentFilters) {
         contentPreferences.edit().putStringSet("ratings", filters.allowedRatings)
             .putStringSet("hiddenTypes", filters.hiddenTags.map { it.name }.toSet())
+            .putStringSet("hiddenFormats", filters.hiddenFormats.map { it.name }.toSet())
             .putBoolean("approvedUnrated", filters.allowApprovedUnrated).apply()
         closeDetail()
         invalidatePages()
@@ -56,11 +58,61 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private fun approvedUnrated(title: KidTitle) = title.shelf.brand == "PBS KIDS" ||
         (!title.shelf.movie && KidPolicy.approvedEducator(title.id))
 
+    fun contentOf(title: KidTitle): KidContentClassification {
+        val automatic = automaticContent(title)
+        val manualFormat = contentPreferences.getString("format/${title.key}", null)
+        val additions = contentPreferences.getStringSet("addTags/${title.key}", null).orEmpty()
+        val removals = contentPreferences.getStringSet("removeTags/${title.key}", null).orEmpty()
+        return KidContentClassification(
+            KidContentFormat.entries.firstOrNull { it.name == manualFormat } ?: automatic.format,
+            KidContentTag.entries.filter { (it in automatic.tags || it.name in additions) && it.name !in removals }.toSet()
+        )
+    }
+
+    private fun automaticContent(title: KidTitle): KidContentClassification {
+        val classification = title.content
+        return classification.copy(tags = classification.tags + KidPolicy.tags(title.name, null, emptyList(),
+            approvedCreator = !title.shelf.movie && KidPolicy.approvedEducator(title.id)))
+    }
+
+    fun findTitleForTagEdit(query: String): List<KidTitle> = KidCatalog.snapshot.orEmpty().asSequence()
+        .filter { it.name.contains(query, true) }
+        .sortedWith(compareBy<KidTitle> { it.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.releaseDate })
+        .take(40).toList()
+
+    fun saveTitleTagEdit(title: KidTitle, format: KidContentFormat?, tags: Set<KidContentTag>?) {
+        val key = title.key
+        val edit = contentPreferences.edit()
+        if (format == null) edit.remove("format/$key") else edit.putString("format/$key", format.name)
+        if (tags == null) {
+            edit.remove("addTags/$key").remove("removeTags/$key")
+        } else {
+            val automatic = automaticContent(title).tags
+            val additions = contentPreferences.getStringSet("addTags/$key", null).orEmpty()
+            val removals = contentPreferences.getStringSet("removeTags/$key", null).orEmpty()
+            val before = contentOf(title).tags
+            // Preserve prior explicit corrections; only change tags toggled in this edit.
+            val add = KidContentTag.entries.filter { it in tags && (it.name in additions || it !in before || it !in automatic) }
+            val remove = KidContentTag.entries.filter { it !in tags && (it.name in removals || it in before) }
+            edit.putStringSet("addTags/$key", add.map { it.name }.toSet())
+                .putStringSet("removeTags/$key", remove.map { it.name }.toSet())
+        }
+        edit.apply()
+        closeDetail()
+        invalidatePages()
+    }
+
     private fun isVisible(title: KidTitle, filters: KidContentFilters = contentFilters()): Boolean {
         if (isHidden(title.key) || KidPolicy.hardExcluded(title.name)) return false
-        val tags = title.contentTags + KidPolicy.tags(title.name, null, emptyList(),
-            approvedCreator = !title.shelf.movie && KidPolicy.approvedEducator(title.id))
-        return filters.permits(title.ratings, tags, approvedUnrated(title), title.contentChecked)
+        val content = contentOf(title)
+        return filters.permits(title.ratings, content.tags, approvedUnrated(title), title.contentChecked, content.format)
+    }
+
+    fun canPlay(title: KidTitle) = title.contentChecked && isVisible(title)
+
+    private fun hasPriorTypeEvidence(title: KidTitle): Boolean {
+        val filters = contentFilters()
+        return title.contentFormat != null || (filters.hiddenFormats.isEmpty() && filters.hiddenTags.none { it.allowedByDefault })
     }
 
     private val unavailable get() = context.getSharedPreferences("kidflix_catalog_absence", Context.MODE_PRIVATE)
@@ -442,7 +494,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         selection = viewModelScope.launch {
             try {
                 if (title.shelf.movie) {
-                    val m = kotlinx.coroutines.withTimeout(20000L) { TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES)) }
+                    val m = kotlinx.coroutines.withTimeout(20000L) { TMDb3.Movies.details(title.id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES, TMDb3.Params.AppendToResponse.Movie.KEYWORDS)) }
                     if (m.id != title.id || isHidden(title.key) || KidDiscovery.excluded(title.key)) error("Unavailable title")
                     val ratings = m.releaseDates?.results.orEmpty().filter { it.iso3166 == "US" }.flatMap { it.releaseDates }.mapNotNull { it.certification }
                     if (m.adult || m.video || KidPolicy.hardExcluded(m.title) ||
@@ -451,16 +503,20 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
                         invalidatePages()
                         error("Ineligible title")
                     }
-                    val tags = title.contentTags + KidPolicy.tags(m.title, m.overview, m.productionCompanies.orEmpty())
-                    if (!contentFilters().permits(ratings, tags, approvedUnrated(title), true)) error("Filtered title")
+                    val keywords = m.keywordResults?.keywords.orEmpty().map { it.name }
+                    val classified = KidContentClassification.identify(true, m.id, m.genres.map { it.id }.toSet(), title.genres, keywords)
+                    val tags = title.contentTags + classified.tags + KidPolicy.tags(m.title, m.overview, m.productionCompanies.orEmpty(), keywords,
+                        producedAnimation = classified.format == KidContentFormat.ANIMATED_FEATURE)
+                    val current = title.copy(ratings = ratings, contentTags = tags, contentChecked = true, contentFormat = classified.format)
+                    if (!canPlay(current) || (m.keywordResults == null && !hasPriorTypeEvidence(title))) error("Filtered title")
                     val db = AppDatabase.getInstance(context)
                     withContext(Dispatchers.IO) {
                         db.movieDao().save(Movie(id=m.id.toString(), title=m.title, overview=m.overview, released=m.releaseDate,
                             poster=m.posterPath?.w500, banner=m.backdropPath?.w500, imdbId=m.imdbId))
                     }
-                    selected.value = KidDetail.Film(title, m)
+                    selected.value = KidDetail.Film(current, m)
                 } else {
-                    val tv = kotlinx.coroutines.withTimeout(20000L) { TMDb3.TvSeries.details(title.id, listOf(TMDb3.Params.AppendToResponse.Tv.EXTERNAL_IDS, TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING)) }
+                    val tv = kotlinx.coroutines.withTimeout(20000L) { TMDb3.TvSeries.details(title.id, listOf(TMDb3.Params.AppendToResponse.Tv.EXTERNAL_IDS, TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING, TMDb3.Params.AppendToResponse.Tv.KEYWORDS)) }
                     if (tv.id != title.id || isHidden(title.key) || KidDiscovery.excluded(title.key)) error("Unavailable title")
                     val ratings = tv.contentRatings?.results.orEmpty().filter { it.iso3166 == "US" }.map { it.rating }
                     if (tv.adult || KidPolicy.hardExcluded(tv.name) ||
@@ -469,9 +525,13 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
                         invalidatePages()
                         error("Ineligible title")
                     }
-                    val tags = title.contentTags + KidPolicy.tags(tv.name, tv.overview, tv.productionCompanies.orEmpty(),
-                        approvedCreator = KidPolicy.approvedEducator(tv.id))
-                    if (!contentFilters().permits(ratings, tags, approvedUnrated(title), true)) error("Filtered title")
+                    val keywords = tv.keywordResults?.results.orEmpty().map { it.name }
+                    val classified = KidContentClassification.identify(false, tv.id, tv.genres.map { it.id }.toSet(), title.genres, keywords)
+                    val tags = title.contentTags + classified.tags + KidPolicy.tags(tv.name, tv.overview, tv.productionCompanies.orEmpty(),
+                        keywords, approvedCreator = KidPolicy.approvedEducator(tv.id),
+                        producedAnimation = classified.format == KidContentFormat.ANIMATED_SERIES)
+                    val current = title.copy(ratings = ratings, contentTags = tags, contentChecked = true, contentFormat = classified.format)
+                    if (!canPlay(current) || (tv.keywordResults == null && !hasPriorTypeEvidence(title))) error("Filtered title")
                     val db = AppDatabase.getInstance(context)
                     withContext(Dispatchers.IO) {
                         db.tvShowDao().save(TvShow(id=tv.id.toString(), title=tv.name, overview=tv.overview, released=tv.firstAirDate,
@@ -479,7 +539,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
                     }
                     tv.lastEpisodeToAir?.let { latest -> rememberLastAired(tv.id.toString(), latest.id) }
                     seasonNumber = 0
-                    selected.value = KidDetail.Series(title, tv)
+                    selected.value = KidDetail.Series(current, tv)
                 }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) { selected.value = KidDetail.Failed }
             catch (e: CancellationException) { throw e }

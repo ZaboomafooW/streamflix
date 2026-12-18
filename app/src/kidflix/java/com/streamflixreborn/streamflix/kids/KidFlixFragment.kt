@@ -488,7 +488,8 @@ class KidFlixFragment : Fragment() {
             Destination.SEARCH -> Unit
             Destination.SETTINGS -> {
                 body.addView(button("Age ratings") { catalogRatingSettings() })
-                body.addView(button("Hide content types") { catalogContentSettings() })
+                body.addView(button("Content types") { catalogContentSettings() })
+                body.addView(button("Edit title types and tags") { findTitleForTagEdit() })
                 body.addView(button("Playback diagnostics") { KidPlaybackDiagnosticsDialog.show(this) })
                 body.addView(button("Hidden titles") { settings(0) })
                 body.addView(button("TMDb API key") { settings(1) })
@@ -586,16 +587,20 @@ class KidFlixFragment : Fragment() {
         ) {
             if (titles.isNotEmpty()) target.add(HomeShelf(name, preview.take(FeaturedTitles.ROW_SIZE), more.takeIf { FeaturedTitles.showMore(titles.size) }))
         }
-        val genrePreviews = HomeGenrePreview.diversify(pages.genres, KidTitle::key)
-        for ((name, titles) in pages.genres.filterKeys { (it == "Science & Learning") })
-            add(name, titles, preview = genrePreviews.getValue(name)) { collectionPage(name, titles) }
-        for ((shelf, titles) in pages.shelves) add(shelf.label, titles) { collectionPage(shelf.label, titles) }
         val recent = pages.catalog.sortedWith(KidCatalog.newestFirst)
-        add("Newest Releases", recent) { collectionPage("Newest Releases", recent) }
-        val curated = KidCatalog.curatedPicks(pages.catalog)
-        add("Family Picks", curated) { collectionPage("Family Picks", curated) }
-        for ((name, titles) in pages.genres.filterKeys { !(it == "Science & Learning") })
-            add(name, titles, preview = genrePreviews.getValue(name)) { collectionPage(name, titles) }
+        val previews = HomeGenrePreview(KidTitle::key).apply { reserve(recent) }
+        fun addStandard(name: String, titles: List<KidTitle>, optional: Boolean = false) {
+            val preview = previews.preview(titles, optional) ?: return
+            add(name, titles, preview = preview) { collectionPage(name, titles) }
+        }
+
+        pages.genres["Science & Learning"]?.let { addStandard("Science & Learning", it) }
+        for ((shelf, titles) in pages.shelves) addStandard(shelf.label, titles)
+        add("Newest Releases", recent, preview = previews.fixed(recent)) { collectionPage("Newest Releases", recent) }
+        addStandard("Family Picks", KidCatalog.curatedPicks(pages.catalog))
+        for ((name, titles) in pages.genres) {
+            if (name != "Science & Learning") addStandard(name, titles, optional = true)
+        }
 
         val hero = featured(pages.highlights)
         val pool = RecyclerView.RecycledViewPool()
@@ -1089,38 +1094,111 @@ class KidFlixFragment : Fragment() {
             .setNegativeButton("Cancel",null).setPositiveButton("OK") { _,_ -> save(field.text.toString().trim()) }.show()
     }
     private fun catalogRatingSettings() {
-        val filters = model.contentFilters()
-        val ratings = KidContentFilters.ratingChoices
-        val checked = (ratings.map { it in filters.allowedRatings } + filters.allowApprovedUnrated).toBooleanArray()
-        val labels = (ratings.map { "Allow $it" } + "Allow approved unrated PBS KIDS / educators").toTypedArray()
         AlertDialog.Builder(requireContext()).setTitle("Age ratings")
-            .setMultiChoiceItems(labels, checked) { _, index, allowed -> checked[index] = allowed }
+            .setItems(arrayOf("Movies: G, PG, PG-13", "TV: TV-Y through TV-14", "Approved unrated titles")) { _, item ->
+                when (item) {
+                    0 -> showRatingChoices("Movie ratings", KidContentFilters.movieRatings)
+                    1 -> showRatingChoices("TV ratings", KidContentFilters.tvRatings)
+                    else -> {
+                        val filters = model.contentFilters()
+                        val checked = booleanArrayOf(filters.allowApprovedUnrated)
+                        AlertDialog.Builder(requireContext()).setTitle("Approved unrated titles")
+                            .setMultiChoiceItems(arrayOf("Allow approved unrated PBS KIDS and educators"), checked) { _, _, allow -> checked[0] = allow }
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Save") { _, _ -> saveCatalogFilters(filters.copy(allowApprovedUnrated = checked[0])) }
+                            .show()
+                    }
+                }
+            }.show()
+    }
+
+    private fun showRatingChoices(title: String, ratings: List<String>) {
+        val filters = model.contentFilters()
+        val checked = ratings.map { it in filters.allowedRatings }.toBooleanArray()
+        AlertDialog.Builder(requireContext()).setTitle(title + " · checked means allowed")
+            .setMultiChoiceItems(ratings.toTypedArray(), checked) { _, index, allowed -> checked[index] = allowed }
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
-                saveCatalogFilters(filters.copy(allowedRatings = ratings.filterIndexed { index, _ -> checked[index] }.toSet(),
-                    allowApprovedUnrated = checked.last()))
+                val enabled = ratings.filterIndexed { index, _ -> checked[index] }
+                saveCatalogFilters(filters.copy(allowedRatings = filters.allowedRatings - ratings.toSet() + enabled))
             }.show()
     }
 
     private fun catalogContentSettings() {
         val filters = model.contentFilters()
-        val types = KidContentTag.entries
-        val checked = types.map { it in filters.hiddenTags }.toBooleanArray()
-        AlertDialog.Builder(requireContext()).setTitle("Hide content types")
-            .setMultiChoiceItems(types.map { it.caption }.toTypedArray(), checked) { _, index, hidden -> checked[index] = hidden }
+        val formats = KidContentFormat.entries
+        val tags = KidContentTag.entries
+        val checked = (formats.map { it !in filters.hiddenFormats } + tags.map { it !in filters.hiddenTags }).toBooleanArray()
+        val labels = formats.map { if (it in setOf(KidContentFormat.MOVIE, KidContentFormat.SERIES)) it.caption + " (format not verified)" else it.caption } +
+            tags.map { it.caption }
+        AlertDialog.Builder(requireContext()).setTitle("Content types · checked means allowed")
+            .setMultiChoiceItems(labels.toTypedArray(), checked) { _, index, allowed -> checked[index] = allowed }
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
-                saveCatalogFilters(filters.copy(hiddenTags = types.filterIndexed { index, _ -> checked[index] }.toSet()))
+                saveCatalogFilters(filters.copy(
+                    hiddenFormats = formats.filterIndexed { index, _ -> !checked[index] }.toSet(),
+                    hiddenTags = tags.filterIndexed { index, _ -> !checked[formats.size + index] }.toSet()))
             }.show()
     }
 
     private fun saveCatalogFilters(filters: KidContentFilters) {
         model.saveContentFilters(filters)
+        rebuildCatalogAfterSettings()
+    }
+
+    private fun rebuildCatalogAfterSettings() {
         catalogNavigation?.cancel()
         catalogNavigation = viewLifecycleOwner.lifecycleScope.launch {
             model.awaitCatalog()
             if (isActive && model.destination == Destination.SETTINGS) home()
         }
+    }
+
+    private fun findTitleForTagEdit() {
+        input("Find a title by name", "") { query ->
+            if (query.isBlank()) return@input
+            val matches = model.findTitleForTagEdit(query)
+            if (matches.isEmpty()) {
+                Toast.makeText(requireContext(), "No catalog titles found", Toast.LENGTH_SHORT).show()
+                return@input
+            }
+            val choices = matches.map {
+                listOf(it.name, it.releaseDate.take(4), if (it.shelf.movie) "Movie" else "TV").joinToString(" · ")
+            }
+            AlertDialog.Builder(requireContext()).setTitle("Choose a title")
+                .setItems(choices.toTypedArray()) { _, item -> editTitleTags(matches[item]) }
+                .setNegativeButton("Cancel", null).show()
+        }
+    }
+
+    private fun editTitleTags(title: KidTitle) {
+        val existing = model.contentOf(title)
+        val formats = KidContentFormat.entries.filter {
+            when (it) {
+                KidContentFormat.ANIMATED_FEATURE, KidContentFormat.LIVE_ACTION_FEATURE, KidContentFormat.MOVIE -> title.shelf.movie
+                KidContentFormat.ANIMATED_SERIES, KidContentFormat.LIVE_ACTION_SERIES, KidContentFormat.SERIES -> !title.shelf.movie
+                else -> true
+            }
+        }
+        var format = existing.format
+        AlertDialog.Builder(requireContext()).setTitle("${title.name} · Format")
+            .setSingleChoiceItems(formats.map { it.caption }.toTypedArray(), formats.indexOf(format)) { _, index -> format = formats[index] }
+            .setNeutralButton("Reset") { _, _ ->
+                model.saveTitleTagEdit(title, null, null)
+                rebuildCatalogAfterSettings()
+            }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Next") { _, _ ->
+                val tags = KidContentTag.entries
+                val checked = tags.map { it in existing.tags }.toBooleanArray()
+                AlertDialog.Builder(requireContext()).setTitle("${title.name} · Tags")
+                    .setMultiChoiceItems(tags.map { it.caption }.toTypedArray(), checked) { _, index, enabled -> checked[index] = enabled }
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        model.saveTitleTagEdit(title, format, tags.filterIndexed { index, _ -> checked[index] }.toSet())
+                        rebuildCatalogAfterSettings()
+                    }.show()
+            }.show()
     }
 
     private fun settings(n: Int) {
@@ -1343,10 +1421,14 @@ class KidFlixFragment : Fragment() {
         return layer to info
     }
 
+    private fun titleFormatLabel(title: KidTitle): String = with(model.contentOf(title)) {
+        (listOf(format.caption) + tags.map { it.caption }).joinToString(" · ")
+    }
+
     private fun moviePage(title: KidTitle, movie: TMDb3.Movie.Detail) {
         val (_, info) = hero(title, movie.title, movie.backdropPath ?: movie.posterPath)
         val rating = model.rating(movie)
-        info.addView(label(listOfNotNull(movie.releaseDate?.take(4)?.ifBlank { null }, rating).joinToString(" · "), 15f))
+        info.addView(label(listOfNotNull(movie.releaseDate?.take(4)?.ifBlank { null }, rating, titleFormatLabel(title)).joinToString(" · "), 15f))
         info.addView(label(movie.overview.orEmpty(), 16f).apply { maxLines = 5 })
         val notice = label("", 14f)
         showStatus = notice
@@ -1371,7 +1453,7 @@ class KidFlixFragment : Fragment() {
         val available = model.availableSeasons(tv)
         val rating = model.rating(tv)
         val seasonCount = if (available.size == 1) "1 Season" else "${available.size} Seasons"
-        info.addView(label(listOfNotNull(tv.firstAirDate?.take(4)?.ifBlank { null }, seasonCount, rating).joinToString(" · "), 15f))
+        info.addView(label(listOfNotNull(tv.firstAirDate?.take(4)?.ifBlank { null }, seasonCount, rating, titleFormatLabel(title)).joinToString(" · "), 15f))
         val episodeTitle = label("", 21f)
         val synopsis = label(tv.overview, 16f).apply { maxLines = 4 }
         val heroStatus = label("", 14f)
@@ -1638,7 +1720,7 @@ class KidFlixFragment : Fragment() {
         }
 
     private fun play(title: KidTitle, type: Video.Type, restart: Boolean = false) {
-        if (busyPanel != null || model.isHidden(title.key)) return
+        if (busyPanel != null || !model.canPlay(title)) return
         availabilityCheck?.cancel()
         showStatus?.text = ""
         showBusy("Searching for playback source…")
@@ -1648,7 +1730,7 @@ class KidFlixFragment : Fragment() {
                 val id = if (type is Video.Type.Episode) type.id else title.id.toString()
                 val discovery = prefetch(type, id, playing = true)
                 val result = discovery?.first { it.finished || it.servers.isNotEmpty() }
-                if (busyPanel !== panel || model.isHidden(title.key)) return@request
+                if (busyPanel !== panel || !model.canPlay(title)) return@request
                 model.recordAvailability(title, type, result)
                 val server = result?.servers?.firstOrNull()
                 if (server == null) {

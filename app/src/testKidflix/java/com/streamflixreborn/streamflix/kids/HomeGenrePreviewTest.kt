@@ -1,39 +1,40 @@
 package com.streamflixreborn.streamflix.kids
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeGenrePreviewTest {
-    @Test fun overlappingGenresLeadWithDifferentTitlesWhenPossible() {
-        val defaultRanking = (1..12).toList()
-        val rankedRows = linkedMapOf(
-            "Adventure" to defaultRanking,
-            "Comedy" to defaultRanking,
-            "Fantasy" to defaultRanking
-        )
-        val previews = HomeGenrePreview.diversify(rankedRows) { it }
+    @Test fun standardShelvesKeepDistinctFirstScreensAcrossDifferentKindsOfRows() {
+        val layout = HomeGenrePreview<Int, Int> { it }
+        val newest = (1..12).toList()
+        layout.reserve(newest)
 
-        assertEquals(listOf(1, 2, 3, 4), previews.getValue("Adventure").take(4))
-        assertEquals(listOf(5, 6, 7, 8), previews.getValue("Comedy").take(4))
-        assertEquals(listOf(9, 10, 11, 12), previews.getValue("Fantasy").take(4))
-        for ((row, original) in rankedRows) {
-            assertEquals(original, rankedRows.getValue(row))
-            assertEquals(original, previews.getValue(row).sorted())
-        }
-        assertEquals(listOf(1, 2, 3, 4), previews.getValue("Fantasy").drop(4).take(4))
+        val science = (1..8).toList()
+        val pbs = (5..12).toList()
+        assertEquals(listOf(5, 6, 7, 8), layout.preview(science)?.take(4))
+        assertEquals(listOf(9, 10, 11, 12), layout.preview(pbs)?.take(4))
+        assertEquals(newest, layout.fixed(newest))
+        val comedy = (9..16).toList()
+        val preview = layout.preview(comedy, optional = true).orEmpty()
+        assertEquals(listOf(13, 14, 15, 16), preview.take(4))
+        assertEquals(comedy, preview.sorted())
     }
 
-    @Test fun sparseGenresKeepAllTitlesAndUseFreshOnesFirst() {
-        val rankedRows = linkedMapOf(
-            "Adventure" to listOf(1, 2, 3, 4),
-            "Comedy" to listOf(1, 2, 5),
-            "Fantasy" to listOf(1, 2),
-            "Mysteries" to emptyList()
-        )
-        val previews = HomeGenrePreview.diversify(rankedRows) { it }
+    @Test fun redundantOptionalRowsAreOmittedWithoutRemovingNarrowCollections() {
+        val layout = HomeGenrePreview<Int, Int> { it }
+        val earlier = (1..10).toList()
+        assertEquals(earlier, layout.preview(earlier))
+        assertNull(layout.preview(earlier, optional = true))
+        assertNull(layout.preview((1..11).toList(), optional = true))
+        assertEquals(listOf(2, 1), layout.preview(listOf(1, 2), optional = true))
+        assertNull(layout.preview(emptyList(), optional = true))
+    }
 
-        assertEquals(listOf(5, 1, 2), previews.getValue("Comedy"))
-        assertEquals(listOf(1, 2), previews.getValue("Fantasy"))
-        assertEquals(emptyList<Int>(), previews.getValue("Mysteries"))
+    @Test fun sparseProtectedRowsStayVisibleAndKeepTheirMembers() {
+        val layout = HomeGenrePreview<Int, Int> { it }
+        layout.preview(listOf(1, 2, 3, 4))
+        assertEquals(listOf(5, 1, 2), layout.preview(listOf(1, 2, 5)))
+        assertEquals(listOf(2, 1), layout.preview(listOf(1, 2)))
     }
 }
