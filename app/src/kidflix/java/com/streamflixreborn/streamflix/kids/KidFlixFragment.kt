@@ -373,16 +373,22 @@ class KidFlixFragment : Fragment() {
             if (startup?.isActive == true) return
             job?.cancel()
             val frame = requireView() as FrameLayout
-            val intro = frame.findViewWithTag<KidIntro>("startup") ?: KidIntro(requireContext()).apply {
-                tag = "startup"
-                setBackgroundColor(ink)
-                isFocusable = true
-                isClickable = true
-                setOnKeyListener { _, key, _ -> key != KeyEvent.KEYCODE_BACK }
-                frame.addView(this, -1, -1)
-                requestFocus()
+            val intro = if (model.launchIntro.shouldShow()) {
+                frame.findViewWithTag<KidIntro>("startup") ?: KidIntro(requireContext()).apply {
+                    tag = "startup"
+                    setBackgroundColor(ink)
+                    isFocusable = true
+                    isClickable = true
+                    setOnKeyListener { _, key, _ -> key != KeyEvent.KEYCODE_BACK }
+                    frame.addView(this, -1, -1)
+                    requestFocus()
+                }
+            } else {
+                body.removeAllViews()
+                body.addView(label("Refreshing catalog…", 18f))
+                null
             }
-            android.util.Log.i("KidFlix", "Startup begin")
+            android.util.Log.i("KidFlix", if (intro != null) "Startup begin" else "Refreshing home catalog")
             startup = viewLifecycleOwner.lifecycleScope.launch {
                 try {
                     try {
@@ -396,14 +402,17 @@ class KidFlixFragment : Fragment() {
                     android.util.Log.i("KidFlix", "Catalog ready")
                     home()
                     android.util.Log.i("KidFlix", "Home minimally ready")
-                    if (model.destination == Destination.HOME && !model.pages?.highlights.isNullOrEmpty()) {
-                        awaitHeroFrame(frame)
-                    }
-                    intro.awaitEnd()
-                    android.view.Choreographer.getInstance().let { clock ->
-                        val nextFrame = kotlinx.coroutines.CompletableDeferred<Unit>()
-                        clock.postFrameCallback { nextFrame.complete(Unit) }
-                        nextFrame.await()
+                    if (intro != null) {
+                        if (model.destination == Destination.HOME && !model.pages?.highlights.isNullOrEmpty()) {
+                            awaitHeroFrame(frame)
+                        }
+                        intro.awaitEnd()
+                        model.launchIntro.complete()
+                        android.view.Choreographer.getInstance().let { clock ->
+                            val nextFrame = kotlinx.coroutines.CompletableDeferred<Unit>()
+                            clock.postFrameCallback { nextFrame.complete(Unit) }
+                            nextFrame.await()
+                        }
                     }
                 } catch (error: Exception) {
                     if (error is CancellationException && !isActive) throw error
@@ -411,10 +420,10 @@ class KidFlixFragment : Fragment() {
                     body.removeAllViews()
                     body.addView(button("Retry loading KidFlix") { model.retryCatalog(); home() })
                 } finally {
-                    if (intro.parent === frame) frame.removeView(intro)
+                    if (intro?.parent === frame) frame.removeView(intro)
                     if (isActive) afterSplash?.invoke()
                     afterSplash = null
-                    android.util.Log.i("KidFlix", "Splash dismissed")
+                    if (intro != null) android.util.Log.i("KidFlix", "Splash dismissed")
                     if (isActive && view === frame) focusContent()
                 }
             }

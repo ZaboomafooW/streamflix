@@ -1,9 +1,21 @@
 package com.streamflixreborn.streamflix.kids
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KidIntroClockTest {
+    @Test fun completedLaunchIntroDoesNotReplayWhenHomeRebuilds() {
+        val session = KidLaunchIntro()
+        assertTrue(session.shouldShow())
+        // A cancelled initial load has not shown the full intro yet.
+        assertTrue(session.shouldShow())
+        session.complete()
+        repeat(3) { assertFalse(session.shouldShow()) }
+        assertTrue(KidLaunchIntro().shouldShow())
+    }
+
     @Test fun onlyTheLoadingWaveRepeatsAfterReveal() {
         val clock = KidIntroClock()
         for (frame in 0..560) {

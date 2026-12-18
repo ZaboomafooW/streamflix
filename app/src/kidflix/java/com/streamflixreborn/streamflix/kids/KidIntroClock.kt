@@ -16,3 +16,14 @@ internal class KidIntroClock {
         return elapsed.coerceAtMost(3200L) / 3200f
     }
 }
+
+/** Home pages can be rebuilt in the same session without running the launch intro again. */
+internal class KidLaunchIntro {
+    private var finished = false
+
+    fun shouldShow() = !finished
+
+    fun complete() {
+        finished = true
+    }
+}

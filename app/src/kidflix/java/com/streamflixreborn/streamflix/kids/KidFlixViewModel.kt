@@ -33,6 +33,7 @@ internal sealed interface KidDetail {
 internal data class SearchResults(val titles: List<KidTitle>)
 
 internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
+    val launchIntro = KidLaunchIntro()
     private val context get() = com.streamflixreborn.streamflix.StreamFlixApp.instance
     private val hidden get() = context.getSharedPreferences("kidflix_hidden", Context.MODE_PRIVATE)
     private val contentPreferences get() = context.getSharedPreferences("kidflix_content_filters", Context.MODE_PRIVATE)
