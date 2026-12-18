@@ -7,6 +7,7 @@ import com.streamflixreborn.streamflix.providers.FilmyOnlineCcProvider
 import com.streamflixreborn.streamflix.providers.SerienStreamProvider
 import com.streamflixreborn.streamflix.providers.IptvProvider
 import com.streamflixreborn.streamflix.providers.Provider
+import com.streamflixreborn.streamflix.providers.RidomoviesProvider
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
@@ -91,7 +92,7 @@ internal object MatchedSources {
                          skipped: () -> Unit = {}, retryOnly: Set<Provider>? = null,
                          deferred: (Provider) -> Unit = {}, publish: suspend (Provider, List<Video.Server>) -> Unit) {
         val candidates = Provider.providers.filter { (p, support) ->
-            p !is TmdbProvider && p !is IptvProvider &&
+            p !is TmdbProvider && p !is IptvProvider && p !== RidomoviesProvider &&
                 p !== FilmyOnlineCcProvider && p !== SerienStreamProvider &&
                 (if (type is Video.Type.Movie) support.movies else support.tvShows)
         }.keys.filter { retryOnly == null || it in retryOnly }.sortedByDescending { it.language.startsWith("en") }

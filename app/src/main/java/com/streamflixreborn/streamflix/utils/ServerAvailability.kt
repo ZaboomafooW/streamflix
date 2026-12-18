@@ -18,9 +18,11 @@ import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
 import androidx.media3.exoplayer.source.preload.PreloadException
 import androidx.media3.exoplayer.source.preload.PreloadManagerListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.StreamFlixApp
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.providers.Provider
+import com.streamflixreborn.streamflix.providers.RidomoviesProvider
 import com.streamflixreborn.streamflix.providers.SerienStreamProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -300,7 +302,9 @@ object ServerAvailability {
                                 val video = slots.measure(request, index, "resolution") {
                                     try {
                                         withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                            owner.getVideo(server)
+                                            if (provider is TmdbProvider && owner === RidomoviesProvider) {
+                                                RidomoviesProvider.getKidflixVideo(server)
+                                            } else owner.getVideo(server)
                                         }.also {
                                             if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
                                         }
@@ -318,7 +322,10 @@ object ServerAvailability {
                                     // Keep the already-published fresh object; don't replace it with an
                                     // equal descriptor merely because another discovery resolved it again.
                                     if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
-                                    val candidate = PlaybackCandidate(index, variant, token, affinity, request)
+                                    val candidate = PlaybackCandidate(
+                                        index, variant, token, affinity, request,
+                                        primary = BuildConfig.FLAVOR == "kidflix" && owner === RidomoviesProvider,
+                                    )
                                     candidate.resolved(resolvedAt)
                                     if (media.source.isBlank()) {
                                         record(index, "extraction", IllegalArgumentException())
@@ -378,6 +385,20 @@ object ServerAvailability {
                         coroutineScope {
                             channelFlow<Pair<Provider, List<Video.Server>>> {
                                 if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
+                                    if (provider.language.substringBefore('-').equals("en", true)) {
+                                        launch {
+                                            try {
+                                                val matches = withTimeoutOrNull(15_000L) {
+                                                    RidomoviesProvider.findKidflixServers(videoType)
+                                                } ?: throw java.net.SocketTimeoutException()
+                                                if (matches.isNotEmpty()) send(RidomoviesProvider to matches)
+                                            } catch (cancel: CancellationException) {
+                                                throw cancel
+                                            } catch (error: Exception) {
+                                                record(0, "discovery", error)
+                                            }
+                                        }
+                                    }
                                     launch {
                                         MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
                                             { record(0, "fallback", it) },

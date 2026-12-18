@@ -6,7 +6,8 @@ internal enum class Outcome { DISCOVERED, RESOLVED, PREPARED, RENDERING, CONFIRM
 
 /** One resolution of one representation. Never shared across discovery keys or refreshes. */
 internal class PlaybackCandidate(val order: Int, val representation: Int, val selectionId: String,
-                                 val affinityId: String = selectionId, val requestId: Long = 0L) {
+                                 val affinityId: String = selectionId, val requestId: Long = 0L,
+                                 val primary: Boolean = false) {
     @Volatile var audio = AudioEvidence.UNKNOWN
     @Volatile var supportedAudioLanguages: Set<String> = emptySet()
     @Volatile var supportedAudioTracks: List<TrackIntent> = emptyList()
@@ -68,6 +69,7 @@ internal val sourceOrder = compareBy<Video.Server>({ it.candidate?.order }, { it
 
 internal val selectionOrder = compareBy<Video.Server>(
     { it.candidate?.audio ?: AudioEvidence.UNKNOWN },
+    { it.candidate?.primary != true },
     { it.candidate?.order }, { it.candidate?.representation }, { it.selectionId }
 )
 
@@ -99,6 +101,7 @@ internal fun bestAutomaticCandidate(
     { if (preferLanguage) automaticAudioRank(it.candidate?.supportedAudioLanguages.orEmpty(),
         it.candidate?.audio ?: AudioEvidence.UNKNOWN, defaults, kids) else 0 },
     { if (hint != null && (it.sourceAffinityId == hint || it.selectionId == hint)) 0 else 1 },
+    { kids && it.candidate?.primary != true },
     { it.candidate?.order ?: Int.MAX_VALUE }, { it.candidate?.representation ?: Int.MAX_VALUE },
     { it.selectionId }
 ))
