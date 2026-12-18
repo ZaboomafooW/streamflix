@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.StreamFlixApp
 import com.streamflixreborn.streamflix.models.Video
+import com.streamflixreborn.streamflix.providers.CineHaxProvider
 import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.providers.RidomoviesProvider
 import com.streamflixreborn.streamflix.providers.SerienStreamProvider
@@ -324,7 +325,8 @@ object ServerAvailability {
                                     if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
                                     val candidate = PlaybackCandidate(
                                         index, variant, token, affinity, request,
-                                        primary = BuildConfig.FLAVOR == "kidflix" && owner === RidomoviesProvider,
+                                        primary = BuildConfig.FLAVOR == "kidflix" &&
+                                            (owner === RidomoviesProvider || owner === CineHaxProvider),
                                     )
                                     candidate.resolved(resolvedAt)
                                     if (media.source.isBlank()) {
@@ -366,6 +368,9 @@ object ServerAvailability {
                             }
                         }
                     }
+                    val cineHaxEarly = BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
+                        provider.language.substringBefore('-').equals("en", true)
+                    val earlySources = if (cineHaxEarly) setOf<Provider>(CineHaxProvider) else emptySet()
                     coroutineScope {
                         // A slow primary request must not hold back never-started lookups
                         // after failure or a lease change. Claim each deferred owner once.
@@ -378,14 +383,28 @@ object ServerAvailability {
                                 if (pending.isEmpty()) return@watchCoverage
                                 MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
                                     { record(0, "fallback", it) }, skipped = { skippedAgain.set(true); markSkipped() },
-                                    retryOnly = pending
+                                    retryOnly = pending, excluded = earlySources
                                 ) { owner, matches -> processBatch(owner, matches) }
                             }
                         }
                         coroutineScope {
                             channelFlow<Pair<Provider, List<Video.Server>>> {
                                 if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
-                                    if (provider.language.substringBefore('-').equals("en", true)) {
+                                    if (cineHaxEarly) {
+                                        launch {
+                                            try {
+                                                val matches = withTimeoutOrNull(12_000L) {
+                                                    CineHaxProvider.findKidflixServers(videoType).ifEmpty {
+                                                        MatchedSources.lookup(CineHaxProvider, videoType)
+                                                    }
+                                                } ?: throw java.net.SocketTimeoutException()
+                                                if (matches.isNotEmpty()) send(CineHaxProvider to matches)
+                                            } catch (cancel: CancellationException) {
+                                                throw cancel
+                                            } catch (error: Exception) {
+                                                record(0, "discovery", error)
+                                            }
+                                        }
                                         launch {
                                             try {
                                                 val matches = withTimeoutOrNull(15_000L) {
@@ -402,7 +421,7 @@ object ServerAvailability {
                                     launch {
                                         MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
                                             { record(0, "fallback", it) },
-                                            skipped = ::markSkipped, deferred = ::defer
+                                            skipped = ::markSkipped, deferred = ::defer, excluded = earlySources
                                         ) { owner, matches ->
                                             send(owner to matches)
                                         }
@@ -530,6 +549,7 @@ object ServerAvailability {
                                 for (t in 0 until group.length) observe(group, -1, g, t, null)
                         }
                         val inventory = mutableListOf<TrackIntent>()
+                        var englishText = false
                         val tracks = buildList<Pair<String?, String?>> {
                             for (r in 0 until info.rendererCount) {
                                 val audioRenderer = info.getRendererType(r) == C.TRACK_TYPE_AUDIO
@@ -540,7 +560,11 @@ object ServerAvailability {
                                     for (t in 0 until group.length) {
                                         val code = info.getTrackSupport(r, g, t)
                                         observe(group, r, g, t, code)
-                                        if (!audioRenderer) continue
+                                        if (!audioRenderer) {
+                                            if (code == C.FORMAT_HANDLED &&
+                                                isEnglishDialogueSubtitle(group.getFormat(t))) englishText = true
+                                            continue
+                                        }
                                         support.add(code)
                                         if (code != C.FORMAT_HANDLED) continue
                                         val format = group.getFormat(t)
@@ -555,6 +579,10 @@ object ServerAvailability {
                         unsupportedAudio.set(definitivelyUnsupportedAudio(support, unmappedAudio))
                         candidate.supportedAudioTracks = inventory.toList()
                         candidate.supportedAudioLanguages = tracks.mapNotNull { languageCode(it.first.orEmpty()).takeIf(String::isNotEmpty) }.toSet()
+                        candidate.hasEnglishSubtitles = englishText || video.subtitles.any { subtitle ->
+                            isEnglishDialogueSubtitle(subtitle.language, subtitle.label,
+                                subtitle.forced || subtitle.roleFlags and C.ROLE_FLAG_COMMENTARY != 0)
+                        }
                         candidate.audio = audioEvidence(tracks)
                     }
                 }

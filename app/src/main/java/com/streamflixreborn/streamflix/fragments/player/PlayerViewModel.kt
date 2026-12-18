@@ -216,6 +216,17 @@ class PlayerViewModel internal constructor(
     // PlayerSettingsView applies an exact compatible saved-track override when it
     // exists. Keep the language defaults separate so absent intent cannot displace them.
     fun audioLanguages(): List<String> = defaultAudioLanguages()
+
+    internal fun automaticEnglishSubtitleAudio(): String? {
+        if (!kidsTmdb() || UserPreferences.serverAutoSubtitlesDisabled) return null
+        val prefs = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences
+        val series = (lastVideoType as? Video.Type.Episode)?.tvShow?.id
+        val key = prefs.key(discoveryProvider?.name, series)
+        if (prefs.read(com.streamflixreborn.streamflix.StreamFlixApp.instance, key, androidx.media3.common.C.TRACK_TYPE_TEXT) != null ||
+            (key == null && !UserPreferences.subtitleName.isNullOrBlank())) return null
+        return audioLanguages().map { com.streamflixreborn.streamflix.utils.languageCode(it) }
+            .firstOrNull { it.isNotEmpty() && it != "en" }
+    }
     private val requests = PlaybackRequestSessionGate()
     val discoveryProvider: Provider? = host?.provider ?: UserPreferences.currentProvider
 

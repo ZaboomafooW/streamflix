@@ -90,9 +90,10 @@ internal object MatchedSources {
 
     suspend fun discover(type: Video.Type, needed: () -> Boolean, failure: (Exception) -> Unit,
                          skipped: () -> Unit = {}, retryOnly: Set<Provider>? = null,
-                         deferred: (Provider) -> Unit = {}, publish: suspend (Provider, List<Video.Server>) -> Unit) {
+                         deferred: (Provider) -> Unit = {}, excluded: Set<Provider> = emptySet(),
+                         publish: suspend (Provider, List<Video.Server>) -> Unit) {
         val candidates = Provider.providers.filter { (p, support) ->
-            p !is TmdbProvider && p !is IptvProvider && p !== RidomoviesProvider &&
+            p !is TmdbProvider && p !is IptvProvider && p !== RidomoviesProvider && p !in excluded &&
                 p !== FilmyOnlineCcProvider && p !== SerienStreamProvider &&
                 (if (type is Video.Type.Movie) support.movies else support.tvShows)
         }.keys.filter { retryOnly == null || it in retryOnly }.sortedByDescending { it.language.startsWith("en") }

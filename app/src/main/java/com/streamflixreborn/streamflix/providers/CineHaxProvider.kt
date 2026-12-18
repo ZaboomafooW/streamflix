@@ -352,6 +352,40 @@ object CineHaxProvider : Provider {
 
     // region Playback
 
+    internal suspend fun findKidflixServers(type: Video.Type): List<Video.Server> {
+        val id = when (type) {
+            is Video.Type.Movie -> type.id
+            is Video.Type.Episode -> type.tvShow.id
+        }
+        if (!id.matches(Regex("[1-9][0-9]*"))) return emptyList()
+        val nativeId = when (type) {
+            is Video.Type.Movie -> {
+                val matched = getMovie(id)
+                val year = type.releaseDate.take(4).toIntOrNull()
+                if (!com.streamflixreborn.streamflix.utils.matchesWorkIdentity(
+                        type.title, year, null, matched.title,
+                        matched.released?.get(java.util.Calendar.YEAR), null
+                    )) return emptyList()
+                id
+            }
+            is Video.Type.Episode -> {
+                val target = type.tvShow
+                val matched = getTvShow(id)
+                val year = target.releaseDate?.take(4)?.toIntOrNull()
+                if (!com.streamflixreborn.streamflix.utils.matchesWorkIdentity(
+                        target.title, year, null, matched.title,
+                        matched.released?.get(java.util.Calendar.YEAR), null
+                    )) return emptyList()
+                val season = matched.seasons.singleOrNull { it.number == type.season.number }
+                    ?: return emptyList()
+                val expected = "$id|${type.season.number}|${type.number}"
+                getEpisodesBySeason(season.id).singleOrNull { it.number == type.number && it.id == expected }
+                    ?.id ?: return emptyList()
+            }
+        }
+        return getServers(nativeId, type)
+    }
+
     override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
         val watchUrl = when (videoType) {
             is Video.Type.Movie -> "$baseUrl/watch/?type=movie&id=$id"

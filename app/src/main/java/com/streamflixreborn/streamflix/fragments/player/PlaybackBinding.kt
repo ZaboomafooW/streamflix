@@ -102,23 +102,52 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             if (count == 0) Log.d("PlaybackTracks", "$correlation event=$event elapsedMs=$elapsed audioText=unobserved")
         }
         var correctedAudio = false
-        fun correctAudio(tracks: Tracks) {
-            if (correctedAudio || attempt.tracker.rendered || !owns()) return
+        fun correctAudio(tracks: Tracks): Boolean {
+            if (correctedAudio || attempt.tracker.rendered || !owns()) return false
             val parameters = player.trackSelectionParameters
             if (C.TRACK_TYPE_AUDIO in parameters.disabledTrackTypes ||
-                parameters.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }) return
+                parameters.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }) return false
             val inventory = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
                 (0 until group.length).filter { group.isTrackSupported(it) }.map { group to it }
             }
             val selected = inventory.indices.filter { inventory[it].let { (g, i) -> g.isTrackSelected(i) } }.toSet()
             val correction = com.streamflixreborn.streamflix.utils.ordinaryAudioCorrection(
                 inventory.map { (g, i) -> com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.describe(g.getTrackFormat(i)) },
-                selected, model.audioLanguages()) ?: return
+                selected, model.audioLanguages()) ?: return false
             val (group, index) = inventory[correction]
             correctedAudio = true
             player.trackSelectionParameters = parameters.buildUpon()
                 .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(index))).build()
             logTracks("dialogue_correction", tracks)
+            return true
+        }
+        var appliedEnglishSubtitle = false
+        fun preferEnglishSubtitle(tracks: Tracks) {
+            if (appliedEnglishSubtitle || !owns()) return
+            val original = model.automaticEnglishSubtitleAudio() ?: return
+            val parameters = player.trackSelectionParameters
+            if (C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes ||
+                parameters.overrides.values.any { it.type == C.TRACK_TYPE_TEXT } ||
+                parameters.ignoredTextSelectionFlags != 0) return
+            val originalSelected = tracks.groups.any { group ->
+                group.type == C.TRACK_TYPE_AUDIO && (0 until group.length).any { index ->
+                    group.isTrackSelected(index) &&
+                        com.streamflixreborn.streamflix.utils.languageCode(group.getTrackFormat(index).language.orEmpty()) == original
+                }
+            }
+            if (!originalSelected) return
+            val available = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.flatMap { group ->
+                (0 until group.length).filter { index ->
+                    group.isTrackSupported(index) &&
+                        com.streamflixreborn.streamflix.utils.isEnglishDialogueSubtitle(group.getTrackFormat(index))
+                }.map { group to it }
+            }
+            if (available.isEmpty()) return
+            appliedEnglishSubtitle = true
+            if (available.any { (group, index) -> group.isTrackSelected(index) }) return
+            val (group, index) = available.first()
+            player.trackSelectionParameters = parameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(index))).build()
         }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -133,7 +162,9 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                 // Settings applies the owned explicit choice in onEvents first.
             }
             override fun onEvents(player: Player, events: Player.Events) {
-                if (events.contains(Player.EVENT_TRACKS_CHANGED)) correctAudio(player.currentTracks)
+                if (events.contains(Player.EVENT_TRACKS_CHANGED)) {
+                    if (!correctAudio(player.currentTracks)) preferEnglishSubtitle(player.currentTracks)
+                }
             }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (owns()) events.onVideoSizeChanged(videoSize)

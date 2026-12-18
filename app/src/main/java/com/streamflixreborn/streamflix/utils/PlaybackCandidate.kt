@@ -9,6 +9,7 @@ internal class PlaybackCandidate(val order: Int, val representation: Int, val se
                                  val affinityId: String = selectionId, val requestId: Long = 0L,
                                  val primary: Boolean = false) {
     @Volatile var audio = AudioEvidence.UNKNOWN
+    @Volatile var hasEnglishSubtitles = false
     @Volatile var supportedAudioLanguages: Set<String> = emptySet()
     @Volatile var supportedAudioTracks: List<TrackIntent> = emptyList()
     @Volatile var outcome = Outcome.DISCOVERED
@@ -98,8 +99,16 @@ internal fun bestAutomaticCandidate(
     intent: TrackIntent?, hint: String?, eligible: (Video.Server) -> Boolean
 ): Video.Server? = options.filter { eligible(it) && it.fresh() }.minWithOrNull(compareBy<Video.Server>(
     { it.candidate?.savedAudioRank(intent) ?: Int.MAX_VALUE },
-    { if (preferLanguage) automaticAudioRank(it.candidate?.supportedAudioLanguages.orEmpty(),
-        it.candidate?.audio ?: AudioEvidence.UNKNOWN, defaults, kids) else 0 },
+    {
+        val candidate = it.candidate
+        val languages = candidate?.supportedAudioLanguages.orEmpty()
+        val evidence = candidate?.audio ?: AudioEvidence.UNKNOWN
+        when {
+            !preferLanguage -> 0
+            kids -> kidflixAudioAndSubtitleRank(languages, evidence, defaults, candidate?.hasEnglishSubtitles == true)
+            else -> automaticAudioRank(languages, evidence, defaults, kids = false)
+        }
+    },
     { if (hint != null && (it.sourceAffinityId == hint || it.selectionId == hint)) 0 else 1 },
     { kids && it.candidate?.primary != true },
     { it.candidate?.order ?: Int.MAX_VALUE }, { it.candidate?.representation ?: Int.MAX_VALUE },
