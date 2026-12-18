@@ -37,37 +37,61 @@ internal object MatchedSources {
         return singleOrNull()
     }
 
+    private fun titleQueries(title: String, originalTitle: String?): List<String> =
+        listOfNotNull(title, originalTitle?.trim())
+            .filter { normalized(it).isNotEmpty() }.distinctBy(::normalized)
+
+    private fun mayMatch(titles: List<String>, candidate: String, imdb: String?, external: String?): Boolean =
+        titles.any { normalized(it) == normalized(candidate) } ||
+            (imdb != null && imdb == external && imdb.matches(Regex("tt[0-9]+")))
+
+    private suspend fun <T> searchTitles(titles: List<String>, match: suspend (String) -> T?): T? {
+        for (query in titles) match(query)?.let { return it }
+        return null
+    }
+
     internal suspend fun lookup(provider: Provider, type: Video.Type): List<Video.Server> {
         val native = when (type) {
             is Video.Type.Movie -> {
                 val year = type.releaseDate.take(4).toIntOrNull()
-                val results = provider.search(type.title).filterIsInstance<Movie>()
-                    .filter { it.id.isNotBlank() && normalized(it.title) == normalized(type.title) }
-                val match = candidates(results) { Triple(it.id, it.imdbId, it.released?.get(Calendar.YEAR)) }.filter {
-                    val movie = if (it.released == null && it.imdbId.isNullOrBlank()) provider.getMovie(it.id) else it
-                    movie.id == it.id && matches(type.title, year, type.imdbId, movie.title, movie.released?.get(Calendar.YEAR), movie.imdbId)
-                }.uniqueMatch() ?: return emptyList()
+                val titles = titleQueries(type.title, type.originalTitle)
+                val aliasId = if (type.originalTitle != null) type.imdbId else null
+                val match = searchTitles(titles) { query ->
+                    val results = provider.search(query).filterIsInstance<Movie>().filter {
+                        it.id.isNotBlank() && mayMatch(titles, it.title, aliasId, it.imdbId)
+                    }
+                    candidates(results) { Triple(it.id, it.imdbId, it.released?.get(Calendar.YEAR)) }.filter { hit ->
+                        val movie = if (hit.released == null && hit.imdbId.isNullOrBlank()) provider.getMovie(hit.id) else hit
+                        movie.id == hit.id && titles.any { matches(it, year, type.imdbId, movie.title,
+                            movie.released?.get(Calendar.YEAR), movie.imdbId) }
+                    }.uniqueMatch()
+                } ?: return emptyList()
                 type.copy(id = match.id)
             }
             is Video.Type.Episode -> {
                 val target = type.tvShow
-                val results = provider.search(target.title).filterIsInstance<TvShow>()
-                    .filter { it.id.isNotBlank() && normalized(it.title) == normalized(target.title) }
-                val show = candidates(results) { Triple(it.id, it.imdbId, it.released?.get(Calendar.YEAR)) }.mapNotNull { hit ->
-                    val year = hit.released?.get(Calendar.YEAR)
-                    val expectedYear = target.releaseDate?.take(4)?.toIntOrNull()
-                    if (year != null && expectedYear != null && year != expectedYear) return@mapNotNull null
-                    if (!hit.imdbId.isNullOrBlank() && !target.imdbId.isNullOrBlank() &&
-                        hit.imdbId != target.imdbId) return@mapNotNull null
-                    provider.getTvShow(hit.id).takeIf { detail ->
-                        detail.id == hit.id &&
-                            (hit.imdbId.isNullOrBlank() || detail.imdbId.isNullOrBlank() || hit.imdbId == detail.imdbId) &&
-                            (year == null || detail.released == null || year == detail.released?.get(Calendar.YEAR))
+                val expectedYear = target.releaseDate?.take(4)?.toIntOrNull()
+                val titles = titleQueries(target.title, target.originalTitle)
+                val aliasId = if (target.originalTitle != null) target.imdbId else null
+                val show = searchTitles(titles) { query ->
+                    val results = provider.search(query).filterIsInstance<TvShow>().filter {
+                        it.id.isNotBlank() && mayMatch(titles, it.title, aliasId, it.imdbId)
                     }
-                }
-                    .filter { it.id.isNotBlank() && matches(target.title, target.releaseDate?.take(4)?.toIntOrNull(),
-                        target.imdbId, it.title, it.released?.get(Calendar.YEAR), it.imdbId) }
-                    .uniqueMatch() ?: return emptyList()
+                    candidates(results) { Triple(it.id, it.imdbId, it.released?.get(Calendar.YEAR)) }.mapNotNull { hit ->
+                        val year = hit.released?.get(Calendar.YEAR)
+                        if (year != null && expectedYear != null && year != expectedYear) return@mapNotNull null
+                        if (!hit.imdbId.isNullOrBlank() && !target.imdbId.isNullOrBlank() &&
+                            hit.imdbId != target.imdbId) return@mapNotNull null
+                        provider.getTvShow(hit.id).takeIf { detail ->
+                            detail.id == hit.id &&
+                                (hit.imdbId.isNullOrBlank() || detail.imdbId.isNullOrBlank() || hit.imdbId == detail.imdbId) &&
+                                (year == null || detail.released == null || year == detail.released?.get(Calendar.YEAR))
+                        }
+                    }.filter { detail ->
+                        detail.id.isNotBlank() && titles.any { matches(it, expectedYear, target.imdbId, detail.title,
+                            detail.released?.get(Calendar.YEAR), detail.imdbId) }
+                    }.uniqueMatch()
+                } ?: return emptyList()
                 val season = show.seasons.filter { it.number == type.season.number }.uniqueMatch()
                     ?.takeIf { it.numberIsExplicit } ?: return emptyList()
                 if (season.episodes.isEmpty() && season.id.isBlank()) return emptyList()

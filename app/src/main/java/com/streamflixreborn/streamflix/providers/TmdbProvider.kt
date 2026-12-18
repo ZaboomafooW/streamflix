@@ -836,9 +836,6 @@ class TmdbProvider(override val language: String) : Provider {
             }
             else -> {
                 if (lang == "en") {
-                    servers.add(VixSrcExtractor().server(videoType, language))
-                    servers.add(VidsrcNetExtractor().server(videoType))
-
                     suspend fun discover(name: String, lookup: suspend () -> List<Video.Server>): List<Video.Server> {
                         return try {
                             kotlinx.coroutines.withTimeoutOrNull(15_000) { lookup() } ?: run {
@@ -855,32 +852,13 @@ class TmdbProvider(override val language: String) : Provider {
                         }
                     }
 
-                    servers.add(MoviesapiExtractor().server(videoType))
-                    servers.add(TwoEmbedExtractor().server(videoType))
-                    servers.add(VidLinkExtractor().server(videoType))
-                    servers.add(VidsrcRuExtractor().server(videoType))
-                    servers.add(VidflixExtractor().server(videoType))
-                    servers.add(VidsrcToExtractor().server(videoType))
-                    servers.addAll(VideasyExtractor().servers(videoType, "en"))
-                    VideasyExtractor().server(videoType, "de")?.let(servers::add)
-                    if (videoType is Video.Type.Movie) servers.add(EinschaltenExtractor().server(videoType))
-                    servers.addAll(VidzeeExtractor().servers(videoType))
+                    val sources = englishSources(videoType)
+                    for (source in sources.filterNot { it.remoteLookup }) servers.addAll(source.lookup())
                     publish(servers.toList())
                     val dynamicServers = coroutineScope {
-                        suspend fun batch(name: String, lookup: suspend () -> List<Video.Server>): List<Video.Server> =
-                            discover(name, lookup).also { publish(it) }
-
-                        val vidrockDeferred = async { batch("Vidrock") { VidrockExtractor().servers(videoType) } }
-                        val primeSrcDeferred = async { batch("PrimeSrc") { PrimeSrcExtractor().servers(videoType) } }
-                        val archive = async { batch("Internet Archive") { LinkedArchive.servers(videoType) } }
-                        val moflix = async { batch("Moflix") { MoflixExtractor().servers(videoType) } }
-                        val frembed = async { batch("Frembed") {
-                            FrembedExtractor(UserPreferences.getProviderCache(FrembedProvider, UserPreferences.PROVIDER_URL)).servers(videoType)
-                        } }
-                        val afterDark = async { batch("AfterDark") {
-                            AfterDarkExtractor(UserPreferences.getProviderCache(AfterDarkProvider, UserPreferences.PROVIDER_URL)).servers(videoType)
-                        } }
-                        listOf(vidrockDeferred, primeSrcDeferred, moflix, frembed, afterDark, archive).awaitAll().flatten()
+                        sources.filter { it.remoteLookup }.map { source ->
+                            async { discover(source.name, source.lookup).also { publish(it) } }
+                        }.awaitAll().flatten()
                     }
                     servers.addAll(dynamicServers)
 
@@ -930,6 +908,37 @@ class TmdbProvider(override val language: String) : Provider {
         }
 
         return finalServers.distinctBy { Triple(it.resolver?.name, it.id, it.src) }
+    }
+
+    internal data class EnglishSource(
+        val name: String,
+        val remoteLookup: Boolean = false,
+        val lookup: suspend () -> List<Video.Server>,
+    )
+
+    /** Shared registry: normal playback and the TV diagnostic inspect the same routes. */
+    internal fun englishSources(type: Video.Type): List<EnglishSource> = buildList {
+        add(EnglishSource("VixSrc") { listOf(VixSrcExtractor().server(type, language)) })
+        add(EnglishSource("VidSrc Net") { listOf(VidsrcNetExtractor().server(type)) })
+        add(EnglishSource("MoviesAPI") { listOf(MoviesapiExtractor().server(type)) })
+        add(EnglishSource("2Embed") { listOf(TwoEmbedExtractor().server(type)) })
+        add(EnglishSource("VidLink") { listOf(VidLinkExtractor().server(type)) })
+        add(EnglishSource("VidSrc Ru") { listOf(VidsrcRuExtractor().server(type)) })
+        add(EnglishSource("VidFlix") { listOf(VidflixExtractor().server(type)) })
+        add(EnglishSource("VidSrc To") { listOf(VidsrcToExtractor().server(type)) })
+        add(EnglishSource("Videasy") { VideasyExtractor().servers(type, "en") + listOfNotNull(VideasyExtractor().server(type, "de")) })
+        if (type is Video.Type.Movie) add(EnglishSource("Einschalten") { listOf(EinschaltenExtractor().server(type)) })
+        add(EnglishSource("Vidzee") { VidzeeExtractor().servers(type) })
+        add(EnglishSource("Vidrock", true) { VidrockExtractor().servers(type) })
+        add(EnglishSource("PrimeSrc", true) { PrimeSrcExtractor().servers(type) })
+        add(EnglishSource("Moflix", true) { MoflixExtractor().servers(type) })
+        add(EnglishSource("Frembed", true) {
+            FrembedExtractor(UserPreferences.getProviderCache(FrembedProvider, UserPreferences.PROVIDER_URL)).servers(type)
+        })
+        add(EnglishSource("AfterDark", true) {
+            AfterDarkExtractor(UserPreferences.getProviderCache(AfterDarkProvider, UserPreferences.PROVIDER_URL)).servers(type)
+        })
+        add(EnglishSource("Internet Archive", true) { LinkedArchive.servers(type) })
     }
 
     override suspend fun getVideo(server: Video.Server): Video {

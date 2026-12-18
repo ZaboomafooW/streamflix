@@ -100,4 +100,54 @@ class MatchedSourcesTest {
         results = listOf(first, first)
         assertEquals("ok", MatchedSources.lookup(provider, type).single().id)
     }
+    @Test fun kidflixOriginalTitlesMatchWithoutGuessingEpisodeIdentity() = runBlocking {
+        val local = TvShow(id = "native-show", title = "原作名", released = "2024-04-01",
+            seasons = listOf(Season(number = 1, episodes = listOf(Episode(id = "native-episode", number = 2, title = "Return")))))
+        val searches = mutableListOf<String>()
+        var opened = 0
+        val provider = Proxy.newProxyInstance(Provider::class.java.classLoader, arrayOf(Provider::class.java)) { _, method, args ->
+            when (method.name) {
+                "search" -> (args[0] as String).let { query ->
+                    searches.add(query)
+                    if (query == "原作名") listOf(local) else emptyList()
+                }
+                "getTvShow" -> local
+                "getServers" -> {
+                    assertEquals("native-episode", args[0])
+                    opened++
+                    listOf(Video.Server("ok", "Fixture"))
+                }
+                else -> error(method.name)
+            }
+        } as Provider
+        val episode = Video.Type.Episode("episode", 2, "Return", null, null,
+            Video.Type.Episode.TvShow("series", "English title", null, null, "2024-04-01", null, "原作名"),
+            Video.Type.Episode.Season(1, null))
+        assertEquals("ok", MatchedSources.lookup(provider, episode).single().id)
+        assertEquals(listOf("English title", "原作名"), searches)
+        assertTrue(MatchedSources.lookup(provider, episode.copy(number = 3)).isEmpty())
+        assertTrue(MatchedSources.lookup(provider, episode.copy(title = "Different episode")).isEmpty())
+        assertTrue(MatchedSources.lookup(provider, episode.copy(tvShow = episode.tvShow.copy(releaseDate = "2025-04-01"))).isEmpty())
+        assertEquals(1, opened)
+    }
+
+    @Test fun kidflixExactImdbMatchesDifferentMovieTitleButNotConflictingIdentity() = runBlocking {
+        var local = Movie(id = "native-movie", title = "A different local name", released = "2024-01-01", imdbId = "tt123")
+        val provider = Proxy.newProxyInstance(Provider::class.java.classLoader, arrayOf(Provider::class.java)) { _, method, args ->
+            when (method.name) {
+                "search" -> listOf(local)
+                "getServers" -> {
+                    assertEquals("native-movie", args[0])
+                    listOf(Video.Server("ok", "Fixture"))
+                }
+                else -> error(method.name)
+            }
+        } as Provider
+        val movie = Video.Type.Movie("movie", "English title", "2024-01-01", "", "tt123", "Original title")
+        assertEquals("ok", MatchedSources.lookup(provider, movie).single().id)
+        assertTrue(MatchedSources.lookup(provider, movie.copy(originalTitle = null)).isEmpty())
+        assertTrue(MatchedSources.lookup(provider, movie.copy(releaseDate = "2023-01-01")).isEmpty())
+        local = local.copy(imdbId = "tt321")
+        assertTrue(MatchedSources.lookup(provider, movie).isEmpty())
+    }
 }

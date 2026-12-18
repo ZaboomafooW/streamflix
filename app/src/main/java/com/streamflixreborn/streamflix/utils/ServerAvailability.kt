@@ -325,7 +325,7 @@ object ServerAvailability {
                                     if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
                                     val candidate = PlaybackCandidate(
                                         index, variant, token, affinity, request,
-                                        primary = BuildConfig.FLAVOR == "kidflix" &&
+                                        primary = BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
                                             (owner === RidomoviesProvider || owner === CineHaxProvider),
                                     )
                                     candidate.resolved(resolvedAt)

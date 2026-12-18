@@ -25,6 +25,7 @@ data class Video(
             val releaseDate: String,
             val poster: String,
             val imdbId: String?,
+            val originalTitle: String? = null,
         ) : Type(), Serializable
 
         @Parcelize
@@ -45,6 +46,7 @@ data class Video(
                 val banner: String?,
                 val releaseDate: String?,
                 val imdbId: String?,
+                val originalTitle: String? = null,
             ) : Parcelable, Serializable
 
             @Parcelize

@@ -14,7 +14,9 @@ internal data class Shelf(val brand: String, val movie: Boolean, val field: Stri
     val label = "$brand " + if (movie) "Movies" else "Shows"
 }
 
-internal data class KidTitle(val id: Int, val name: String, val poster: String?, val shelf: Shelf, val releaseDate: String, val genres: List<String> = emptyList(), val channels: List<String> = emptyList()) {
+internal data class KidTitle(val id: Int, val name: String, val poster: String?, val shelf: Shelf, val releaseDate: String, val genres: List<String> = emptyList(), val channels: List<String> = emptyList(),
+                             val ratings: List<String> = emptyList(), val contentTags: Set<KidContentTag> = emptySet(),
+                             val contentChecked: Boolean = false) {
     fun belongsTo(section: Shelf) = shelf == section || (shelf.movie == section.movie && section.brand in channels)
     val key = (if (shelf.movie) "movie" else "tv") + "/$id"
 }
@@ -24,6 +26,18 @@ internal object KidCatalog {
     val newestFirst = compareByDescending<KidTitle> { it.releaseDate }
         .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
         .thenBy { it.key }
+
+    // Editorial starting points, not a rating or playback guarantee.
+    private val familyPicks = listOf(
+        "tv/82728", "movie/862", "tv/2153", "movie/335797", "tv/35094", "movie/11544",
+        "tv/72350", "movie/277834", "tv/656", "movie/269149", "tv/82456", "movie/9975",
+        "tv/106009", "movie/508965", "tv/246", "movie/501929", "movie/10386", "movie/137106",
+    )
+
+    fun curatedPicks(visible: List<KidTitle>): List<KidTitle> {
+        val byKey = visible.associateBy(KidTitle::key)
+        return familyPicks.mapNotNull(byKey::get)
+    }
 
     private fun tv(brand: String, vararg ids: Int) = Shelf(brand, false, "with_networks", ids.toSet())
     private fun films(brand: String, vararg ids: Int) = Shelf(brand, true, "with_companies", ids.toSet())
@@ -79,6 +93,8 @@ internal object KidCatalog {
         } + KidTitle(62211, "Sonic Boom", null, shelves.single { it.brand == "Cartoon Network" },
             "2014-11-08", listOf("Comedy", "Adventure"), listOf("Boomerang"))
     }
+
+    fun bundledKeys() = bundled.map { it.key }
 
     fun bundledShelf(key: String): Shelf? = bundled.firstOrNull { it.key == key }?.shelf
 
@@ -160,7 +176,7 @@ internal object KidCatalog {
         return (bundled + resolved.values.sortedBy { it.name } + KidDiscovery.titles()).groupBy { it.key }.values.map { matches ->
             val first = matches.last()
             if (matches.size == 1) first else first.copy(channels = matches.flatMap { it.channels + it.shelf.brand }.distinct())
-        }.filterNot { KidDiscovery.excluded(it.key) || KidPolicy.excluded(it.name, null, emptyList()) }
+        }.filterNot { KidDiscovery.excluded(it.key) || KidPolicy.hardExcluded(it.name) }
     }
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
@@ -194,10 +210,12 @@ internal object KidCatalog {
                     .firstOrNull { !it.adult && it.name.filter(Char::isLetterOrDigit).equals(name.filter(Char::isLetterOrDigit), true)
                         && it.firstAirDate?.take(4) == year.toString() } ?: continue
                 val info = TMDb3.TvSeries.details(match.id, listOf(TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING), "en")
-                if (info.adult || KidPolicy.excluded(info.name, info.overview, info.productionCompanies.orEmpty())) continue
+                if (info.adult || KidPolicy.hardExcluded(info.name)) continue
                 val ratings = info.contentRatings?.results.orEmpty().filter { it.iso3166 == "US" }.map { it.rating }
                 if (!KidPolicy.allowedRatings(ratings, false, pbs = shelf == pbs, favorite = shelf == favorites)) continue
-                val item = KidTitle(info.id, info.name, info.posterPath, shelf, info.firstAirDate.orEmpty())
+                val item = KidTitle(info.id, info.name, info.posterPath, shelf, info.firstAirDate.orEmpty(),
+                    ratings = ratings, contentTags = KidPolicy.tags(info.name, info.overview, info.productionCompanies.orEmpty()),
+                    contentChecked = true)
                 if (KidDiscovery.titleArt(item.key) == null) continue
                 val existing = catalog.any { it.key == item.key }
                 if (!existing || resolved.containsKey(key)) {
@@ -253,13 +271,14 @@ internal object KidCatalog {
         val info = TMDb3.Movies.details(id, listOf(TMDb3.Params.AppendToResponse.Movie.RELEASES_DATES), "en")
         val companies = info.productionCompanies.orEmpty()
         if (info.adult || info.video || info.genres.none { it.id == 10751 } ||
-            KidPolicy.excluded(info.title, info.overview, companies)) return null
+            KidPolicy.hardExcluded(info.title)) return null
         val shelf = trusted(true, companies.map { it.id }.toSet(), emptySet(), selection) ?: return null
         val ratings = info.releaseDates?.results.orEmpty().filter { it.iso3166 == "US" }
             .flatMap { it.releaseDates }.mapNotNull { it.certification }
         if (!KidPolicy.allowedRatings(ratings, true)) return null
         if (KidDiscovery.titleArt("movie/$id") == null) return null
-        return KidTitle(id, info.title, info.posterPath, shelf, info.releaseDate.orEmpty())
+        return KidTitle(id, info.title, info.posterPath, shelf, info.releaseDate.orEmpty(), ratings = ratings,
+            contentTags = KidPolicy.tags(info.title, info.overview, companies), contentChecked = true)
     }
 
     private fun trusted(movie: Boolean, companies: Set<Int>, networks: Set<Int>, selection: Shelf?): Shelf? =
@@ -270,7 +289,7 @@ internal object KidCatalog {
     suspend fun show(id: Int, selection: Shelf? = null): KidTitle? {
         val info = TMDb3.TvSeries.details(id, listOf(TMDb3.Params.AppendToResponse.Tv.CONTENT_RATING), "en")
         val companies = info.productionCompanies.orEmpty()
-        if (info.adult || KidPolicy.excluded(info.name, info.overview, companies)) return null
+        if (info.adult || KidPolicy.hardExcluded(info.name)) return null
         val approved = catalog.firstOrNull { !it.shelf.movie && it.id == id && (selection == null || it.belongsTo(selection)) }
         val shelf = approved?.shelf ?: trusted(false, companies.map { it.id }.toSet(), info.networks.map { it.id }.toSet(), selection) ?: return null
         if (approved == null && shelf.brand in generalNetworks && info.genres.none { it.id == 10751 || it.id == 10762 }) return null
@@ -278,6 +297,7 @@ internal object KidCatalog {
         val ratings = info.contentRatings?.results.orEmpty().filter { it.iso3166 == "US" }.map { it.rating }.filter { it.isNotBlank() }
         if (!KidPolicy.allowedRatings(ratings, movie = false, pbs = shelf == pbs, favorite = shelf == favorites)) return null
         if (KidDiscovery.titleArt("tv/$id") == null) return null
-        return approved ?: KidTitle(id, info.name, info.posterPath, shelf, info.firstAirDate.orEmpty())
+        return (approved ?: KidTitle(id, info.name, info.posterPath, shelf, info.firstAirDate.orEmpty())).copy(
+            ratings = ratings, contentTags = KidPolicy.tags(info.name, info.overview, companies), contentChecked = true)
     }
 }

@@ -478,6 +478,9 @@ class KidFlixFragment : Fragment() {
             }
             Destination.SEARCH -> Unit
             Destination.SETTINGS -> {
+                body.addView(button("Age ratings") { catalogRatingSettings() })
+                body.addView(button("Hide content types") { catalogContentSettings() })
+                body.addView(button("Playback diagnostics") { KidPlaybackDiagnosticsDialog.show(this) })
                 body.addView(button("Hidden titles") { settings(0) })
                 body.addView(button("TMDb API key") { settings(1) })
             }
@@ -568,15 +571,22 @@ class KidFlixFragment : Fragment() {
     private fun renderHome() {
         val pages = model.pages ?: return
         val rows = mutableListOf<HomeShelf>()
-        fun add(name: String, titles: List<KidTitle>, target: MutableList<HomeShelf> = rows, more: () -> Unit) {
-            if (titles.isNotEmpty()) target.add(HomeShelf(name, titles.take(FeaturedTitles.ROW_SIZE), more.takeIf { FeaturedTitles.showMore(titles.size) }))
+        fun add(
+            name: String, titles: List<KidTitle>, target: MutableList<HomeShelf> = rows,
+            preview: List<KidTitle> = titles, more: () -> Unit
+        ) {
+            if (titles.isNotEmpty()) target.add(HomeShelf(name, preview.take(FeaturedTitles.ROW_SIZE), more.takeIf { FeaturedTitles.showMore(titles.size) }))
         }
+        val genrePreviews = HomeGenrePreview.diversify(pages.genres, KidTitle::key)
         for ((name, titles) in pages.genres.filterKeys { (it == "Science & Learning") })
-            add(name, titles) { collectionPage(name, titles) }
+            add(name, titles, preview = genrePreviews.getValue(name)) { collectionPage(name, titles) }
         for ((shelf, titles) in pages.shelves) add(shelf.label, titles) { collectionPage(shelf.label, titles) }
-        add("Newest Releases", pages.catalog) { collectionPage("Newest Releases", pages.catalog) }
+        val recent = pages.catalog.sortedWith(KidCatalog.newestFirst)
+        add("Newest Releases", recent) { collectionPage("Newest Releases", recent) }
+        val curated = KidCatalog.curatedPicks(pages.catalog)
+        add("Family Picks", curated) { collectionPage("Family Picks", curated) }
         for ((name, titles) in pages.genres.filterKeys { !(it == "Science & Learning") })
-            add(name, titles) { collectionPage(name, titles) }
+            add(name, titles, preview = genrePreviews.getValue(name)) { collectionPage(name, titles) }
 
         val hero = featured(pages.highlights)
         val pool = RecyclerView.RecycledViewPool()
@@ -1069,6 +1079,41 @@ class KidFlixFragment : Fragment() {
         AlertDialog.Builder(requireContext()).setTitle(label).setView(field)
             .setNegativeButton("Cancel",null).setPositiveButton("OK") { _,_ -> save(field.text.toString().trim()) }.show()
     }
+    private fun catalogRatingSettings() {
+        val filters = model.contentFilters()
+        val ratings = KidContentFilters.ratingChoices
+        val checked = (ratings.map { it in filters.allowedRatings } + filters.allowApprovedUnrated).toBooleanArray()
+        val labels = (ratings.map { "Allow $it" } + "Allow approved unrated PBS KIDS / educators").toTypedArray()
+        AlertDialog.Builder(requireContext()).setTitle("Age ratings")
+            .setMultiChoiceItems(labels, checked) { _, index, allowed -> checked[index] = allowed }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                saveCatalogFilters(filters.copy(allowedRatings = ratings.filterIndexed { index, _ -> checked[index] }.toSet(),
+                    allowApprovedUnrated = checked.last()))
+            }.show()
+    }
+
+    private fun catalogContentSettings() {
+        val filters = model.contentFilters()
+        val types = KidContentTag.entries
+        val checked = types.map { it in filters.hiddenTags }.toBooleanArray()
+        AlertDialog.Builder(requireContext()).setTitle("Hide content types")
+            .setMultiChoiceItems(types.map { it.caption }.toTypedArray(), checked) { _, index, hidden -> checked[index] = hidden }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                saveCatalogFilters(filters.copy(hiddenTags = types.filterIndexed { index, _ -> checked[index] }.toSet()))
+            }.show()
+    }
+
+    private fun saveCatalogFilters(filters: KidContentFilters) {
+        model.saveContentFilters(filters)
+        catalogNavigation?.cancel()
+        catalogNavigation = viewLifecycleOwner.lifecycleScope.launch {
+            model.awaitCatalog()
+            if (isActive && model.destination == Destination.SETTINGS) home()
+        }
+    }
+
     private fun settings(n: Int) {
         if (n == 0) {
             val items = model.hiddenTitles()
@@ -1298,7 +1343,7 @@ class KidFlixFragment : Fragment() {
         showStatus = notice
         info.addView(notice)
         val type = Video.Type.Movie(movie.id.toString(), movie.title, movie.releaseDate.orEmpty(),
-            movie.posterPath?.w500.orEmpty(), movie.imdbId)
+            movie.posterPath?.w500.orEmpty(), movie.imdbId, movie.originalTitle)
         checkAvailability(title, type, type.id)
         val actions = LinearLayout(requireContext())
         info.addView(actions)
@@ -1352,7 +1397,7 @@ class KidFlixFragment : Fragment() {
         panes.addView(ScrollView(requireContext()).apply { addView(seasons) }, dp(165), -1)
         panes.addView(episodes, LinearLayout.LayoutParams(0, -1, 1f))
         val series = Video.Type.Episode.TvShow(tv.id.toString(), tv.name, tv.posterPath?.w500,
-            tv.backdropPath?.w500, tv.firstAirDate, tv.externalIds?.imdbId)
+            tv.backdropPath?.w500, tv.firstAirDate, tv.externalIds?.imdbId, tv.originalName)
         fun episodeType(season: TMDb3.Season, episode: TMDb3.Episode) =
             Video.Type.Episode(episode.id.toString(), episode.episodeNumber, episode.name,
                 episode.stillPath?.w500, episode.overview, series, Video.Type.Episode.Season(season.seasonNumber, season.name))
@@ -1598,8 +1643,9 @@ class KidFlixFragment : Fragment() {
                 model.recordAvailability(title, type, result)
                 val server = result?.servers?.firstOrNull()
                 if (server == null) {
-                    (showStatus ?: status).text = if (result?.confirmedMissing == true)
-                        "No playable source found. Select Play to retry."
+                    (showStatus ?: status).text = if (result?.confirmedMissing == true || result?.availability ==
+                        com.streamflixreborn.streamflix.utils.ServerAvailability.Availability.NO_ELIGIBLE_MEDIA)
+                        "No playable source returned. Select Play to retry."
                     else "Couldn’t load ${title.name} right now. Select Play to retry."
                     return@request
                 }
