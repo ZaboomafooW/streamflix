@@ -2,12 +2,10 @@ package com.streamflixreborn.streamflix.kids
 
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
-import com.streamflixreborn.streamflix.utils.ServerAvailability
 import android.content.Context
 import com.streamflixreborn.streamflix.database.AppDatabase
 import com.streamflixreborn.streamflix.models.Movie
 import com.streamflixreborn.streamflix.models.TvShow
-import com.streamflixreborn.streamflix.models.Video
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.streamflixreborn.streamflix.utils.TMDb3
@@ -39,7 +37,10 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private val contentPreferences get() = context.getSharedPreferences("kidflix_content_filters", Context.MODE_PRIVATE)
     fun contentFilters(): KidContentFilters = KidContentFilters(
         allowedRatings = contentPreferences.getStringSet("ratings", null)?.toSet() ?: KidContentFilters.ratingChoices.toSet(),
-        hiddenTags = KidContentFilters.restoreHiddenTags(contentPreferences.getStringSet("hiddenTypes", null)),
+        hiddenTags = KidContentFilters.restoreHiddenTags(contentPreferences.getStringSet("hiddenTypes", null)).let {
+            if (contentPreferences.getBoolean("policyV3", false)) it
+            else (it - KidContentTag.TOY_ADAPTATION - KidContentTag.MOCKBUSTER) + KidContentTag.ANIME
+        },
         allowApprovedUnrated = contentPreferences.getBoolean("approvedUnrated", true),
         hiddenFormats = contentPreferences.getStringSet("hiddenFormats", null)?.let { saved ->
             KidContentFormat.entries.filter { it.name in saved }.toSet()
@@ -47,7 +48,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     )
 
     fun saveContentFilters(filters: KidContentFilters) {
-        contentPreferences.edit().putStringSet("ratings", filters.allowedRatings)
+        contentPreferences.edit().putBoolean("policyV3", true).putStringSet("ratings", filters.allowedRatings)
             .putStringSet("hiddenTypes", filters.hiddenTags.map { it.name }.toSet())
             .putStringSet("hiddenFormats", filters.hiddenFormats.map { it.name }.toSet())
             .putBoolean("approvedUnrated", filters.allowApprovedUnrated).apply()
@@ -103,7 +104,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     }
 
     private fun isVisible(title: KidTitle, filters: KidContentFilters = contentFilters()): Boolean {
-        if (isHidden(title.key) || KidPolicy.hardExcluded(title.name)) return false
+        if (!title.contentChecked || isHidden(title.key) || KidPolicy.hardExcluded(title.name)) return false
         val content = contentOf(title)
         return filters.permits(title.ratings, content.tags, approvedUnrated(title), title.contentChecked, content.format)
     }
@@ -113,32 +114,6 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private fun hasPriorTypeEvidence(title: KidTitle): Boolean {
         val filters = contentFilters()
         return title.contentFormat != null || (filters.hiddenFormats.isEmpty() && filters.hiddenTags.none { it.allowedByDefault })
-    }
-
-    private val unavailable get() = context.getSharedPreferences("kidflix_catalog_absence", Context.MODE_PRIVATE)
-    private var availabilityChanged = false
-    private var nextExpiry = unavailable.all.values.filterIsInstance<Long>().filter { it > System.currentTimeMillis() }.minOrNull() ?: Long.MAX_VALUE
-    private fun missing(key: String) = unavailable.getLong(key, 0L) > System.currentTimeMillis()
-
-    fun recordAvailability(title: KidTitle, type: Video.Type, result: ServerAvailability.Result?) {
-        if (result == null || !result.finished && result.servers.isEmpty()) return
-        val episode = type as? Video.Type.Episode
-        val key = if (episode == null) title.key else "${title.key}/${episode.id}"
-        if (result.servers.isNotEmpty()) {
-            unavailable.edit().remove(key).remove(title.key).apply()
-            return
-        }
-        // A timeout, provider outage or cancelled request is not evidence of a missing title.
-        if (!result.confirmedMissing) return
-        val now = System.currentTimeMillis()
-        val until = now + 30 * 60_000L
-        val edit = unavailable.edit()
-        unavailable.all.filterValues { (it as? Long ?: 0L) <= now }.keys.forEach { edit.remove(it) }
-        edit.putLong(key, until).apply()
-        // An episode record never establishes series-level catalog absence.
-        if (episode != null) return
-        availabilityChanged = true
-        nextExpiry = minOf(nextExpiry, unavailable.getLong(title.key, until))
     }
 
     var destination = Destination.HOME
@@ -177,10 +152,11 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     private fun preparePages() = viewModelScope.async(Dispatchers.Default + pageOwner, start = kotlinx.coroutines.CoroutineStart.LAZY) {
         val started = android.os.SystemClock.elapsedRealtime()
         KidCatalog.loadCatalog().await()
+        KidCatalog.refreshInBackground()
         val filters = contentFilters()
         val source = KidCatalog.snapshot.orEmpty()
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        val titles = source.filterNot { !isVisible(it, filters) || missing(it.key) ||
+        val titles = source.filterNot { !isVisible(it, filters) ||
             (it.releaseDate.length == 10 && it.releaseDate > today) }
         // Filtering a single stable ranking preserves the order in every section.
         val featured = sorted(titles, "Featured")
@@ -262,7 +238,6 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             val brands = prepared.brands.await()
             visitImages((brands.channels.keys.take(pageSize) + brands.apps.keys.take(pageSize))
                 .mapNotNull(brands.images::get).distinct()) { KidArtwork.prepare(context, it) }
-            KidCatalog.refreshInBackground()
             prepareFiles(warm.drop(pageSize))
             for (tab in prepared.tabs.values) prepareCards(tab.await().take(pageSize))
             // A larger back catalog must not turn startup into a full artwork download.
@@ -344,11 +319,6 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
     fun setApiKey(key: String) { UserPreferences.tmdbApiKey = key.trim() }
 
     fun navigate(entry: Destination) {
-        if (availabilityChanged || System.currentTimeMillis() >= nextExpiry) {
-            nextExpiry = unavailable.all.values.filterIsInstance<Long>().filter { it > System.currentTimeMillis() }.minOrNull() ?: Long.MAX_VALUE
-            availabilityChanged = false
-            invalidatePages()
-        }
         closeDetail()
         channel = null
         resetBrowse()
@@ -381,12 +351,21 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             val snapshot = pages ?: preparation.await()
             val matches = withContext(Dispatchers.Default) {
                 snapshot.catalog.filter {
-                    !isHidden(it.key) && (selection == null || it.belongsTo(selection)) && it.name.contains(term, true)
+                    !isHidden(it.key) && (selection == null || it.belongsTo(selection)) &&
+                        (it.name.contains(term, true) || (term.equals("Miss Rachel", true) &&
+                            it.key in setOf("tv/282238", "tv/255552")))
                 }
             }
             results.value = SearchResults(matches)
         }
     }
+    suspend fun loadPage(feed: KidDiscovery.Feed, page: Int): KidDiscovery.Page {
+        val result = KidDiscovery.page(feed, page)
+        if (result.titles.isNotEmpty()) withContext(Dispatchers.Default) { KidCatalog.publish() }
+        val filters = contentFilters()
+        return result.copy(titles = result.titles.filter { isVisible(it, filters) })
+    }
+
     private val metadata by lazy {
         com.streamflixreborn.streamflix.StreamFlixApp.instance.assets.open("kidflix_browse.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
     }
@@ -474,14 +453,21 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             .putLong("checked/$id", System.currentTimeMillis()).apply()
     }
 
-    suspend fun watchRows(catalog: Map<String, KidTitle>): Pair<List<KidTitle>, List<KidTitle>> {
+    suspend fun watchRows(current: Map<String, KidTitle>): Pair<List<KidTitle>, List<KidTitle>> {
         val db = AppDatabase.getInstance(context)
         val movies = db.movieDao().getWatchingMovies().first().filter {
             !it.isWatched && (it.watchHistory?.lastPlaybackPositionMillis ?: 0L) > 0L
         }
         val episodes = withContext(Dispatchers.IO) { db.episodeDao().getPlaybackHistory() }
+        val watched = withContext(Dispatchers.IO) { db.movieDao().getAll() }.filter { it.isWatched }
+        // Recently watched items may be far beyond the current popular-feed cursor.
+        val keys = ((movies + watched).map { "movie/${it.id}" } +
+            episodes.mapNotNull { it.tvShow?.id?.let { id -> "tv/$id" } }).distinct()
+            .filterNot { current.containsKey(it) || hidden.contains(it) }
+        val recovered = withTimeoutOrNull(3000L) { KidDiscovery.history(keys) }.orEmpty()
+        val catalog = current + recovered.filter { isVisible(it) }.associateBy(KidTitle::key)
         val completed = mutableListOf<KidTitle>()
-        for (movie in withContext(Dispatchers.IO) { db.movieDao().getAll() }.filter { it.isWatched }) {
+        for (movie in watched) {
             if (hidden.contains("movie/${movie.id}")) continue
             val title = catalog["movie/${movie.id}"]
             if (title != null) completed.add(title)
@@ -586,7 +572,7 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         val key = tvId to season.seasonNumber
         val all = seasons[key] ?: TMDb3.TvSeasons.details(tvId, season.seasonNumber)
             .episodes.orEmpty().sortedBy { it.episodeNumber }.also { seasons[key] = it }
-        return all.filterNot { missing("tv/$tvId/${it.id}") }
+        return all
     }
 
     data class EpisodeChoice(val season: TMDb3.Season, val episode: TMDb3.Episode, val button: String, val remaining: Long)

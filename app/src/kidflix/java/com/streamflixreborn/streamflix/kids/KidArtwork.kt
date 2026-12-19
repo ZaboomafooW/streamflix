@@ -69,11 +69,12 @@ internal object KidArtwork {
         full.into(view)
     }
 
-    fun bindTitle(view: ImageView, urls: List<String>, hero: Boolean) {
+    fun bindTitle(view: ImageView, urls: List<String>, hero: Boolean, complete: (() -> Unit)? = null) {
         val manager = Glide.with(view)
         if (urls.isEmpty()) {
             manager.clear(view)
             view.setImageDrawable(null)
+            complete?.invoke()
             return
         }
         val priority = if (hero) Priority.IMMEDIATE else Priority.HIGH
@@ -81,13 +82,14 @@ internal object KidArtwork {
         val listener = object : com.bumptech.glide.request.RequestListener<android.graphics.Bitmap> {
             override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
                 target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>, first: Boolean): Boolean {
-                android.util.Log.w("KidFlix", "Artwork failed: $model")
+                if (model == urls.last()) view.post { complete?.invoke() }
                 return false
             }
 
             override fun onResourceReady(resource: android.graphics.Bitmap, model: Any,
                 target: com.bumptech.glide.request.target.Target<android.graphics.Bitmap>?,
                 dataSource: com.bumptech.glide.load.DataSource, first: Boolean): Boolean {
+                if (complete != null) view.post { complete() }
                 if (android.util.Log.isLoggable("KidFlixPerf", android.util.Log.DEBUG))
                     android.util.Log.d("KidFlixPerf", "Artwork $dataSource in ${android.os.SystemClock.elapsedRealtime() - start} ms")
                 return false

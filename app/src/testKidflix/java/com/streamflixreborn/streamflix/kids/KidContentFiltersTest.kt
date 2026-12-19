@@ -18,7 +18,7 @@ class KidContentFiltersTest {
 
     @Test fun legacyAgeMetadataDoesNotFailOpenWhenRestricted() {
         val defaults = KidContentFilters()
-        assertTrue(defaults.permits(emptyList(), emptySet(), false, false))
+        assertFalse(defaults.permits(emptyList(), emptySet(), false, false))
         assertFalse(defaults.copy(allowedRatings = setOf("TV-Y")).permits(emptyList(), emptySet(), false, false))
         assertFalse(defaults.permits(emptyList(), emptySet(), false, true))
         assertTrue(defaults.permits(emptyList(), emptySet(), true, true))
@@ -70,5 +70,47 @@ class KidContentFiltersTest {
     @Test fun contentTogglesNeverRaiseTheEligibilityCeiling() {
         assertFalse(KidPolicy.allowedRatings(listOf("PG", "R"), true))
         assertFalse(KidPolicy.allowedRatings(listOf("TV-MA"), false, pbs = true))
+    }
+
+    @Test fun tvCatalogDefaults() {
+        val filters = KidContentFilters()
+        for (rating in listOf("TV-14", "PG-13")) assertTrue(filters.permits(listOf(rating), emptySet(), false, true))
+        for (rating in listOf("R", "TV-MA", "NR", "NC-17")) assertFalse(filters.permits(listOf(rating), emptySet(), false, true))
+        for (keyword in listOf("anime", "unboxing", "toy play", "gaming videos", "kidfluencer")) {
+            val tags = KidPolicy.tags("Example", null, emptyList(), listOf(keyword))
+            assertFalse(keyword, filters.permits(listOf("TV-Y"), tags, false, true))
+        }
+        for (keyword in listOf("animation", "based on a toy line", "video game", "b movie")) {
+            val tags = KidPolicy.tags("Example", null, emptyList(), listOf(keyword), producedAnimation = true)
+            assertTrue(keyword, filters.permits(listOf("PG"), tags, false, true))
+        }
+        for (id in listOf(282238, 255552)) {
+            val tags = KidPolicy.tags("Ms. Rachel", null, emptyList(), listOf("kids"), KidPolicy.approvedEducator(id))
+            assertTrue(filters.permits(listOf("TV-Y"), tags, false, true))
+        }
+    }
+
+    @Test fun coldStartUsesCheckedIdentitiesAndBothRachelSeries() {
+        val snapshot = java.io.File("src/kidflix/assets/kidflix_tmdb.json").bufferedReader()
+            .use(com.google.gson.JsonParser::parseReader).asJsonObject
+        val defaults = KidContentFilters()
+        for ((key, value) in snapshot.entrySet()) {
+            val row = value.asJsonObject
+            val movie = key.startsWith("movie/")
+            assertTrue(key, row["id"].asInt == key.substringAfter('/').toInt())
+            assertTrue(key, movie == row["shelf"].asString.endsWith("Movies"))
+            val ratings = row["usRatings"].asJsonArray.map { it.asString }
+            val approved = (!movie && KidPolicy.approvedEducator(row["id"].asInt)) ||
+                row["channels"].asJsonArray.any { it.asString == "PBS KIDS" }
+            assertTrue(key, KidPolicy.allowedRatings(ratings, movie, pbs = approved))
+            val tags = row["contentTags"].asJsonArray.map { KidContentTag.valueOf(it.asString) }.toSet()
+            if (KidContentTag.ANIME in tags) assertFalse(key, defaults.permits(ratings, tags, approved, true))
+        }
+        for (id in listOf(282238, 255552)) {
+            val row = snapshot["tv/$id"].asJsonObject
+            assertTrue(row["name"].asString.startsWith("Ms. Rachel"))
+            assertTrue(row["usRatings"].asJsonArray.single().asString == "TV-Y")
+            assertTrue(row["contentTags"].asJsonArray.none { !KidContentTag.valueOf(it.asString).allowedByDefault })
+        }
     }
 }

@@ -85,10 +85,6 @@ class KidFlixFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
         val shell = object : FrameLayout(requireContext()) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.action == KeyEvent.ACTION_DOWN && returningIntro?.isActive == true) {
-                    returningIntro?.cancel()
-                    return true
-                }
                 if (event.action == KeyEvent.ACTION_DOWN && !rail.hasFocus()) {
                     val current = findFocus()
                     if (current != null && routeDirection(current, event)) return true
@@ -158,14 +154,14 @@ class KidFlixFragment : Fragment() {
     private fun navigate(entry: Destination) {
         titleMenuFocus = null
         val previous = model.destination
-        if (!model.canGoBack && !detailOpen && previous == entry && model.pages != null && !model.hasNewCatalog()) {
+        if (!model.canGoBack && !detailOpen && previous == entry && model.pages != null) {
             destinations[entry]?.requestFocus()
             return
         }
         if (entry != previous) rememberSection()
         model.navigate(entry)
         catalogNavigation?.cancel()
-        if (!model.hasNewCatalog()) {
+        if (entry == Destination.HOME || !model.hasNewCatalog()) {
             home()
             return
         }
@@ -322,6 +318,7 @@ class KidFlixFragment : Fragment() {
         titleMenuFocus = null
         afterSplash = null
         sectionPages = null
+        undoBar = null
         super.onDestroyView()
     }
     private var brands: KidFlixViewModel.Brands? = null
@@ -339,37 +336,12 @@ class KidFlixFragment : Fragment() {
         try {
             val drawn = kotlinx.coroutines.withTimeoutOrNull(5000L) { ready.await() }
             if (drawn == null) {
-                // Keep the text fallback stable until this slide is rebound.
-                for (offset in -1..1) {
-                    val image = frame.findViewWithTag<ImageView>("hero:$offset") ?: continue
-                    if (image.drawable == null) com.bumptech.glide.Glide.with(image).clear(image)
-                }
                 android.util.Log.w("KidFlix", "Hero frame timed out, continuing with title fallback")
             }
             else android.util.Log.i("KidFlix", "Hero and previews ready")
         } finally {
             if (observer.isAlive) observer.removeOnPreDrawListener(listener)
             else frame.viewTreeObserver.removeOnPreDrawListener(listener)
-        }
-    }
-
-    private var returningIntro: Job? = null
-
-    internal fun showReturningIntro() {
-        val frame = view as? FrameLayout ?: return
-        if (startup?.isActive == true || detailOpen || busyPanel != null || model.pages == null) return
-        returningIntro?.cancel()
-        val intro = KidIntro(requireContext()).apply {
-            setBackgroundColor(ink)
-            isClickable = true
-        }
-        frame.addView(intro, -1, -1)
-        returningIntro = viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                intro.awaitEnd()
-            } finally {
-                frame.removeView(intro)
-            }
         }
     }
 
@@ -451,7 +423,10 @@ class KidFlixFragment : Fragment() {
         status.visibility = if (model.destination == Destination.HOME && model.collection == null) View.GONE else View.VISIBLE
         if (sectionPages !== model.pages) {
             homeExpansion?.cancel()
+            // Keep the actual Home view hierarchy across non-destructive snapshot updates.
+            val home = sections[Destination.HOME]?.takeIf { model.pages != null && sectionPages != null }
             sections.clear()
+            if (home != null) sections[Destination.HOME] = home
             sectionPages = model.pages
         }
         model.channel?.let {
@@ -536,7 +511,7 @@ class KidFlixFragment : Fragment() {
                 fun draw() {
                     grid.removeAllViews()
                     val items = initial?.let { ordered.filter { title -> model.titleInitial(title) == it } } ?: ordered
-                    browseGrid(grid, items, mode)
+                    browseGrid(grid, items, mode, if (collection == null) KidDiscovery.popular(movie) else null, initial)
                     (grid.getChildAt(0) as? RecyclerView)?.layoutManager?.onRestoreInstanceState(sortPositions.remove(mode))
                     if (initial != null && items.isEmpty()) grid.addView(label("No titles under $initial", 16f))
                 }
@@ -780,7 +755,7 @@ class KidFlixFragment : Fragment() {
             }
         }
         // Rebind only beyond the clipped edges. Both incoming previews are already mounted.
-        val slides = List(5) { Slide().apply { frame.visibility = View.INVISIBLE } }
+        val slides = List(6) { Slide().apply { frame.visibility = View.INVISIBLE } }
         var offsets = listOf(0, -1, 1)
         val fades = listOf(Gravity.LEFT, Gravity.RIGHT).map { edge ->
             View(requireContext()).apply {
@@ -839,30 +814,65 @@ class KidFlixFragment : Fragment() {
                     slide.frame.bringToFront()
                 }
             }
+            free.forEach {
+                it.frame.animate().cancel()
+                it.frame.visibility = View.INVISIBLE
+                it.image.tag = null
+            }
             fades.forEach { it.bringToFront() }
             dots.bringToFront()
             if (panel.isFocused) warmBackdrop(items[index])
             panel.contentDescription = items[index].name
             for (position in items.indices) dots.getChildAt(position).background = tile(if (position == index) mint else Color.GRAY)
         }
+        // Stage a cold center offscreen. Selection, description and OK advance atomically.
+        var requested = 0
+        var generation = 0
+        fun move(step: Int) {
+            requested = Math.floorMod(requested + step, items.size)
+            val target = requested
+            val token = ++generation
+            val title = items[target]
+            if (target == index) return
+            val adjacent = Math.floorMod(target - index, items.size) in listOf(1, items.size - 1)
+            val mounted = slides.firstOrNull { it.key == title.key }
+            if (mounted?.image?.drawable != null) {
+                show(target, adjacent)
+                return
+            }
+            val slide = mounted ?: slides.first { it.frame.visibility == View.INVISIBLE }
+            slide.key = title.key
+            slide.name.text = title.name
+            KidArtwork.bindTitle(slide.image, model.artworkChoices(title, true), true) {
+                if (generation == token && slide.key == title.key && panel.isFocused && panel.hasWindowFocus()) {
+                    generation++
+                    show(target, adjacent)
+                }
+            }
+        }
         panel.setOnFocusChangeListener { _, focused ->
+            if (!focused) {
+                generation++
+                requested = index
+            }
             centerFrame?.foreground = if (focused) focusRing else null
             if (focused) warmBackdrop(items[index])
         }
-        panel.setOnKeyListener { _, key, event ->
+        titleKeys(panel) { key, event ->
             if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) false
             else {
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    show(index + if (key == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                    move(if (key == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
                 }
                 true
             }
         }
-        panel.setOnClickListener { openTitle(items[index], carousel = true) }
-        attachTitleOptions(panel) { items[index] }
+        panel.setOnClickListener { generation++; requested = index; openTitle(items[index], carousel = true) }
+        attachTitleOptions(panel) { generation++; requested = index; items[index] }
         panel.layoutParams = FrameLayout.LayoutParams(-1, cardHeight + dp(22))
         val selected = titleMenuFocus?.takeIf { it.homeRow == 0 }?.key
         show(items.indexOfFirst { it.key == selected }.coerceAtLeast(0), false)
+        requested = index
         val expand: () -> Unit = {
             offsets = listOf(0, -1, 1, -2, 2)
             show(index, false)
@@ -1158,6 +1168,7 @@ class KidFlixFragment : Fragment() {
     }
 
     private fun rebuildCatalogAfterSettings() {
+        sections.clear()
         catalogNavigation?.cancel()
         catalogNavigation = viewLifecycleOwner.lifecycleScope.launch {
             model.awaitCatalog()
@@ -1230,6 +1241,50 @@ class KidFlixFragment : Fragment() {
         val focus: TitleMenuFocus,
     )
 
+    // Some TV remotes deliver a single down/up pair, others send long-press repeats.
+    // Own the pair so a slow UI thread cannot turn a hold into a normal click.
+    private fun titleKeys(view: View, other: (Int, KeyEvent) -> Boolean = { _, _ -> false }) {
+        val timeout = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+        var down: Long? = null
+        var selected: Any? = null
+        fun matches() = view.isFocused && view.isAttachedToWindow && view.hasWindowFocus() && selected == view.tag
+        val hold = Runnable {
+            if (down != null && matches()) {
+                down = null
+                view.performLongClick()
+            }
+        }
+        view.setOnKeyListener { _, key, event ->
+            if (key != KeyEvent.KEYCODE_DPAD_CENTER && key != KeyEvent.KEYCODE_ENTER &&
+                key != KeyEvent.KEYCODE_NUMPAD_ENTER && key != KeyEvent.KEYCODE_BUTTON_A) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    view.removeCallbacks(hold)
+                    down = null
+                }
+                return@setOnKeyListener other(key, event)
+            }
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                    view.removeCallbacks(hold)
+                    down = event.downTime
+                    selected = view.tag
+                    view.postDelayed(hold, timeout)
+                } else if (event.isLongPress || event.eventTime - event.downTime >= timeout) {
+                    hold.run()
+                }
+                KeyEvent.ACTION_UP -> {
+                    view.removeCallbacks(hold)
+                    val start = down
+                    down = null
+                    if (start != null && matches() && !event.isCanceled) {
+                        if (event.eventTime - start >= timeout) view.performLongClick() else view.performClick()
+                    }
+                }
+            }
+            true
+        }
+    }
+
     private fun attachTitleOptions(view: View, title: () -> KidTitle?) {
         view.setOnLongClickListener {
             val selected = title() ?: return@setOnLongClickListener false
@@ -1253,68 +1308,122 @@ class KidFlixFragment : Fragment() {
             model.sort, TitleMenuFocus(title.key, homeRow, strip?.rowName, item.coerceAtLeast(0), grid?.layoutManager?.onSaveInstanceState()))
     }
 
-    private fun showTitleOptions(title: KidTitle, source: View) {
-        val surface = captureTitleMenuSurface(source, title)
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        for (row in model.historyRowsForTitle(title.key).sortedBy { it.ordinal }) {
-            options += "Remove from ${row.label}" to {
-                model.dismissHistoryTitle(title, row)
-                refreshAfterTitleAction(surface, dismissed = row, catalogChanged = false)
-            }
+    private fun panel(source: View, heading: String, actions: List<Pair<String, () -> Unit>>) {
+        val dialog = android.app.Dialog(requireContext())
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val content = column().apply {
+            background = tile(ink)
+            setPadding(dp(16), dp(12), dp(16), dp(16))
+            addView(label(heading, 17f).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
         }
-        val kind = if (title.shelf.movie) "movie" else "series"
-        options += "Hide $kind" to {
-            AlertDialog.Builder(requireContext()).setTitle("Hide this $kind?")
-                .setMessage("${title.name} will be hidden across KidFlix. You can restore it in Settings → Hidden titles.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Hide") { _, _ ->
-                    model.hide(title)
-                    refreshAfterTitleAction(surface)
-                }.show()
+        for ((caption, action) in actions) {
+            content.addView(button(caption) {
+                dialog.dismiss()
+                action()
+            }.apply { textSize = 15f }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
-        val content = model.contentOf(title)
-        val current = model.contentFilters()
-        val formats = listOf(content.format).filter {
-            it !in current.hiddenFormats && it != KidContentFormat.MOVIE && it != KidContentFormat.SERIES
+        dialog.setOnKeyListener { _, key, event ->
+            event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 &&
+                (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_BUTTON_A)
         }
-        val tags = KidContentTag.entries.filter { it in content.tags && it !in current.hiddenTags }
-        if (formats.isNotEmpty() || tags.isNotEmpty()) {
-            options += "Hide a content type across KidFlix…" to {
-                showTileTypePicker(surface, formats, tags)
-            }
+        dialog.setContentView(ScrollView(requireContext()).apply { addView(content) })
+        dialog.setOnCancelListener { source.post { if (source.isAttachedToWindow) source.requestFocus() } }
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(0.28f)
+            setLayout(dp(310), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        options += "Edit this title’s type and tags…" to {
-            editTitleTags(title) { refreshAfterTitleAction(surface) }
-        }
-        AlertDialog.Builder(requireContext()).setTitle(title.name)
-            .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }
-            .setNegativeButton("Cancel", null)
-            .create().apply {
-                setOnCancelListener {
-                    source.post { if (source.isAttachedToWindow && source.hasWindowFocus()) source.requestFocus() }
-                }
-            }.show()
+        content.getChildAt(1).requestFocus()
     }
 
-    private fun showTileTypePicker(surface: TitleMenuSurface, formats: List<KidContentFormat>, tags: List<KidContentTag>) {
-        val labels = formats.map { it.caption } + tags.map { it.caption }
-        AlertDialog.Builder(requireContext()).setTitle("Choose a catalog-wide filter")
-            .setItems(labels.toTypedArray()) { _, index ->
-                val label = labels[index]
-                AlertDialog.Builder(requireContext()).setTitle("Hide all titles tagged $label?")
-                    .setMessage("This affects every matching title in KidFlix, not just the one you selected. You can undo it in Settings → Content types.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Hide all matching titles") { _, _ ->
-                        val filters = model.contentFilters()
-                        val format = formats.getOrNull(index)
-                        val tag = tags.getOrNull(index - formats.size)
-                        model.saveContentFilters(filters.copy(
-                            hiddenFormats = filters.hiddenFormats + listOfNotNull(format),
-                            hiddenTags = filters.hiddenTags + listOfNotNull(tag)
-                        ))
+    private var undoBar: View? = null
+    private fun undo(message: String, action: () -> Unit) {
+        val frame = requireView() as FrameLayout
+        undoBar?.let { frame.removeView(it) }
+        val bar = button("$message   ·   Undo") {
+            undoBar?.let { frame.removeView(it) }
+            action()
+        }
+        undoBar = bar
+        frame.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(18)
+        })
+        // Hand off focus after the replacement row has been laid out. Back dismisses undo.
+        var previous: View? = null
+        fun dismiss() {
+            val focused = bar.hasFocus()
+            if (bar.parent === frame) frame.removeView(bar)
+            if (undoBar === bar) undoBar = null
+            if (focused && previous?.isShown == true) previous?.requestFocus()
+        }
+        bar.setOnKeyListener { _, key, event ->
+            when (key) {
+                KeyEvent.KEYCODE_BACK -> {
+                    if (event.action == KeyEvent.ACTION_UP) dismiss()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { dismiss(); true }
+                else -> false
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            catalogNavigation?.join()
+            bar.post {
+                if (bar.isAttachedToWindow) {
+                    previous = frame.findFocus()
+                    bar.requestFocus()
+                }
+            }
+        }
+        bar.postDelayed({ dismiss() }, 7000)
+    }
+
+    private fun showTitleOptions(title: KidTitle, source: View) {
+        val surface = captureTitleMenuSurface(source, title)
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        for (row in model.historyRowsForTitle(title.key)) {
+            if (row.label != (surface.focus.rowName ?: surface.collection)) continue
+            actions += "Remove from ${row.label}" to {
+                model.dismissHistoryTitle(title, row)
+                refreshAfterTitleAction(surface, dismissed = row, catalogChanged = false)
+                undo("Removed from ${row.label}") {
+                    model.restoreHistoryTitle(title.key, row)
+                    refreshAfterTitleAction(surface)
+                }
+            }
+        }
+        actions += (if (title.shelf.movie) "Hide movie" else "Hide series") to {
+            model.hide(title)
+            refreshAfterTitleAction(surface)
+            undo("Title hidden") {
+                model.restore(title.key)
+                refreshAfterTitleAction(surface)
+            }
+        }
+        val content = model.contentOf(title)
+        val types = mutableListOf<Pair<String, () -> Unit>>()
+        fun choice(caption: String, change: (KidContentFilters) -> KidContentFilters) {
+            types += caption to {
+                panel(source, "Hide all $caption across KidFlix?", listOf(
+                    "Cancel" to { source.requestFocus(); Unit },
+                    "Hide all" to {
+                        model.saveContentFilters(change(model.contentFilters()))
                         refreshAfterTitleAction(surface)
-                    }.show()
-            }.setNegativeButton("Cancel", null).show()
+                    }
+                ))
+            }
+        }
+        if (content.format !in setOf(KidContentFormat.MOVIE, KidContentFormat.SERIES)) {
+            choice(content.format.caption) { it.copy(hiddenFormats = it.hiddenFormats + content.format) }
+        }
+        for (tag in content.tags) choice(tag.caption) { it.copy(hiddenTags = it.hiddenTags + tag) }
+        if (types.isNotEmpty()) actions += "Hide a content type…" to { panel(source, "Content type", types) }
+        panel(source, title.name, actions)
     }
 
     private fun refreshAfterTitleAction(surface: TitleMenuSurface, dismissed: KidHistoryRow? = null,
@@ -1365,7 +1474,7 @@ class KidFlixFragment : Fragment() {
         val exactRow = rows.indexOfFirst { it.name == saved.rowName }.takeIf { it >= 0 }?.plus(1)
         val row = exactRow ?: saved.homeRow.coerceIn(0, rows.size)
         feed.post {
-            if (!feed.isAttachedToWindow || rail.hasFocus()) return@post
+            if (!feed.isAttachedToWindow || rail.hasFocus() || undoBar?.hasFocus() == true) return@post
             focusItem(feed, row) { view ->
                 val strip = view.findViewWithTag<HomeStrip>("shelf")
                 if (strip == null) view.findViewWithTag<View>("featured")?.requestFocus()
@@ -1442,15 +1551,22 @@ class KidFlixFragment : Fragment() {
         val visible = results.titles
         status.text = (model.shelf?.label ?: "Search · ${model.query}") + if (visible.isEmpty()) " · No matching titles" else ""
         body.removeAllViews()
-        browseGrid(body, visible)
+        val term = model.query
+        val query = if (term.equals("Miss Rachel", true)) "Ms. Rachel" else term
+        val feed = if (model.shelf == null && term.length >= 3)
+            KidDiscovery.Feed("search/multi", mapOf("query" to query, "include_adult" to "false")) else null
+        browseGrid(body, visible, feed = feed)
         if (focused != null) body.post { body.findViewWithTag<View>(focused)?.requestFocus() }
     }
 
-    private data class GridItem(val title: KidTitle?, val heading: String = "")
-    private fun browseGrid(parent: LinearLayout, items: List<KidTitle>, mode: String = "") {
-        val entries = buildList {
+    private data class GridItem(val title: KidTitle?, val heading: String = "") {
+        val key get() = title?.key ?: "heading/$heading"
+    }
+    private fun browseGrid(parent: LinearLayout, items: List<KidTitle>, mode: String = "",
+                           feed: KidDiscovery.Feed? = null, initial: String? = null) {
+        fun rows(titles: List<KidTitle>) = buildList {
             var previous = ""
-            for (title in items) {
+            for (title in titles) {
                 val heading = when (mode) {
                     "Alphabetical" -> model.titleInitial(title)
                     "Most Recent" -> title.releaseDate.take(4).ifEmpty { "Unknown year" }
@@ -1461,6 +1577,7 @@ class KidFlixFragment : Fragment() {
                 add(GridItem(title))
             }
         }
+        val entries = rows(items).toMutableList()
         val grid = RecyclerView(requireContext()).apply { tag = "titleGrid" }
         val manager = object : androidx.recyclerview.widget.GridLayoutManager(requireContext(), 4) {
             override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
@@ -1486,6 +1603,71 @@ class KidFlixFragment : Fragment() {
                 if (entry.title != null) (holder.itemView as TitleCard).bind(entry.title)
                 else (holder.itemView as TextView).text = entry.heading
             }
+        }
+        if (feed != null) {
+            suspend fun insert(fresh: List<KidTitle>) {
+                if (mode.isBlank()) {
+                    val start = entries.size
+                    entries.addAll(fresh.map { GridItem(it) })
+                    grid.adapter?.notifyItemRangeInserted(start, fresh.size)
+                    return
+                }
+                val old = entries.toList()
+                val (updated, changes) = withContext(Dispatchers.Default) {
+                    val sorted = rows(model.sorted(old.mapNotNull { it.title } + fresh, mode))
+                    val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+                        override fun getOldListSize() = old.size
+                        override fun getNewListSize() = sorted.size
+                        override fun areItemsTheSame(i: Int, j: Int) = old[i].key == sorted[j].key
+                        override fun areContentsTheSame(i: Int, j: Int) = old[i] == sorted[j]
+                    })
+                    sorted to diff
+                }
+                val focus = grid.findFocus()?.tag as? KidTitle
+                val top = grid.findFocus()?.top ?: 0
+                entries.clear()
+                entries.addAll(updated)
+                changes.dispatchUpdatesTo(requireNotNull(grid.adapter))
+                if (focus != null) manager.scrollToPositionWithOffset(entries.indexOfFirst { it.title == focus }, top)
+            }
+            var next = 1
+            var loading = false
+            val seen = items.mapTo(mutableSetOf(), KidTitle::key)
+            fun append() {
+                if (loading || next == 0 || !grid.isAttachedToWindow) return
+                loading = true
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        if (feed.path == "search/multi") kotlinx.coroutines.delay(300)
+                        do {
+                            if (!grid.isAttachedToWindow) break
+                            val result = model.loadPage(feed, next)
+                            if (!grid.isAttachedToWindow) break
+                            next = result.next
+                            val start = entries.size
+                            val fresh = result.titles.filter {
+                                (initial == null || model.titleInitial(it) == initial) && seen.add(it.key)
+                            }
+                            if (fresh.isNotEmpty()) {
+                                insert(fresh)
+                                grid.visibility = View.VISIBLE
+                                if (feed.path == "search/multi") status.text = "Search · ${model.query}"
+                                if (start == 0 && pendingGridFocus) focusFirstTitle(grid)
+                            }
+                        } while (next != 0 && entries.size - manager.findLastVisibleItemPosition() < 16)
+                    } catch (_: java.io.IOException) {
+                        if (grid.isAttachedToWindow) status.text = "Couldn’t load more titles"
+                    } catch (_: org.json.JSONException) {
+                        if (grid.isAttachedToWindow) status.text = "Incomplete catalog page"
+                    } finally { loading = false }
+                }
+            }
+            grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) {
+                    if (entries.size - manager.findLastVisibleItemPosition() < 16) append()
+                }
+            })
+            grid.post { append() }
         }
         parent.addView(grid, remainingSpace())
         if (entries.isEmpty()) grid.visibility = View.GONE
@@ -1526,6 +1708,7 @@ class KidFlixFragment : Fragment() {
                 if (focused) (tag as? KidTitle)?.let { warmBackdrop(it) }
             }
             setOnClickListener { (tag as? KidTitle)?.let { openTitle(it) } }
+            titleKeys(this)
             attachTitleOptions(this) { tag as? KidTitle }
         }
 
@@ -1635,7 +1818,7 @@ class KidFlixFragment : Fragment() {
         info.addView(notice)
         val type = Video.Type.Movie(movie.id.toString(), movie.title, movie.releaseDate.orEmpty(),
             movie.posterPath?.w500.orEmpty(), movie.imdbId, movie.originalTitle)
-        checkAvailability(title, type, type.id)
+        checkAvailability(type, type.id)
         val actions = LinearLayout(requireContext())
         info.addView(actions)
         val primary = button("Play") { play(title, type) }
@@ -1821,7 +2004,7 @@ class KidFlixFragment : Fragment() {
                 episodeTitle.text = "S${season.seasonNumber} E${episode.episodeNumber} · ${episode.name.orEmpty()}"
                 synopsis.text = episode.overview?.takeIf { it.isNotBlank() } ?: tv.overview
                 heroStatus.text = if (remaining > 0) "${(remaining + 59999) / 60000} min remaining" else ""
-                checkAvailability(title, episodeType(season, episode), episode.id.toString())
+                checkAvailability(episodeType(season, episode), episode.id.toString())
                 primary.text = buttonText
                 primary.setOnClickListener { startEpisode(season, episode) }
                 restart.isEnabled = true
@@ -1902,11 +2085,10 @@ class KidFlixFragment : Fragment() {
     }
 
     private var availabilityCheck: Job? = null
-    private fun checkAvailability(title: KidTitle, type: Video.Type, id: String) {
+    private fun checkAvailability(type: Video.Type, id: String) {
         availabilityCheck?.cancel()
         availabilityCheck = viewLifecycleOwner.lifecycleScope.launch {
             val result = prefetch(type, id)?.first { it.finished || it.servers.isNotEmpty() }
-            model.recordAvailability(title, type, result)
             if (result?.confirmedMissing == true && busyPanel == null) {
                 showStatus?.text = "No playable source found. Select Play to retry."
             }
@@ -1931,7 +2113,6 @@ class KidFlixFragment : Fragment() {
                 val discovery = prefetch(type, id, playing = true)
                 val result = discovery?.first { it.finished || it.servers.isNotEmpty() }
                 if (busyPanel !== panel || !model.canPlay(title)) return@request
-                model.recordAvailability(title, type, result)
                 val server = result?.servers?.firstOrNull()
                 if (server == null) {
                     (showStatus ?: status).text = if (result?.confirmedMissing == true || result?.availability ==

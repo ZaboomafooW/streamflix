@@ -30,7 +30,7 @@ class KidPolicyTest {
             "Equestria Girls", "Holly Hobbie", "Butterbean’s Café", "Littlest Pet Shop: A World of Our Own")) {
             assertTrue(name, KidPolicy.excluded(name, "", emptyList()))
         }
-        assertTrue(KidPolicy.excluded("New series", "Based on a fashion doll line.", emptyList()))
+        assertFalse(KidPolicy.excluded("New series", "Based on a fashion doll line.", emptyList()))
         assertFalse(KidPolicy.excluded("Numberblocks", "A preschool series about numbers.", emptyList()))
     }
 
@@ -38,7 +38,7 @@ class KidPolicyTest {
         assertTrue(KidPolicy.approvedEducator(282238))
         assertTrue(KidPolicy.approvedEducator(255552))
         assertFalse(KidPolicy.approvedEducator(282239))
-        assertTrue(KidPolicy.excluded("Unknown", "mockbuster", emptyList()))
+        assertFalse(KidPolicy.excluded("Unknown", "mockbuster", emptyList()))
     }
 
     @Test fun upperLimitsApplyToEveryKnownRating() {

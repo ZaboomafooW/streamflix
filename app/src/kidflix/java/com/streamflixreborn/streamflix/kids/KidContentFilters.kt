@@ -9,8 +9,9 @@ internal enum class KidContentTag(val caption: String, val allowedByDefault: Boo
     UNBOXING("Unboxings and toy reviews", false),
     GAMEPLAY("Gameplay videos", false),
     CREATOR_STUDIO("Moonbug-style creator brands", false),
-    MOCKBUSTER("Mockbusters and known B-movie filler", false),
-    TOY_ADAPTATION("Toy-line adaptations", false)
+    MOCKBUSTER("Mockbusters and known B-movie filler"),
+    TOY_ADAPTATION("Toy-line adaptations"),
+    ANIME("Anime", false)
 }
 
 internal enum class KidContentFormat(val caption: String) {
@@ -35,14 +36,7 @@ internal data class KidContentFilters(
         if (format in hiddenFormats || tags.any { it in hiddenTags }) return false
         val known = KidPolicy.knownRatings(ratings)
         if (known.isNotEmpty()) return known.all { it in allowedRatings }
-        // Existing unreviewed catalog cards may remain visible at the default ceiling.
-        // Details always recheck ratings before allowing playback.
-        val relevantRatings = when (format) {
-            KidContentFormat.ANIMATED_FEATURE, KidContentFormat.LIVE_ACTION_FEATURE, KidContentFormat.MOVIE -> movieRatings
-            KidContentFormat.ANIMATED_SERIES, KidContentFormat.LIVE_ACTION_SERIES, KidContentFormat.SERIES -> tvRatings
-            else -> ratingChoices
-        }
-        return (approvedUnrated && allowApprovedUnrated) || (!metadataChecked && allowedRatings.containsAll(relevantRatings))
+        return metadataChecked && approvedUnrated && allowApprovedUnrated
     }
 
     companion object {
