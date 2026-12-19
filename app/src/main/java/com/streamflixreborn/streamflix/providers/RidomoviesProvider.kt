@@ -10,7 +10,6 @@ import com.streamflixreborn.streamflix.adapters.AppAdapter
 import com.streamflixreborn.streamflix.extractors.CloseloadExtractor
 import com.streamflixreborn.streamflix.extractors.Extractor
 import com.streamflixreborn.streamflix.extractors.RidooExtractor
-import com.streamflixreborn.streamflix.extractors.FilemoonExtractor
 import com.streamflixreborn.streamflix.extractors.selectExtractor
 import com.streamflixreborn.streamflix.models.Category
 import com.streamflixreborn.streamflix.models.Episode
@@ -989,5 +988,5 @@ internal suspend fun <T> optionalMetadata(load: suspend () -> T): T? = try {
 internal fun ridomovieKidflixExtractor(link: String): Extractor? {
     val url = link.toHttpUrlOrNull()
         ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
-    return selectExtractor(url.toString(), null, listOf(CloseloadExtractor(), RidooExtractor(), FilemoonExtractor()))
+    return selectExtractor(url.toString(), null, listOf(CloseloadExtractor(), RidooExtractor()))
 }

@@ -34,8 +34,8 @@ class FilemoonSessionTest {
     }
 
     @Test fun routesKnownRidomovieHostsOnly() {
-        assertTrue(ridomovieKidflixExtractor("https://filemoon.sx/e/abc") is FilemoonExtractor)
-        assertTrue(ridomovieKidflixExtractor("https://filemoon.site/d/abc") is FilemoonExtractor)
+        assertNull(ridomovieKidflixExtractor("https://filemoon.sx/e/abc"))
+        assertNull(ridomovieKidflixExtractor("https://filemoon.site/d/abc"))
         assertTrue(ridomovieKidflixExtractor("https://ridoo.net/e/abc") is RidooExtractor)
         assertTrue(ridomovieKidflixExtractor("https://closeload.top/e/abc") is CloseloadExtractor)
         assertNull(ridomovieKidflixExtractor("https://filemoon.sx.example.org/e/abc"))
