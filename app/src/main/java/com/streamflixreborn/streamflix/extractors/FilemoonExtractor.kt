@@ -5,7 +5,6 @@ import android.util.Log
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.DnsResolver
 import okhttp3.OkHttpClient
-import org.json.JSONObject
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
@@ -133,12 +132,7 @@ open class FilemoonExtractor : Extractor() {
         Log.i("StreamFlixES", "[Filemoon] Decrypting data...")
         val decryptedJson = decryptPlayback(playbackData)
         
-        val jsonObject = JSONObject(decryptedJson)
-        val sources = jsonObject.optJSONArray("sources")
-            ?: throw Exception("No sources found")
-        val sourceUrl = sources.getJSONObject(0).getString("url")
-
-        Log.i("StreamFlixES", "[Filemoon] SOURCE FOUND: $sourceUrl")
+        val sourceUrl = filemoonSource(decryptedJson)
 
         return Video(
             source = sourceUrl,
@@ -250,18 +244,8 @@ open class FilemoonExtractor : Extractor() {
             const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
 
             fun build(baseUrl: String): Service {
-                val cookieJar = object : okhttp3.CookieJar {
-                    private val cookieStore = HashMap<String, List<okhttp3.Cookie>>()
-                    override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
-                        cookieStore[url.host] = cookies
-                    }
-                    override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
-                        return cookieStore[url.host] ?: ArrayList()
-                    }
-                }
-
                 val client = OkHttpClient.Builder()
-                    .cookieJar(cookieJar)
+                    .cookieJar(FilemoonSession())
                     .dns(DnsResolver.doh).build()
 
                 return Retrofit.Builder()
