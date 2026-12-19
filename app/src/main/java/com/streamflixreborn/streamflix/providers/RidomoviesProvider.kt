@@ -10,6 +10,8 @@ import com.streamflixreborn.streamflix.adapters.AppAdapter
 import com.streamflixreborn.streamflix.extractors.CloseloadExtractor
 import com.streamflixreborn.streamflix.extractors.Extractor
 import com.streamflixreborn.streamflix.extractors.RidooExtractor
+import com.streamflixreborn.streamflix.extractors.FilemoonExtractor
+import com.streamflixreborn.streamflix.extractors.selectExtractor
 import com.streamflixreborn.streamflix.models.Category
 import com.streamflixreborn.streamflix.models.Episode
 import com.streamflixreborn.streamflix.models.Genre
@@ -381,21 +383,11 @@ object RidomoviesProvider : Provider {
                     document("${URL}${episode.id}")
                 }
             }
-            servers(page).filter { kidflixExtractor(it.src) != null }
+            servers(page).filter { ridomovieKidflixExtractor(it.src) != null }
         }
-
-    private fun kidflixExtractor(link: String): Extractor? {
-        val url = link.toHttpUrlOrNull()
-            ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
-        return when (val host = url.host.removePrefix("www.")) {
-            "closeload.top" -> CloseloadExtractor()
-            "ridoo.net" -> RidooExtractor()
-            else -> RidooExtractor().takeIf { adapter -> adapter.rotatingDomain.any { it.containsMatchIn(host) } }
-        }
-    }
 
     internal suspend fun getKidflixVideo(server: Video.Server): Video =
-        (kidflixExtractor(server.src) ?: throw IllegalArgumentException("Unsupported Ridomovies server"))
+        (ridomovieKidflixExtractor(server.src) ?: throw IllegalArgumentException("Unsupported Ridomovies server"))
             .extract(server.src, server)
 
     override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
@@ -992,4 +984,10 @@ internal suspend fun <T> optionalMetadata(load: suspend () -> T): T? = try {
     null
 } catch (_: Exception) {
     null
+}
+
+internal fun ridomovieKidflixExtractor(link: String): Extractor? {
+    val url = link.toHttpUrlOrNull()
+        ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() } ?: return null
+    return selectExtractor(url.toString(), null, listOf(CloseloadExtractor(), RidooExtractor(), FilemoonExtractor()))
 }

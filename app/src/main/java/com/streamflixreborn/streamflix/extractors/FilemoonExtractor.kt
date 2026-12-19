@@ -26,17 +26,10 @@ open class FilemoonExtractor : Extractor() {
 
     override suspend fun extract(link: String): Video {
         val service = Service.build(mainUrl)
-        // Regex to match /e/ or /d/ and ID
-        val matcher = Regex("""/(e|d)/([a-zA-Z0-9]+)""").find(link) 
-            ?: throw Exception("Could not extract video ID or type")
-        
-        val linkType = matcher.groupValues[1]
-        val videoId = matcher.groupValues[2]
-        
-        val currentDomain = Regex("""(https?://[^/]+)""").find(link)?.groupValues?.get(1)
-            ?: throw Exception("Could not extract Base URL")
-
-        Log.i("StreamFlixES", "[Filemoon] Extraction started for: $link")
+        val embed = filemoonEmbed(link)
+        val linkType = embed.pathSegments[0]
+        val videoId = embed.pathSegments[1]
+        val currentDomain = embed.resolve("/")!!.toString().removeSuffix("/")
 
         // 1. Details
         val detailsUrl = "$currentDomain/api/videos/$videoId/embed/details"
@@ -124,7 +117,7 @@ open class FilemoonExtractor : Extractor() {
         val playbackResponse = service.getPlayback(playbackUrl, playbackPayload, mapOf(
             "Referer" to embedFrameUrl,
             "Origin" to playbackDomain,
-            "X-Embed-Parent" to (if (linkType == "e") link else ""),
+            "X-Embed-Parent" to (if (linkType == "e") embed.toString() else ""),
             "User-Agent" to Service.DEFAULT_USER_AGENT
         ))
 

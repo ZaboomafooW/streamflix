@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.extractors
 
+import com.streamflixreborn.streamflix.providers.ridomovieKidflixExtractor
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
@@ -30,5 +31,23 @@ class FilemoonSessionTest {
     @Test(expected = IllegalStateException::class)
     fun rejectsEmptyList() {
         filemoonSource("""{"sources":[]}""")
+    }
+
+    @Test fun routesKnownRidomovieHostsOnly() {
+        assertTrue(ridomovieKidflixExtractor("https://filemoon.sx/e/abc") is FilemoonExtractor)
+        assertTrue(ridomovieKidflixExtractor("https://filemoon.site/d/abc") is FilemoonExtractor)
+        assertTrue(ridomovieKidflixExtractor("https://ridoo.net/e/abc") is RidooExtractor)
+        assertTrue(ridomovieKidflixExtractor("https://closeload.top/e/abc") is CloseloadExtractor)
+        assertNull(ridomovieKidflixExtractor("https://filemoon.sx.example.org/e/abc"))
+        assertNull(ridomovieKidflixExtractor("http://filemoon.sx/e/abc"))
+    }
+
+    @Test fun keepsCompleteEmbedId() {
+        assertEquals("ab-c_12", filemoonEmbed("//filemoon.sx/e/ab-c_12?x=1").pathSegments[1])
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun ignoresEmbedPathsInsideQueries() {
+        filemoonEmbed("https://filemoon.sx/?next=/e/abc")
     }
 }

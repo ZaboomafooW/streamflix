@@ -40,3 +40,13 @@ internal fun filemoonSource(json: String): String {
     }
     throw IllegalStateException("No usable Filemoon source")
 }
+
+internal fun filemoonEmbed(link: String): HttpUrl {
+    val url = (if (link.startsWith("//")) "https:$link" else link).toHttpUrlOrNull()
+        ?: throw IllegalArgumentException("Invalid Filemoon URL")
+    require(url.username.isEmpty() && url.password.isEmpty() &&
+        url.pathSegments.first() in listOf("e", "d") &&
+        url.pathSegments.getOrNull(1)?.matches(Regex("[A-Za-z0-9_-]+")) == true
+    ) { "Invalid Filemoon embed path" }
+    return url
+}
