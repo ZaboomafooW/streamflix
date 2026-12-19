@@ -49,7 +49,7 @@ import kotlin.coroutines.CoroutineContext
 
 object RidomoviesProvider : Provider {
 
-    const val URL = "https://ridomovies.su/"
+    const val URL = "https://ridomovies.to/"
     override val baseUrl = URL
     override val name = "Ridomovies"
     override val logo: String
