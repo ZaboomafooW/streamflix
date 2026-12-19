@@ -172,7 +172,9 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             override fun onRenderedFirstFrame() {
                 if (!owns()) return
                 if (!attempt.tracker.rendered) logTracks("first_frame", player.currentTracks)
+                val first = !attempt.tracker.rendered
                 model.firstFrame(attempt)
+                if (first && owns()) events.onRenderedFirstFrame()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!owns()) return

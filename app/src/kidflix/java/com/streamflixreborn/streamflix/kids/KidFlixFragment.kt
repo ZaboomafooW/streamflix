@@ -1983,7 +1983,7 @@ class KidFlixFragment : Fragment() {
             background = tile(ink).apply { setStroke(dp(2), mint) }
             setPadding(dp(22), dp(14), dp(22), dp(14))
             addView(ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(mint) }, dp(32), dp(32))
-            addView(label(message, 20f).apply { setPadding(dp(14), 0, 0, 0) })
+            addView(label(message, 18f).apply { tag = "playbackStatus"; setPadding(dp(14), 0, 0, 0) })
         }
         overlay.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         busyPanel = overlay
@@ -2038,11 +2038,19 @@ class KidFlixFragment : Fragment() {
             try {
                 val id = if (type is Video.Type.Episode) type.id else title.id.toString()
                 val discovery = prefetch(type, id, playing = true)
-                val result = discovery?.first { it.finished || it.servers.isNotEmpty() }
+                val result = discovery?.first { progress ->
+                    if (busyPanel === panel && progress.servers.isEmpty()) {
+                        panel?.findViewWithTag<TextView>("playbackStatus")?.text = progress.searchMessage()
+                    }
+                    progress.finished || progress.servers.isNotEmpty()
+                }
                 if (busyPanel !== panel || !model.canPlay(title)) return@request
                 val server = result?.servers?.firstOrNull()
                 if (server == null) {
-                    (showStatus ?: status).text = if (result?.confirmedMissing == true || result?.availability ==
+                    val lastMiss = result?.missedSources?.lastOrNull()
+                    (showStatus ?: status).text = if (lastMiss != null)
+                        "$lastMiss didn’t find a playable stream. Select Play to retry."
+                    else if (result?.confirmedMissing == true || result?.availability ==
                         com.streamflixreborn.streamflix.utils.ServerAvailability.Availability.NO_ELIGIBLE_MEDIA)
                         "No playable source returned. Select Play to retry."
                     else "Couldn’t load ${title.name} right now. Select Play to retry."

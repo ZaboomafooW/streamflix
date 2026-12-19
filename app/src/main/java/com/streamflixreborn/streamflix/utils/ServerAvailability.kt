@@ -54,7 +54,10 @@ object ServerAvailability {
     data class Result(val servers: List<Video.Server> = emptyList(), val finished: Boolean = false,
                       val error: Exception? = null, val failures: List<Failure> = emptyList(), val playbackFailed: Boolean = false,
                       val catalogAbsent: Boolean = false, val fallbackSkipped: Boolean = false,
-                      val coverageRefreshUsed: Boolean = false, internal val publication: Long = 0L) {
+                      val coverageRefreshUsed: Boolean = false, internal val publication: Long = 0L,
+                      val missedSources: List<String> = emptyList()) {
+        fun searchMessage(): String = (missedSources.map { "$it didn’t find a playable stream" } +
+            if (finished) emptyList() else listOf("Searching for playback…")).joinToString("\n")
         val availability get() = when {
             error is CancellationException -> Availability.CANCELLED
             servers.isNotEmpty() -> Availability.PREPARED
@@ -261,6 +264,14 @@ object ServerAvailability {
         val result = MutableStateFlow(Result(servers = seed, coverageRefreshUsed = coverageRefreshUsed))
         val demand = PreferredAudioDemand(preferredIntent)
         val request = requestIds.incrementAndGet()
+        fun missed(label: String) {
+            val name = label.replace(Regex("\\s+"), " ").trim().take(48)
+            if (name.isEmpty()) return
+            result.update { state ->
+                if (state.finished || state.servers.isNotEmpty() || name in state.missedSources) state
+                else state.copy(missedSources = (state.missedSources + name).takeLast(3))
+            }
+        }
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
             if (BuildConfig.FLAVOR == "kidflix" && failure.status != null) {
@@ -324,8 +335,9 @@ object ServerAvailability {
                                         record(index, "extraction", error)
                                         null
                                     }
-                                } ?: return@launch
+                                } ?: run { missed(label); return@launch }
 
+                                var accepted = false
                                 val resolvedAt = monotonicMs()
                                 for ((variant, media) in video.representations().withIndex()) {
                                     val token = identity(descriptor, media.presentationIdentity())
@@ -361,6 +373,7 @@ object ServerAvailability {
                                     }
                                     candidate.record(Outcome.PREPARED)
                                     if (!candidate.reusable(monotonicMs())) continue
+                                    accepted = true
                                     val checked = server.copy(name = label, preparedSelectionId = token).also {
                                         it.video = media
                                         it.resolver = server.resolver
@@ -374,6 +387,7 @@ object ServerAvailability {
                                             publication = state.publication + 1)
                                     }
                                 }
+                                if (!accepted) missed(label)
                             }
                         }
                     }
@@ -419,10 +433,11 @@ object ServerAvailability {
                                                 val matches = withTimeoutOrNull(15_000L) {
                                                     RidomoviesProvider.findKidflixServers(videoType)
                                                 } ?: throw java.net.SocketTimeoutException()
-                                                if (matches.isNotEmpty()) send(RidomoviesProvider to matches)
+                                                if (matches.isNotEmpty()) send(RidomoviesProvider to matches) else missed("Ridomovie")
                                             } catch (cancel: CancellationException) {
                                                 throw cancel
                                             } catch (error: Exception) {
+                                                missed("Ridomovie")
                                                 record(0, "discovery", error)
                                             }
                                         }
@@ -442,7 +457,7 @@ object ServerAvailability {
                                     val enumStart = System.nanoTime()
                                     val candidates = withTimeoutOrNull(60_000L) {
                                         if (provider is TmdbProvider) {
-                                            provider.discoverServers(id, videoType, { record(0, "discovery", it) }) { send(provider to it) }
+                                            provider.discoverServers(id, videoType, { record(0, "discovery", it) }, ::missed) { send(provider to it) }
                                         } else provider.getServers(id, videoType)
                                     } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
                                     timings?.invoke(Timing(request, 0, "enumeration", 0, (System.nanoTime() - enumStart) / 1000))

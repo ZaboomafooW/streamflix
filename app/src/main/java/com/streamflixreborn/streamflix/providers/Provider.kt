@@ -128,7 +128,11 @@ interface Provider {
             VavooProvider("fr") to ProviderSupport(movies = false, tvShows = true),
             VavooProvider("es") to ProviderSupport(movies = false, tvShows = true),
             VavooProvider("pl") to ProviderSupport(movies = false, tvShows = true)
-        ) }
+        ).let { entries ->
+            if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "streamflix")
+                entries + (AnimePaheProvider to ProviderSupport(movies = false, tvShows = true))
+            else entries
+        } }
 
         // Helper functions to check support
         fun supportsMovies(provider: Provider): Boolean {

@@ -748,6 +748,7 @@ class TmdbProvider(override val language: String) : Provider {
 
     internal suspend fun discoverServers(
         id: String, videoType: Video.Type, failure: (Exception) -> Unit = {},
+        unavailable: (String) -> Unit = {},
         publish: suspend (List<Video.Server>) -> Unit
     ): List<Video.Server> {
         val servers = mutableListOf<Video.Server>()
@@ -857,7 +858,10 @@ class TmdbProvider(override val language: String) : Provider {
                     publish(servers.toList())
                     val dynamicServers = coroutineScope {
                         sources.filter { it.remoteLookup }.map { source ->
-                            async { discover(source.name, source.lookup).also { publish(it) } }
+                            async { discover(source.name, source.lookup).also {
+                                if (it.isEmpty()) unavailable(source.name)
+                                publish(it)
+                            } }
                         }.awaitAll().flatten()
                     }
                     servers.addAll(dynamicServers)

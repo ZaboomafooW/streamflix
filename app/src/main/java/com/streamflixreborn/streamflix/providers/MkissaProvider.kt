@@ -350,7 +350,7 @@ object MkissaProvider : Provider {
         val showId = parts.firstOrNull().orEmpty()
         val translation = parts.getOrNull(1) ?: "sub"
         val show = showDetails(showId)
-        val count = show.seasons.firstOrNull { it.id == seasonId }?.episodes?.size ?: 0
+        val count = show.seasons.singleOrNull()?.episodes?.size ?: 0
         return buildEpisodes(showId, count, translation)
     }
 
@@ -370,29 +370,34 @@ object MkissaProvider : Provider {
         val parts = id.split("|")
         val showId = parts.firstOrNull()?.removePrefix("movie:").orEmpty()
         val episode = parts.getOrNull(1) ?: "1"
-        val requestedTranslation = parts.getOrNull(2)
-
         val detail = showJson(showId)
-        val available = detail.optJSONObject("availableEpisodes")
-        return translationTypes
-            .filter { translation ->
-                requestedTranslation == null || requestedTranslation == translation
-            }
-            .filter { translation ->
-                (available?.optInt(translation, 0) ?: if (translation == "sub") 1 else 0) > 0
-            }
-            .flatMap { translation ->
-                val sources = getSourceEntries(showId = showId, episode = episode, translation = translation)
-                sources.map { sourceObject ->
-                    val sourceName = sourceObject.stringOrNull("sourceName") ?: "MKissa"
-                    val sourceUrl = sourceObject.sourceUrl()
-                    Video.Server(
-                        id = sourceUrl,
-                        name = "$sourceName ${translation.uppercase()}".trim(),
-                        src = sourceUrl
-                    )
+        val number = episode.toIntOrNull() ?: return emptyList()
+        val editions = mkissaEditions(number, parts.getOrNull(2), translationTypes.associateWith {
+            detail.availableEpisodeCount(it, videoType is Video.Type.Movie)
+        })
+        return coroutineScope {
+            val requests = editions.map { edition ->
+                async {
+                    try {
+                        val entries = getSourceEntries(showId, episode, edition)
+                        Result.success(entries.map { entry ->
+                            val name = entry.stringOrNull("sourceName") ?: "MKissa"
+                            val url = entry.sourceUrl()
+                            Video.Server(id = "$edition|$url", name = "$name ${edition.uppercase()}", src = url)
+                        })
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        Result.failure<List<Video.Server>>(failure)
+                    }
                 }
             }
+            val results = requests.map { it.await() }
+            results.flatMap { it.getOrNull().orEmpty() }.ifEmpty {
+                results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+                emptyList()
+            }
+        }
     }
 
     override suspend fun getVideo(server: Video.Server): Video {
@@ -418,6 +423,9 @@ object MkissaProvider : Provider {
             hash = SOURCE_HASH,
             fallbackQuery = SOURCE_QUERY
         )
+        checkMkissaEpisodeErrors(response.optJSONArray("errors")?.asSequence()?.mapNotNull {
+            (it as? JSONObject)?.optString("message")
+        }.orEmpty())
         var data = response.optJSONObject("data") ?: JSONObject()
         if (data.has("tobeparsed")) {
             data = decryptTobeParsed(data.optString("tobeparsed"))
@@ -759,11 +767,10 @@ object MkissaProvider : Provider {
     }
 
     private fun JSONObject.availableEpisodeTranslation(isMovie: Boolean): AvailableEpisodes? {
-        return translationTypes
-            .firstNotNullOfOrNull { translation ->
-                val count = availableEpisodeCount(translation = translation, isMovie = isMovie)
-                if (count > 0) AvailableEpisodes(translation = translation, count = count) else null
-            }
+        val editions = translationTypes.associateWith { availableEpisodeCount(it, isMovie) }
+        val preferred = mkissaEditions(1, null, editions).firstOrNull() ?: return null
+        return AvailableEpisodes(preferred, if (preferred == "raw") editions.getValue("raw")
+            else maxOf(editions.getValue("sub"), editions.getValue("dub")))
     }
 
     private fun JSONObject.availableEpisodeCount(translation: String, isMovie: Boolean): Int {
@@ -776,6 +783,8 @@ object MkissaProvider : Provider {
             ?.optJSONArray(translation)
             ?.let { return it.length().coerceAtLeast(0) }
 
+        // A generic episode count does not establish a dub or raw release.
+        if (translation != "sub" && optJSONObject("lastEpisodeInfo")?.has(translation) != true) return 0
         return stringOrNull("episodeCount")?.toIntOrNull()?.coerceAtLeast(0)
             ?: optJSONObject("lastEpisodeInfo")
                 ?.optJSONObject(translation)
@@ -1090,4 +1099,19 @@ object MkissaProvider : Provider {
         "Romance", "School", "Sci-Fi", "Seinen", "Shoujo", "Shounen", "Slice of Life",
         "Sports", "Super Power", "Supernatural", "Thriller"
     ).map { Genre(id = it.lowercase().replace(" ", "_"), name = it) }
+}
+
+// Existing episode IDs encode the original edition. Keep it first, but expose both translations.
+internal fun mkissaEditions(number: Int, preferred: String?, counts: Map<String, Int>): List<String> {
+    if (number <= 0) return emptyList()
+    val translated = listOf("sub", "dub").filter { counts.getOrDefault(it, 0) >= number }
+    return translated.sortedBy { it != preferred }.ifEmpty {
+        if (counts.getOrDefault("raw", 0) >= number) listOf("raw") else emptyList()
+    }
+}
+
+internal class MkissaLinkRejected : java.io.IOException("MKissa rejected the episode link request (AA_CRYPTO_MISSING)")
+
+internal fun checkMkissaEpisodeErrors(messages: Sequence<String>) {
+    if (messages.any { it == "AA_CRYPTO_MISSING" }) throw MkissaLinkRejected()
 }

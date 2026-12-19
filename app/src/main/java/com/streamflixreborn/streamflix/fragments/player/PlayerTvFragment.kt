@@ -236,6 +236,24 @@ class PlayerTvFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val status = TextView(requireContext()).apply {
+            gravity = android.view.Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 16f
+            isVisible = false
+        }
+        (view as android.view.ViewGroup).addView(status, androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(-2, -2).apply {
+            startToStart = 0
+            endToEnd = 0
+            bottomToBottom = 0
+            bottomMargin = (42 * resources.displayMetrics.density).toInt()
+        })
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.sourceProgress.collect { message ->
+                status.text = message
+                status.isVisible = message.isNotEmpty()
+            }
+        }
 
         if (BuildConfig.FLAVOR == "kidflix") {
             binding.pvPlayer.controller.binding.btnExoExternalPlayer.visibility = View.GONE
@@ -392,7 +410,9 @@ class PlayerTvFragment : Fragment() {
                         is PlayerViewModel.State.FailedLoadingServers -> {
                             Toast.makeText(
                                 requireContext(),
-                                "Source discovery failed",
+                                if (state.error is com.streamflixreborn.streamflix.providers.MkissaLinkRejected)
+                                    "MKissa rejected the episode request (AA_CRYPTO_MISSING)"
+                                else "Source discovery failed",
                                 Toast.LENGTH_LONG
                             ).show()
                             findNavController().navigateUp()
@@ -1146,6 +1166,10 @@ class PlayerTvFragment : Fragment() {
             }
 
             playback.attach(player, viewLifecycleOwner, viewModel, server, object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    context?.let { Toast.makeText(it, "Found playback on ${server.name}", Toast.LENGTH_SHORT).show() }
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     super.onPlaybackStateChanged(playbackState)
 

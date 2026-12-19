@@ -46,6 +46,7 @@ class PlayerViewModel internal constructor(
     private val _state = MutableStateFlow<State>(State.LoadingServers)
     val state: Flow<State> = _state
 
+    internal val sourceProgress = MutableStateFlow("")
     private val _subtitleState = MutableSharedFlow<SubtitleState>()
     val subtitleState: SharedFlow<SubtitleState> = _subtitleState
 
@@ -290,6 +291,7 @@ class PlayerViewModel internal constructor(
         lastVideoType = videoType
         lastId = id
         _availableServers.value = emptyList()
+        sourceProgress.value = "Searching for playback…"
         _state.value = State.LoadingServers
         val provider = discoveryProvider ?: run {
             _state.value = State.FailedLoadingServers(IllegalStateException("No provider selected"))
@@ -309,6 +311,7 @@ class PlayerViewModel internal constructor(
                 requests.runIfCurrent(session) {
                     if (transitioning) return@runIfCurrent
                     val available = updateAvailable(result)
+                    if (!started) sourceProgress.value = if (available.isEmpty() && !result.finished) result.searchMessage() else ""
                     if (!started && available.isNotEmpty()) {
                         started = true
                         _state.value = State.SuccessLoadingServers(available)
