@@ -238,10 +238,11 @@ internal class KidPlaybackDiagnostics(private val context: Context) {
             if (isBlocking(failure)) throw failure
             return classify("resolve", failure)
         }
-        if (video.source.isBlank()) return Check("resolve: empty media")
+        val mediaVariants = (listOf(video) + video.alternateSources).filter { it.source.isNotBlank() }
+        if (mediaVariants.isEmpty()) return Check("resolve: empty media")
         val outcomes = mutableListOf<Check>()
-        for (media in listOf(video) + video.alternateSources) {
-            if (media.source.isNotBlank()) outcomes.add(firstFrame(media))
+        for (media in mediaVariants) {
+            outcomes.add(firstFrame(media))
         }
         return outcomes.filter { it.status.startsWith("first frame") }.let { played ->
             if (played.isEmpty()) outcomes.firstOrNull() ?: Check("no media variant")
