@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class KidHistoryDismissalsTest {
+    @Test fun watchlistPreservesMovieAndTvIdentityAndSkipsHiddenTitlesWithoutDeletingThem() {
+        val saved = mapOf("tv/42" to 1L, "movie/42" to 3L, "movie/7" to 2L)
+        assertEquals(listOf("movie/42", "tv/42"), orderedWatchlist(saved) { it.takeUnless { key -> key == "movie/7" } })
+        assertEquals(listOf("movie/42", "movie/7", "tv/42"), orderedWatchlist(saved) { it })
+        assertEquals(listOf("movie/7", "tv/42"), orderedWatchlist(saved - "movie/42") { it })
+    }
+
     private val continueWatching = KidHistoryRow.CONTINUE_WATCHING
     private val watchAgain = KidHistoryRow.WATCH_AGAIN
     private val backing = mutableMapOf<String, String>()

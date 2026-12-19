@@ -453,6 +453,21 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
             .putLong("checked/$id", System.currentTimeMillis()).apply()
     }
 
+    private val watchlist by lazy { context.getSharedPreferences("kidflix_watchlist", Context.MODE_PRIVATE) }
+    fun saved(key: String) = watchlist.contains(key)
+    fun setSaved(key: String, saved: Boolean) {
+        val edit = watchlist.edit()
+        if (saved) edit.putLong(key, System.currentTimeMillis()) else edit.remove(key)
+        edit.apply()
+    }
+
+    fun watchlistTitles(current: Map<String, KidTitle>): List<KidTitle> {
+        val filters = contentFilters()
+        return orderedWatchlist(watchlist.all) { key ->
+            (current[key] ?: KidDiscovery.cachedTitle(key))?.takeIf { isVisible(it, filters) }
+        }
+    }
+
     suspend fun watchRows(current: Map<String, KidTitle>): Pair<List<KidTitle>, List<KidTitle>> {
         val db = AppDatabase.getInstance(context)
         val movies = db.movieDao().getWatchingMovies().first().filter {
@@ -614,3 +629,6 @@ internal class KidFlixViewModel : androidx.lifecycle.ViewModel() {
         return EpisodeChoice(season, episode, button, if (resume) remaining else 0L)
     }
 }
+
+internal fun <T : Any> orderedWatchlist(saved: Map<String, *>, visible: (String) -> T?): List<T> =
+    saved.entries.sortedByDescending { it.value as? Long }.mapNotNull { visible(it.key) }

@@ -193,6 +193,9 @@ class KidFlixFragment : Fragment() {
             return
         }
         if (model.destination == Destination.HOME && model.collection == null && body.findViewWithTag<View>("featured") != null) body.findViewWithTag<View>("featured").requestFocus()
+        else if (model.destination == Destination.SETTINGS) {
+            body.post { body.findViewWithTag<LinearLayout>("settingsOptions")?.getChildAt(0)?.requestFocus() }
+        }
         else if (model.destination == Destination.SEARCH) searchField.requestFocus()
         else body.post { body.requestFocus(View.FOCUS_FORWARD) }
     }
@@ -318,7 +321,8 @@ class KidFlixFragment : Fragment() {
         titleMenuFocus = null
         afterSplash = null
         sectionPages = null
-        undoBar = null
+        undoDialog?.dismiss()
+        undoDialog = null
         super.onDestroyView()
     }
     private var brands: KidFlixViewModel.Brands? = null
@@ -467,13 +471,21 @@ class KidFlixFragment : Fragment() {
             }
             Destination.SEARCH -> Unit
             Destination.SETTINGS -> {
-                body.addView(button("Age ratings") { catalogRatingSettings() })
-                body.addView(button("Content types") { catalogContentSettings() })
-                body.addView(button("Edit title types and tags") { findTitleForTagEdit() })
-                body.addView(button("Playback diagnostics") { KidPlaybackDiagnosticsDialog.show(this) })
-                body.addView(button("Hidden titles") { settings(0) })
-                body.addView(button("Restore Watch rows") { restoreWatchRows() })
-                body.addView(button("TMDb API key") { settings(1) })
+                val options = column().apply { tag = "settingsOptions" }
+                body.addView(options)
+                options.addView(button("Hidden Titles") { settings(0) })
+                options.addView(button("TMDb API Key") { settings(1) })
+                for (i in 0 until options.childCount) {
+                    options.getChildAt(i).setOnKeyListener { _, key, event ->
+                        val step = when (key) {
+                            KeyEvent.KEYCODE_DPAD_UP -> -1
+                            KeyEvent.KEYCODE_DPAD_DOWN -> 1
+                            else -> return@setOnKeyListener false
+                        }
+                        if (event.action == KeyEvent.ACTION_DOWN) options.getChildAt(i + step)?.requestFocus()
+                        true
+                    }
+                }
             }
         }
     }
@@ -708,8 +720,10 @@ class KidFlixFragment : Fragment() {
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { android.util.Log.w("KidFlix", "Watch history unavailable", error); null }
             val (watching, repeats) = history ?: (emptyList<KidTitle>() to emptyList())
+            val saved = withContext(Dispatchers.Default) { model.watchlistTitles(pages.catalog.associateBy { it.key }) }
             val historyRows = mutableListOf<HomeShelf>()
             add("Continue Watching", watching, historyRows) { collectionPage("Continue Watching", watching) }
+            add("Watchlist", saved, historyRows) { collectionPage("Watchlist", saved) }
             add("Watch Again", repeats, historyRows) { collectionPage("Watch Again", repeats) }
             rows.addAll(0, historyRows)
             if (historyRows.isNotEmpty()) adapter.notifyItemRangeInserted(1, historyRows.size)
@@ -748,9 +762,16 @@ class KidFlixFragment : Fragment() {
             val name = label("", 20f).apply { gravity = Gravity.CENTER }
             val image = ImageView(requireContext()).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
             var key: String? = null
+            var upgrade: Job? = null
             init {
-                frame.addView(name, -1, -1)
                 frame.addView(image, -1, -1)
+                name.apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(10), dp(4), dp(10), dp(14))
+                    setBackgroundColor(Color.argb(185, 12, 26, 45))
+                }
+                frame.addView(name, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
                 panel.addView(frame, FrameLayout.LayoutParams(cardWidth, cardHeight, Gravity.CENTER))
             }
         }
@@ -810,6 +831,8 @@ class KidFlixFragment : Fragment() {
                 }
                 slide.frame.foreground = if (center && panel.isFocused) focusRing else null
                 if (center) {
+                    slide.upgrade?.cancel()
+                    slide.upgrade = preferTitleArt(slide.image, title, true) { slide.key == title.key && slide.frame.isShown }
                     centerFrame = slide.frame
                     slide.frame.bringToFront()
                 }
@@ -841,6 +864,7 @@ class KidFlixFragment : Fragment() {
                 return
             }
             val slide = mounted ?: slides.first { it.frame.visibility == View.INVISIBLE }
+            slide.upgrade?.cancel()
             slide.key = title.key
             slide.name.text = title.name
             KidArtwork.bindTitle(slide.image, model.artworkChoices(title, true), true) {
@@ -917,6 +941,10 @@ class KidFlixFragment : Fragment() {
         if (!up && !down && !left && !right) return false
         val parents = generateSequence(current) { it.parent as? View }.toList()
         fun railFocus() { destinations[model.destination]?.requestFocus() }
+        if (parents.any { it.tag == "settingsOptions" }) {
+            if (left) railFocus()
+            return left || right
+        }
         val feed = parents.firstOrNull { it.tag == "homeFeed" } as? RecyclerView
         if (feed != null) {
             val row = feed.findContainingViewHolder(current)?.bindingAdapterPosition ?: return true
@@ -1114,115 +1142,6 @@ class KidFlixFragment : Fragment() {
         AlertDialog.Builder(requireContext()).setTitle(label).setView(field)
             .setNegativeButton("Cancel",null).setPositiveButton("OK") { _,_ -> save(field.text.toString().trim()) }.show()
     }
-    private fun catalogRatingSettings() {
-        AlertDialog.Builder(requireContext()).setTitle("Age ratings")
-            .setItems(arrayOf("Movies: G, PG, PG-13", "TV: TV-Y through TV-14", "Approved unrated titles")) { _, item ->
-                when (item) {
-                    0 -> showRatingChoices("Movie ratings", KidContentFilters.movieRatings)
-                    1 -> showRatingChoices("TV ratings", KidContentFilters.tvRatings)
-                    else -> {
-                        val filters = model.contentFilters()
-                        val checked = booleanArrayOf(filters.allowApprovedUnrated)
-                        AlertDialog.Builder(requireContext()).setTitle("Approved unrated titles")
-                            .setMultiChoiceItems(arrayOf("Allow approved unrated PBS KIDS and educators"), checked) { _, _, allow -> checked[0] = allow }
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Save") { _, _ -> saveCatalogFilters(filters.copy(allowApprovedUnrated = checked[0])) }
-                            .show()
-                    }
-                }
-            }.show()
-    }
-
-    private fun showRatingChoices(title: String, ratings: List<String>) {
-        val filters = model.contentFilters()
-        val checked = ratings.map { it in filters.allowedRatings }.toBooleanArray()
-        AlertDialog.Builder(requireContext()).setTitle(title + " · checked means allowed")
-            .setMultiChoiceItems(ratings.toTypedArray(), checked) { _, index, allowed -> checked[index] = allowed }
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                val enabled = ratings.filterIndexed { index, _ -> checked[index] }
-                saveCatalogFilters(filters.copy(allowedRatings = filters.allowedRatings - ratings.toSet() + enabled))
-            }.show()
-    }
-
-    private fun catalogContentSettings() {
-        val filters = model.contentFilters()
-        val formats = KidContentFormat.entries
-        val tags = KidContentTag.entries
-        val checked = (formats.map { it !in filters.hiddenFormats } + tags.map { it !in filters.hiddenTags }).toBooleanArray()
-        val labels = formats.map { if (it in setOf(KidContentFormat.MOVIE, KidContentFormat.SERIES)) it.caption + " (format not verified)" else it.caption } +
-            tags.map { it.caption }
-        AlertDialog.Builder(requireContext()).setTitle("Content types · checked means allowed")
-            .setMultiChoiceItems(labels.toTypedArray(), checked) { _, index, allowed -> checked[index] = allowed }
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                saveCatalogFilters(filters.copy(
-                    hiddenFormats = formats.filterIndexed { index, _ -> !checked[index] }.toSet(),
-                    hiddenTags = tags.filterIndexed { index, _ -> !checked[formats.size + index] }.toSet()))
-            }.show()
-    }
-
-    private fun saveCatalogFilters(filters: KidContentFilters) {
-        model.saveContentFilters(filters)
-        rebuildCatalogAfterSettings()
-    }
-
-    private fun rebuildCatalogAfterSettings() {
-        sections.clear()
-        catalogNavigation?.cancel()
-        catalogNavigation = viewLifecycleOwner.lifecycleScope.launch {
-            model.awaitCatalog()
-            if (isActive && model.destination == Destination.SETTINGS) home()
-        }
-    }
-
-    private fun findTitleForTagEdit() {
-        input("Find a title by name", "") { query ->
-            if (query.isBlank()) return@input
-            val matches = model.findTitleForTagEdit(query)
-            if (matches.isEmpty()) {
-                Toast.makeText(requireContext(), "No catalog titles found", Toast.LENGTH_SHORT).show()
-                return@input
-            }
-            val choices = matches.map {
-                listOf(it.name, it.releaseDate.take(4), if (it.shelf.movie) "Movie" else "TV").joinToString(" · ")
-            }
-            AlertDialog.Builder(requireContext()).setTitle("Choose a title")
-                .setItems(choices.toTypedArray()) { _, item -> editTitleTags(matches[item]) }
-                .setNegativeButton("Cancel", null).show()
-        }
-    }
-
-    private fun editTitleTags(title: KidTitle, afterEdit: () -> Unit = { rebuildCatalogAfterSettings() }) {
-        val existing = model.contentOf(title)
-        val formats = KidContentFormat.entries.filter {
-            when (it) {
-                KidContentFormat.ANIMATED_FEATURE, KidContentFormat.LIVE_ACTION_FEATURE, KidContentFormat.MOVIE -> title.shelf.movie
-                KidContentFormat.ANIMATED_SERIES, KidContentFormat.LIVE_ACTION_SERIES, KidContentFormat.SERIES -> !title.shelf.movie
-                else -> true
-            }
-        }
-        var format = existing.format
-        AlertDialog.Builder(requireContext()).setTitle("${title.name} · Format")
-            .setSingleChoiceItems(formats.map { it.caption }.toTypedArray(), formats.indexOf(format)) { _, index -> format = formats[index] }
-            .setNeutralButton("Reset") { _, _ ->
-                model.saveTitleTagEdit(title, null, null)
-                afterEdit()
-            }
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Next") { _, _ ->
-                val tags = KidContentTag.entries
-                val checked = tags.map { it in existing.tags }.toBooleanArray()
-                AlertDialog.Builder(requireContext()).setTitle("${title.name} · Tags")
-                    .setMultiChoiceItems(tags.map { it.caption }.toTypedArray(), checked) { _, index, enabled -> checked[index] = enabled }
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Save") { _, _ ->
-                        model.saveTitleTagEdit(title, format, tags.filterIndexed { index, _ -> checked[index] }.toSet())
-                        afterEdit()
-                    }.show()
-            }.show()
-    }
-
     private data class TitleMenuFocus(
         val key: String,
         val homeRow: Int,
@@ -1340,52 +1259,56 @@ class KidFlixFragment : Fragment() {
         content.getChildAt(1).requestFocus()
     }
 
-    private var undoBar: View? = null
+    private var undoDialog: android.app.Dialog? = null
     private fun undo(message: String, action: () -> Unit) {
-        val frame = requireView() as FrameLayout
-        undoBar?.let { frame.removeView(it) }
+        undoDialog?.dismiss()
+        // Own focus in a separate window while the underlying rows restore their selection.
+        val dialog = android.app.Dialog(requireContext())
+        undoDialog = dialog
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val bar = button("$message   ·   Undo") {
-            undoBar?.let { frame.removeView(it) }
+            dialog.dismiss()
             action()
         }
-        undoBar = bar
-        frame.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(18)
-        })
-        // Hand off focus after the replacement row has been laid out. Back dismisses undo.
-        var previous: View? = null
-        fun dismiss() {
-            val focused = bar.hasFocus()
-            if (bar.parent === frame) frame.removeView(bar)
-            if (undoBar === bar) undoBar = null
-            if (focused && previous?.isShown == true) previous?.requestFocus()
+        val timeout = Runnable { dialog.dismiss() }
+        dialog.setOnDismissListener {
+            bar.removeCallbacks(timeout)
+            if (undoDialog === dialog) undoDialog = null
         }
-        bar.setOnKeyListener { _, key, event ->
-            when (key) {
-                KeyEvent.KEYCODE_BACK -> {
-                    if (event.action == KeyEvent.ACTION_UP) dismiss()
-                    true
-                }
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { dismiss(); true }
-                else -> false
+        dialog.setOnKeyListener { _, key, event ->
+            if (key !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) false
+            else {
+                if (event.action == KeyEvent.ACTION_UP) dialog.dismiss()
+                true
             }
         }
-        viewLifecycleOwner.lifecycleScope.launch {
-            catalogNavigation?.join()
-            bar.post {
-                if (bar.isAttachedToWindow) {
-                    previous = frame.findFocus()
-                    bar.requestFocus()
-                }
-            }
+        dialog.setContentView(bar)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(0f)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            attributes = attributes.apply { y = dp(18) }
         }
-        bar.postDelayed({ dismiss() }, 7000)
+        bar.requestFocus()
+        bar.postDelayed(timeout, 7000)
     }
 
     private fun showTitleOptions(title: KidTitle, source: View) {
         val surface = captureTitleMenuSurface(source, title)
         val actions = mutableListOf<Pair<String, () -> Unit>>()
+        val saved = model.saved(title.key)
+        actions += (if (saved) "Remove from Watchlist" else "Add to Watchlist") to {
+            fun update(include: Boolean) {
+                model.setSaved(title.key, include)
+                sections.remove(Destination.HOME)
+                if (surface.destination == Destination.HOME && surface.collection in listOf(null, "Watchlist")) {
+                    refreshAfterTitleAction(surface)
+                }
+            }
+            update(!saved)
+            undo(if (saved) "Removed from Watchlist" else "Added to Watchlist") { update(saved) }
+        }
         for (row in model.historyRowsForTitle(title.key)) {
             if (row.label != (surface.focus.rowName ?: surface.collection)) continue
             actions += "Remove from ${row.label}" to {
@@ -1412,8 +1335,13 @@ class KidFlixFragment : Fragment() {
                 panel(source, "Hide all $caption across KidFlix?", listOf(
                     "Cancel" to { source.requestFocus(); Unit },
                     "Hide all" to {
-                        model.saveContentFilters(change(model.contentFilters()))
+                        val before = model.contentFilters()
+                        model.saveContentFilters(change(before))
                         refreshAfterTitleAction(surface)
+                        undo("Content type hidden") {
+                            model.saveContentFilters(before)
+                            refreshAfterTitleAction(surface)
+                        }
                     }
                 ))
             }
@@ -1445,7 +1373,7 @@ class KidFlixFragment : Fragment() {
                 surface.collection != null -> {
                     val visible = model.catalog().associateBy { it.key }
                     val remaining = surface.collectionItems.mapNotNull { previous ->
-                        visible[previous.key]?.takeUnless { dismissed?.label == surface.collection && previous.key == surface.focus.key }
+                        (if (surface.collection == "Watchlist") previous.takeIf { model.saved(it.key) && model.canPlay(it) } else visible[previous.key])?.takeUnless { dismissed?.label == surface.collection && previous.key == surface.focus.key }
                     }
                     if (remaining.isNotEmpty()) collectionPage(surface.collection, remaining, surface.sort)
                     else {
@@ -1474,7 +1402,7 @@ class KidFlixFragment : Fragment() {
         val exactRow = rows.indexOfFirst { it.name == saved.rowName }.takeIf { it >= 0 }?.plus(1)
         val row = exactRow ?: saved.homeRow.coerceIn(0, rows.size)
         feed.post {
-            if (!feed.isAttachedToWindow || rail.hasFocus() || undoBar?.hasFocus() == true) return@post
+            if (!feed.isAttachedToWindow || rail.hasFocus()) return@post
             focusItem(feed, row) { view ->
                 val strip = view.findViewWithTag<HomeStrip>("shelf")
                 if (strip == null) view.findViewWithTag<View>("featured")?.requestFocus()
@@ -1505,31 +1433,13 @@ class KidFlixFragment : Fragment() {
         return true
     }
 
-    private fun restoreWatchRows() {
-        val rows = KidHistoryRow.entries.filter { model.dismissedHistoryTitles(it).isNotEmpty() }
-        if (rows.isEmpty()) {
-            Toast.makeText(requireContext(), "No titles removed from Watch rows", Toast.LENGTH_SHORT).show()
-            return
-        }
-        AlertDialog.Builder(requireContext()).setTitle("Restore to a Watch row")
-            .setItems(rows.map { it.label }.toTypedArray()) { _, index ->
-                val row = rows[index]
-                val titles = model.dismissedHistoryTitles(row).entries.toList()
-                AlertDialog.Builder(requireContext()).setTitle("Restore to ${row.label}")
-                    .setItems(titles.map { it.value }.toTypedArray()) { _, titleIndex ->
-                        model.restoreHistoryTitle(titles[titleIndex].key, row)
-                        sections.remove(Destination.HOME)
-                        Toast.makeText(requireContext(), "Restored to ${row.label}", Toast.LENGTH_SHORT).show()
-                    }.setNegativeButton("Cancel", null).show()
-            }.setNegativeButton("Cancel", null).show()
-    }
-
     private fun settings(n: Int) {
         if (n == 0) {
             val items = model.hiddenTitles()
             if (items.isEmpty()) Toast.makeText(requireContext(),"No hidden titles",Toast.LENGTH_SHORT).show()
             else AlertDialog.Builder(requireContext()).setTitle("Select a title to restore")
                 .setItems(items.map { it.value.toString() }.toTypedArray()) { _, i ->
+                    sections.clear()
                     model.restore(items[i].key)
                     if (model.shelf != null || model.query.isNotEmpty()) open(model.shelf,model.query) else home()
                 }.show()
@@ -1687,7 +1597,20 @@ class KidFlixFragment : Fragment() {
         visibility = View.INVISIBLE
     }
 
+    private fun preferTitleArt(image: ImageView, title: KidTitle, hero: Boolean, stillBound: () -> Boolean): Job? {
+        if (KidDiscovery.artworkUrl(title.key, fallbackAllowed = false) != null) return null
+        return viewLifecycleOwner.lifecycleScope.launch {
+            val url = try { KidDiscovery.titleArt(title.key) } catch (_: java.io.IOException) { null }
+            if (url != null && isActive && stillBound()) {
+                KidArtwork.prepare(image.context.applicationContext, if (hero) url.replace("/w780/", "/w1280/") else url, hero)
+                if (!isActive || !stillBound()) return@launch
+                KidArtwork.bindTitle(image, model.artworkChoices(title, hero), hero)
+            }
+        }
+    }
+
     private inner class TitleCard(width: Int) : LinearLayout(requireContext()) {
+        private var artJob: Job? = null
         private val caption = titleCaption()
         private val name = label("", 16f).apply { gravity = Gravity.CENTER }
         private val art = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -1716,6 +1639,7 @@ class KidFlixFragment : Fragment() {
             super.onAttachedToWindow()
             // RecyclerView may reattach a cached holder without binding it.
             val title = tag as? KidTitle ?: return
+            artJob = preferTitleArt(art, title, false) { tag === title }
             if (art.drawable == null) {
                 val choices = model.artworkChoices(title, false)
                 if (choices.isNotEmpty()) KidArtwork.bindTitle(art, choices, false)
@@ -1730,10 +1654,13 @@ class KidFlixFragment : Fragment() {
             contentDescription = title.name
             val choices = model.artworkChoices(title, false)
             KidArtwork.bindTitle(art, choices, false)
-            if (choices.isEmpty()) viewLifecycleOwner.lifecycleScope.launch {
-                val url = try { KidDiscovery.titleArt(title.key) } catch (_: java.io.IOException) { null }
-                if (url != null && tag === title) KidArtwork.bind(art, url)
-            }
+            artJob?.cancel()
+            if (isAttachedToWindow) artJob = preferTitleArt(art, title, false) { tag === title }
+        }
+
+        override fun onDetachedFromWindow() {
+            artJob?.cancel()
+            super.onDetachedFromWindow()
         }
     }
 

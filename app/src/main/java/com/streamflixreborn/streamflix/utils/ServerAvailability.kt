@@ -263,6 +263,15 @@ object ServerAvailability {
         val request = requestIds.incrementAndGet()
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
+            if (BuildConfig.FLAVOR == "kidflix" && failure.status != null) {
+                val url = (cause as? retrofit2.HttpException)?.response()?.raw()?.request?.url
+                val step = when (url?.host) {
+                    "primesrc.me" -> if (url.encodedPath == "/api/v1/l") "PrimeSrc link" else "PrimeSrc discovery"
+                    "ridomovie.to" -> if (url.encodedPath == "/api/search") "Ridomovie search" else "Ridomovie details"
+                    else -> null
+                }
+                if (step != null) Log.w(TAG, "$step request=$request candidate=$index HTTP ${failure.status}")
+            }
             if (provider !is FixtureValidation && Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
             result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
         }

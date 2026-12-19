@@ -51,11 +51,11 @@ internal object KidDiscovery {
         StreamFlixApp.instance.assets.open("kidflix_title_art.json").bufferedReader().use { JSONObject(it.readText()) }
     }
 
-    fun artworkUrl(key: String): String? {
+    fun artworkUrl(key: String, fallbackAllowed: Boolean = true): String? {
         val path = bundledArt.optString(key).ifEmpty { prefs.getString("titleArt/$key", null).orEmpty() }
         val fallback = records[key]?.let { listOf(it.optString("backdrop"), it.optString("poster")).firstOrNull { p -> p.startsWith("/") } }
         return when {
-            path.isEmpty() && fallback != null -> "https://image.tmdb.org/t/p/w780$fallback"
+            fallbackAllowed && path.isEmpty() && fallback != null -> "https://image.tmdb.org/t/p/w780$fallback"
             path.startsWith("/") -> "https://image.tmdb.org/t/p/w780$path"
             path.startsWith("https://") -> path
             else -> null
@@ -63,21 +63,30 @@ internal object KidDiscovery {
     }
 
     private suspend fun resolveArt(key: String): String? {
-        artworkUrl(key)?.let { return it }
+        artworkUrl(key, fallbackAllowed = false)?.let { return it }
+        if (System.currentTimeMillis() < prefs.getLong("noTitleArt/$key", 0L)) return null
         val images = get("$key/images", mapOf("include_image_language" to "en")) ?: return null
         val path = images.objects("backdrops").firstOrNull {
             it.optString("iso_639_1") == "en" && it.optString("file_path").startsWith("/")
-        }?.optString("file_path") ?: return null
+        }?.optString("file_path") ?: run {
+            prefs.edit().putLong("noTitleArt/$key", System.currentTimeMillis() + 86400000L).apply()
+            return null
+        }
         prefs.edit().putString("titleArt/$key", path).apply()
         return "https://image.tmdb.org/t/p/w780$path"
     }
 
-    suspend fun titleArt(key: String) = withContext(Dispatchers.IO) { resolveArt(key) }
+    private val artSlots = Semaphore(2)
+    private val artLocks = Array(32) { Mutex() }
+    suspend fun titleArt(key: String) = withContext(Dispatchers.IO) {
+        artLocks[key.hashCode() and 31].withLock { artSlots.withPermit { resolveArt(key) } }
+    }
 
     private fun JSONObject.objects(key: String): List<JSONObject> {
         val array = optJSONArray(key) ?: return emptyList()
         return (0 until array.length()).mapNotNull(array::optJSONObject)
     }
+    fun cachedTitle(key: String) = records[key]?.toTitle()
     fun titles(): List<KidTitle> = records.values.mapNotNull { it.toTitle() }
 
     private fun JSONObject.toTitle(): KidTitle? {
