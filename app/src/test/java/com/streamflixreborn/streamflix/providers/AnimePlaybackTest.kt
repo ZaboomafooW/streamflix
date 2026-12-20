@@ -6,12 +6,41 @@ import org.junit.Test
 
 class AnimePlaybackTest {
     @Test fun mkissaEpisodeIdOrdersButDoesNotLockAnEdition() {
-        val counts = mapOf("sub" to 10, "dub" to 7, "raw" to 10)
+        val counts = mapOf("sub" to (1..10).toSet(), "dub" to (1..7).toSet(), "raw" to (1..10).toSet())
         assertEquals(listOf("sub", "dub"), mkissaEditions(3, "sub", counts))
         assertEquals(listOf("dub", "sub"), mkissaEditions(7, "dub", counts))
         assertEquals(listOf("sub"), mkissaEditions(8, "dub", counts))
         assertTrue(mkissaEditions(11, null, counts).isEmpty())
-        assertEquals(listOf("dub"), mkissaEditions(1, null, mapOf("dub" to 1)))
+        assertEquals(listOf("dub"), mkissaEditions(1, null, mapOf("dub" to setOf(1))))
+    }
+
+    @Test fun nonContiguousEpisodesKeepTheirActualEditionAndNumber() {
+        val editions = mapOf("sub" to setOf(4, 2), "dub" to setOf(2, 3), "raw" to setOf(1))
+        assertEquals(listOf(2, 3, 4), mkissaEpisodeList(editions))
+        assertEquals(listOf("dub"), mkissaEditions(3, "sub", editions))
+        assertEquals(listOf("sub"), mkissaEditions(4, "dub", editions))
+    }
+
+    @Test fun bothEditionPagesSurviveDeduplication() = kotlinx.coroutines.runBlocking {
+        val page = mkissaPage<String>({ it }) { edition ->
+            if (edition == "sub") listOf("a", "b", "c") else listOf("a", "d", "e")
+        }
+        assertEquals(listOf("a", "b", "d", "c", "e"), page)
+    }
+
+    @Test fun aFailedEditionDoesNotDiscardTheOther() = kotlinx.coroutines.runBlocking {
+        val page = mkissaPage<String>({ it }) { edition ->
+            if (edition == "sub") throw java.io.IOException()
+            listOf("dub")
+        }
+        assertEquals(listOf("dub"), page)
+    }
+
+    @Test(expected = kotlinx.coroutines.CancellationException::class)
+    fun cancellationIsNotAnEmptyPage() {
+        kotlinx.coroutines.runBlocking {
+            mkissaPage<String>({ it }) { throw kotlinx.coroutines.CancellationException() }
+        }
     }
 
     @Test(expected = MkissaLinkRejected::class)

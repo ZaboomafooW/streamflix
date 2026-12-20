@@ -1,7 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
 import android.util.Base64
-import android.util.Log
 import com.streamflixreborn.streamflix.adapters.AppAdapter
 import com.streamflixreborn.streamflix.extractors.Extractor
 import com.streamflixreborn.streamflix.models.Category
@@ -41,7 +40,6 @@ import javax.crypto.spec.SecretKeySpec
 
 object MkissaProvider : Provider {
 
-    private const val TAG = "MkissaProvider"
     private const val API_URL = "https://api.allanime.day/"
     private const val CLOCK_URL = "https://allanime.day"
     private const val SEARCH_HASH = "a24c500a1b765c68ae1d8dd85174931f661c71369c89b92b88b75a725afc471c"
@@ -55,7 +53,6 @@ object MkissaProvider : Provider {
     private const val HOME_TAG_LIMIT = 20
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private val translationTypes = listOf("sub", "dub", "raw")
-    private val browseTranslationTypes = listOf("sub", "dub")
 
     private val SHOW_FIELDS = """
         _id
@@ -272,6 +269,8 @@ object MkissaProvider : Provider {
                 name = name,
                 list = try {
                     block()
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
                 } catch (_: Exception) {
                     emptyList()
                 }
@@ -280,6 +279,8 @@ object MkissaProvider : Provider {
 
         val dynamicTags = try {
             homeTags()
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             fallbackHomeTags
         }
@@ -348,10 +349,7 @@ object MkissaProvider : Provider {
     override suspend fun getEpisodesBySeason(seasonId: String): List<Episode> {
         val parts = seasonId.split("|")
         val showId = parts.firstOrNull().orEmpty()
-        val translation = parts.getOrNull(1) ?: "sub"
-        val show = showDetails(showId)
-        val count = show.seasons.singleOrNull()?.episodes?.size ?: 0
-        return buildEpisodes(showId, count, translation)
+        return showDetails(showId).seasons.singleOrNull()?.episodes.orEmpty()
     }
 
     override suspend fun getGenre(id: String, page: Int): Genre {
@@ -372,9 +370,7 @@ object MkissaProvider : Provider {
         val episode = parts.getOrNull(1) ?: "1"
         val detail = showJson(showId)
         val number = episode.toIntOrNull() ?: return emptyList()
-        val editions = mkissaEditions(number, parts.getOrNull(2), translationTypes.associateWith {
-            detail.availableEpisodeCount(it, videoType is Video.Type.Movie)
-        })
+        val editions = mkissaEditions(number, parts.getOrNull(2), detail.episodeNumbers(videoType is Video.Type.Movie))
         return coroutineScope {
             val requests = editions.map { edition ->
                 async {
@@ -538,79 +534,39 @@ object MkissaProvider : Provider {
             .toList()
     }
 
+    private suspend fun browse(
+        search: Map<String, Any?>, limit: Int, page: Int, countryOrigin: String? = null
+    ): List<JSONObject> = mkissaPage<JSONObject>({ it.getString("_id") }) { edition ->
+        val variables = JSONObject()
+            .put("search", JSONObject(search))
+            .put("limit", limit)
+            .put("page", page)
+            .put("translationType", edition)
+            .put("allowAdult", false)
+        if (countryOrigin != null) variables.put("countryOrigin", countryOrigin)
+        val response = api(variables, SEARCH_HASH, SEARCH_QUERY)
+        val edges = response.optJSONObject("data")?.optJSONObject("shows")?.optJSONArray("edges")
+            ?: throw java.io.IOException("MKissa returned no shows connection")
+        edges.asSequence().filterIsInstance<JSONObject>()
+            .filter { it.stringOrNull("_id") != null && !it.isAdultContent() }.toList()
+    }
+
     private suspend fun searchShows(
-        search: Map<String, Any?>,
-        limit: Int,
-        page: Int,
-        countryOrigin: String? = null,
-        hash: String = SEARCH_HASH
+        search: Map<String, Any?>, limit: Int, page: Int, countryOrigin: String? = null
     ): List<TvShow> {
-        val shows = buildList {
-            for (translation in browseTranslationTypes) {
-                val variables = JSONObject()
-                    .put("search", JSONObject(search))
-                    .put("limit", limit)
-                    .put("page", page)
-                    .put("translationType", translation)
-                    .put("allowAdult", false)
-                if (countryOrigin != null) variables.put("countryOrigin", countryOrigin)
-                addAll(parseShows(api(variables, hash, SEARCH_QUERY)))
-            }
-        }
-        return shows
-            .distinctBy { it.id }
-            .take(limit)
+        val shows = browse(search, limit, page, countryOrigin).mapNotNull { it.toTvShow(detailed = false) }
+        return if (limit == HOME_ROW_LIMIT) shows.take(limit) else shows
     }
 
-    private suspend fun searchItems(
-        search: Map<String, Any?>,
-        limit: Int,
-        page: Int
-    ): List<AppAdapter.Item> {
-        val items = buildList {
-            for (translation in browseTranslationTypes) {
-                val variables = JSONObject()
-                    .put("search", JSONObject(search))
-                    .put("limit", limit)
-                    .put("page", page)
-                    .put("translationType", translation)
-                    .put("allowAdult", false)
-                addAll(parseSearchItems(api(variables, SEARCH_HASH, SEARCH_QUERY)))
-            }
+    private suspend fun searchItems(search: Map<String, Any?>, limit: Int, page: Int): List<AppAdapter.Item> =
+        browse(search, limit, page).mapNotNull { show ->
+            if (show.stringOrNull("type").equals("Movie", ignoreCase = true)) show.toMovieOrNull(forceMovie = true)
+            else show.toTvShow(detailed = false)
         }
-        return items
-            .distinctBy { item ->
-                when (item) {
-                    is Movie -> item.id
-                    is TvShow -> item.id
-                    else -> item.itemType
-                }
-            }
-            .take(limit)
-    }
 
-    private suspend fun searchMovies(page: Int, limit: Int = 26): List<Movie> {
-        val movies = buildList {
-            for (translation in browseTranslationTypes) {
-                val variables = JSONObject()
-                    .put("search", JSONObject(mapOf("sortBy" to "Popular", "types" to listOf("Movie"))))
-                    .put("limit", limit)
-                    .put("page", page)
-                    .put("translationType", translation)
-                    .put("allowAdult", false)
-                addAll(
-                    showEdges(api(variables, SEARCH_HASH, SEARCH_QUERY))
-                        .asSequence()
-                        .mapNotNull { it as? JSONObject }
-                        .mapNotNull { it.toMovieOrNull(forceMovie = true) }
-                        .toList()
-                )
-            }
-        }
-        return movies
-            .distinctBy { it.id }
-            .take(limit)
-    }
+    private suspend fun searchMovies(page: Int, limit: Int = 26): List<Movie> =
+        browse(mapOf("sortBy" to "Popular", "types" to listOf("Movie")), limit, page)
+            .mapNotNull { it.toMovieOrNull(forceMovie = true) }
 
     private suspend fun showDetails(id: String): TvShow {
         val show = showJson(id)
@@ -632,7 +588,7 @@ object MkissaProvider : Provider {
         val response = try {
             JSONObject(service.api(variables.toString(), extensions.toString()))
         } catch (error: HttpException) {
-            if (fallbackQuery == null) throw error
+            if (fallbackQuery == null || error.code() !in listOf(400, 404)) throw error
             null
         }
         if (response != null && !response.shouldRetryWithQueryBody()) return response
@@ -660,36 +616,6 @@ object MkissaProvider : Provider {
             .filterNot { it.isAdultContent() }
             .mapNotNull { it.toTvShow(detailed = false) }
             .toList()
-    }
-
-    private fun parseSearchItems(response: JSONObject): List<AppAdapter.Item> {
-        val items = showEdges(response)
-            .mapNotNull { it as? JSONObject }
-            .filterNot { it.isAdultContent() }
-            .mapNotNull { show ->
-                val title = show.displayTitleOrNull() ?: "?"
-                val type = show.stringOrNull("type") ?: "?"
-                val genres = (0 until (show.optJSONArray("genres")?.length() ?: 0))
-                    .map { show.optJSONArray("genres")!!.optString(it) }
-                    .joinToString(",")
-                val isAdult = show.opt("isAdult")
-                Log.d(TAG, "RAW show: _id=${show.stringOrNull("_id")}, title=$title, type=$type, genres=[$genres], isAdult=$isAdult")
-                if (show.stringOrNull("type").equals("Movie", ignoreCase = true)) {
-                    show.toMovieOrNull(forceMovie = true)
-                } else {
-                    show.toTvShow(detailed = false)
-                }
-            }
-            .toList()
-        Log.d(TAG, "parseSearchItems: ${items.size} items parsed from search")
-        items.forEach { item ->
-            when (item) {
-                is Movie -> Log.d(TAG, "  Movie: ${item.title} (genres: ${item.genres.map { it.name }})")
-                is TvShow -> Log.d(TAG, "  TvShow: ${item.title} (genres: ${item.genres.map { it.name }})")
-                else -> Log.d(TAG, "  Other: ${item.itemType}")
-            }
-        }
-        return items
     }
 
     private fun showEdges(response: JSONObject): Sequence<Any?> {
@@ -734,7 +660,9 @@ object MkissaProvider : Provider {
         val id = if (isMovie) "movie:$rawId" else rawId
         val title = displayTitleOrNull() ?: return null
         val overview = stringOrNull("description")?.let { Jsoup.parse(it).text() }
-        val availableEpisodes = availableEpisodeTranslation(isMovie = isMovie)
+        val availableEpisodes = episodeNumbers(isMovie)
+        val numbers = mkissaEpisodeList(availableEpisodes)
+        val preferred = numbers.firstOrNull()?.let { mkissaEditions(it, null, availableEpisodes).first() }
         val runtime = stringOrNull("episodeDuration")?.toLongOrNull()?.let { (it / 60000L).toInt() }
 
         return TvShow(
@@ -751,13 +679,16 @@ object MkissaProvider : Provider {
                 ?.map { Genre(id = it.lowercase().replace(" ", "_"), name = it) }
                 ?.toList()
                 ?: emptyList(),
-            seasons = if (availableEpisodes != null) {
+            seasons = if (preferred != null) {
                 listOf(
                     Season(
-                        id = "$rawId|${availableEpisodes.translation}",
+                        id = "$rawId|$preferred",
                         number = 1,
                         title = "Episodes",
-                        episodes = buildEpisodes(rawId, availableEpisodes.count, availableEpisodes.translation)
+                        episodes = numbers.map { number ->
+                            val edition = mkissaEditions(number, preferred, availableEpisodes).first()
+                            Episode(id = "$rawId|$number|$edition", number = number, title = "Episode $number")
+                        }
                     )
                 )
             } else {
@@ -766,22 +697,19 @@ object MkissaProvider : Provider {
         )
     }
 
-    private fun JSONObject.availableEpisodeTranslation(isMovie: Boolean): AvailableEpisodes? {
-        val editions = translationTypes.associateWith { availableEpisodeCount(it, isMovie) }
-        val preferred = mkissaEditions(1, null, editions).firstOrNull() ?: return null
-        return AvailableEpisodes(preferred, if (preferred == "raw") editions.getValue("raw")
-            else maxOf(editions.getValue("sub"), editions.getValue("dub")))
-    }
+    private fun JSONObject.episodeNumbers(isMovie: Boolean): Map<String, Set<Int>> =
+        translationTypes.associateWith { edition ->
+            val listed = optJSONObject("availableEpisodesDetail")?.optJSONArray(edition)
+            if (listed != null) {
+                listed.asSequence().mapNotNull { it.toString().toIntOrNull() }.filter { it > 0 }.toSet()
+            } else (1..availableEpisodeCount(edition, isMovie)).toSet()
+        }
 
     private fun JSONObject.availableEpisodeCount(translation: String, isMovie: Boolean): Int {
         val available = optJSONObject("availableEpisodes")
         if (available != null && available.has(translation) && !available.isNull(translation)) {
             return available.optInt(translation, 0).coerceAtLeast(0)
         }
-
-        optJSONObject("availableEpisodesDetail")
-            ?.optJSONArray(translation)
-            ?.let { return it.length().coerceAtLeast(0) }
 
         // A generic episode count does not establish a dub or raw release.
         if (translation != "sub" && optJSONObject("lastEpisodeInfo")?.has(translation) != true) return 0
@@ -840,17 +768,6 @@ object MkissaProvider : Provider {
             banner = banner,
             genres = genres
         )
-    }
-
-    private fun buildEpisodes(showId: String, count: Int, translation: String): List<Episode> {
-        if (count <= 0) return emptyList()
-        return (1..count).map { number ->
-            Episode(
-                id = listOf(showId, number.toString(), translation).joinToString("|"),
-                number = number,
-                title = "Episode $number"
-            )
-        }
     }
 
     private fun imageUrl(value: String?): String? {
@@ -1066,11 +983,6 @@ object MkissaProvider : Provider {
         val tagType: String? = null
     )
 
-    private data class AvailableEpisodes(
-        val translation: String,
-        val count: Int
-    )
-
     private val fallbackHomeTags = listOf(
         "Isekai",
         "Boys' Love",
@@ -1101,12 +1013,37 @@ object MkissaProvider : Provider {
     ).map { Genre(id = it.lowercase().replace(" ", "_"), name = it) }
 }
 
-// Existing episode IDs encode the original edition. Keep it first, but expose both translations.
-internal fun mkissaEditions(number: Int, preferred: String?, counts: Map<String, Int>): List<String> {
+// A page number belongs to each edition independently. Truncating the union loses titles.
+internal suspend fun <T> mkissaPage(key: (T) -> String, fetch: suspend (String) -> List<T>): List<T> {
+    var failure: Exception? = null
+    val pages = listOf("sub", "dub").map { edition ->
+        try {
+            fetch(edition)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            failure = error
+            emptyList()
+        }
+    }
+    val merged = buildList {
+        for (i in 0 until pages.maxOf { it.size }) {
+            for (page in pages) page.getOrNull(i)?.let { add(it) }
+        }
+    }.distinctBy(key)
+    if (merged.isEmpty()) failure?.let { throw it }
+    return merged
+}
+
+internal fun mkissaEpisodeList(available: Map<String, Set<Int>>): List<Int> =
+    (available["sub"].orEmpty() + available["dub"].orEmpty())
+        .ifEmpty { available["raw"].orEmpty() }.sorted()
+
+internal fun mkissaEditions(number: Int, preferred: String?, available: Map<String, Set<Int>>): List<String> {
     if (number <= 0) return emptyList()
-    val translated = listOf("sub", "dub").filter { counts.getOrDefault(it, 0) >= number }
+    val translated = listOf("sub", "dub").filter { number in available[it].orEmpty() }
     return translated.sortedBy { it != preferred }.ifEmpty {
-        if (counts.getOrDefault("raw", 0) >= number) listOf("raw") else emptyList()
+        if (number in available["raw"].orEmpty()) listOf("raw") else emptyList()
     }
 }
 
