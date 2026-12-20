@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.fragments.tv_shows
 
+import com.streamflixreborn.streamflix.utils.SeriesGroups
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -88,7 +89,7 @@ class TvShowsViewModel(database: AppDatabase) : ViewModel() {
 
             page = 1
 
-            _state.emit(State.SuccessLoading(tvShows, tvShows.isNotEmpty()))
+            _state.emit(State.SuccessLoading(SeriesGroups.cards(UserPreferences.currentProvider!!, tvShows).filterIsInstance<TvShow>(), tvShows.isNotEmpty()))
         } catch (e: Exception) {
             Log.e("TvShowsViewModel", "getTvShows: ", e)
             _state.emit(State.FailedLoading(e))
@@ -109,7 +110,7 @@ class TvShowsViewModel(database: AppDatabase) : ViewModel() {
 
                 _state.emit(
                     State.SuccessLoading(
-                        tvShows = currentState.tvShows + tvShows,
+                        tvShows = SeriesGroups.cards(UserPreferences.currentProvider!!, currentState.tvShows + tvShows).filterIsInstance<TvShow>(),
                         hasMore = tvShows.isNotEmpty(),
                     )
                 )

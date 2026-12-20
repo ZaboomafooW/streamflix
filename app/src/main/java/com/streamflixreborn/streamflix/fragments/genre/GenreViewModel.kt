@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.fragments.genre
 
+import com.streamflixreborn.streamflix.utils.SeriesGroups
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -114,7 +115,7 @@ class GenreViewModel(private val id: String, database: AppDatabase) : ViewModel(
 
             page = 1
 
-            _state.emit(State.SuccessLoading(genre, true))
+            _state.emit(State.SuccessLoading(genre.copy(shows = SeriesGroups.cards(UserPreferences.currentProvider!!, genre.shows).filterIsInstance<com.streamflixreborn.streamflix.models.Show>()), true))
         } catch (e: Exception) {
             Log.e("GenreViewModel", "getGenre: ", e)
             _state.emit(State.FailedLoading(e))
@@ -139,7 +140,7 @@ class GenreViewModel(private val id: String, database: AppDatabase) : ViewModel(
                             id = genre.id,
                             name = genre.name,
 
-                            shows = currentState.genre.shows + genre.shows,
+                            shows = SeriesGroups.cards(UserPreferences.currentProvider!!, currentState.genre.shows + genre.shows).filterIsInstance<com.streamflixreborn.streamflix.models.Show>(),
                         ),
                         hasMore = genre.shows.isNotEmpty(),
                     )

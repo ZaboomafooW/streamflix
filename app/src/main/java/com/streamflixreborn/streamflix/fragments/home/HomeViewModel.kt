@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.fragments.home
 
+import com.streamflixreborn.streamflix.utils.SeriesGroups
 import android.util.Log
 import com.streamflixreborn.streamflix.StreamFlixApp
 import androidx.lifecycle.ViewModel
@@ -311,7 +312,18 @@ class HomeViewModel(database: AppDatabase) : ViewModel() {
                         )
                     })
 
-                State.SuccessLoading(categories)
+                State.SuccessLoading(categories.map { row ->
+                    val cards = SeriesGroups.compact(currentProvider, row.list)
+                    val seen = mutableSetOf<String>()
+                    val visible = cards.filter { item ->
+                        item !is Episode || item.tvShow?.let { seen.add(SeriesGroups.root(currentProvider, it.id)) } != false
+                    }
+                    if (visible.size == row.list.size && visible.indices.all { visible[it] === row.list[it] }) row
+                    else row.copy(list = visible).also {
+                        it.selectedIndex = row.selectedIndex.coerceAtMost(visible.lastIndex.coerceAtLeast(0))
+                        it.itemSpacing = row.itemSpacing
+                    }
+                })
             }
 
             else -> state
@@ -352,7 +364,7 @@ class HomeViewModel(database: AppDatabase) : ViewModel() {
             async {
                 val tvShowId = episode.tvShow?.id ?: return@async episode
                 val resolvedTvShow = continueWatchingTvShowCache[tvShowId] ?: runCatching {
-                    provider.getTvShow(tvShowId)
+                    SeriesGroups.details(provider, tvShowId)
                 }.getOrNull()?.also { fetchedTvShow ->
                     continueWatchingTvShowCache[tvShowId] = fetchedTvShow
                 }
@@ -422,6 +434,7 @@ class HomeViewModel(database: AppDatabase) : ViewModel() {
 
         try {
             val categories = provider.getHome()
+            SeriesGroups.index(provider, categories.flatMap { it.list })
             HomeCacheStore.write(appContext, provider, categories)
             _state.emit(State.SuccessLoading(categories))
         } catch (e: Exception) {

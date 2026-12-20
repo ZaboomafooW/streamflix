@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.fragments.tv_show
 
+import com.streamflixreborn.streamflix.utils.SeriesGroups
 import com.streamflixreborn.streamflix.utils.ServerAvailability
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.format
@@ -65,6 +66,12 @@ class TvShowViewModel(
         )
     }
 
+    private val memberIds = SeriesGroups.ids(UserPreferences.currentProvider, id)
+    private val seriesEpisodes = if (memberIds.size == 1) database.episodeDao().getByTvShowIdAsFlow(id)
+        else combine(memberIds.map { database.episodeDao().getByTvShowIdAsFlow(it) }) { lists ->
+            lists.flatMap { it }.distinctBy { it.id }
+        }
+
     private fun episodeSeasonKey(episode: Episode): String? {
         return episode.id.substringBeforeLast("/", "")
             .takeIf { it.isNotBlank() }
@@ -75,7 +82,7 @@ class TvShowViewModel(
             .filter { episode ->
                 val episodeSeason = episode.season
                 val seasonKey = episodeSeasonKey(episode)
-                seasonKey == season.id ||
+                if (memberIds.size > 1) episodeSeason?.id == season.id else seasonKey == season.id ||
                     episodeSeason?.id == season.id ||
                     (
                         episodeSeason?.number != null &&
@@ -95,7 +102,7 @@ class TvShowViewModel(
         _state.transformLatest { state ->
             when (state) {
                 is State.SuccessLoading -> {
-                    val episodes = database.episodeDao().getByTvShowIdAsFlow(id).first()
+                    val episodes = seriesEpisodes.first()
                     state.tvShow.seasons.onEach { season ->
                         season.episodes = episodesForSeason(episodes, season)
                     }
@@ -144,7 +151,7 @@ class TvShowViewModel(
             emit(state)
         },
         database.tvShowDao().getByIdAsFlow(id),
-        database.episodeDao().getByTvShowIdAsFlow(id),
+        seriesEpisodes,
         _state.transformLatest { state ->
             when (state) {
                 is State.SuccessLoading -> {
@@ -290,7 +297,7 @@ class TvShowViewModel(
         _state.emit(State.Loading)
 
         try {
-            val tvShow = UserPreferences.currentProvider!!.getTvShow(id)
+            val tvShow = SeriesGroups.details(UserPreferences.currentProvider!!, id)
 
             if (!ArtworkRepair.isRemoteArtworkUrl(tvShow.poster) && ArtworkRepair.isRemoteArtworkUrl(fallbackPoster)) {
                 tvShow.poster = fallbackPoster

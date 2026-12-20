@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.fragments.search
 
+import com.streamflixreborn.streamflix.utils.SeriesGroups
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -121,7 +122,8 @@ class SearchViewModel(database: AppDatabase) : ViewModel() {
         _state.emit(State.Searching)
 
         try {
-            val results = ParentalControlUtils.filterItems(UserPreferences.currentProvider!!.search(query))
+            val provider = UserPreferences.currentProvider!!
+            val results = SeriesGroups.cards(provider, ParentalControlUtils.filterItems(provider.search(query)))
             this@SearchViewModel.query = query
             page = 1
             _state.emit(State.SuccessSearching(results, results.isNotEmpty()))
@@ -147,7 +149,7 @@ class SearchViewModel(database: AppDatabase) : ViewModel() {
                 page += 1
                 _state.emit(
                     State.SuccessSearching(
-                        results = currentState.results + newUniqueResults,
+                        results = SeriesGroups.cards(UserPreferences.currentProvider!!, currentState.results + newUniqueResults),
                         hasMore = newUniqueResults.isNotEmpty(),
                     )
                 )
@@ -199,7 +201,7 @@ class SearchViewModel(database: AppDatabase) : ViewModel() {
                         }
                         // =======================================
                     })
-                    mutableResults[index] = ProviderResult(provider, ProviderResult.State.Success(results))
+                    mutableResults[index] = ProviderResult(provider, ProviderResult.State.Success(SeriesGroups.cards(provider, results)))
                 } catch (e: Exception) {
                     Log.e("SearchViewModel", "searchGlobal for ${provider.name}: ", e)
                     mutableResults[index] = ProviderResult(provider, ProviderResult.State.Error(e))

@@ -70,7 +70,7 @@ object EpisodeManager {
         val provider = UserPreferences.currentProvider
         if (provider != null) {
             try {
-                val tvShow = provider.getTvShow(tvShowId)
+                val tvShow = SeriesGroups.details(provider, tvShowId)
                 val season = tvShow.takeIf { it.id == tvShowId }?.seasons?.singleOrNull { it.number == seasonNumber }
                 if (season != null) {
                     val fetchedEpisodes = provider.getEpisodesBySeason(season.id)
@@ -126,7 +126,7 @@ object EpisodeManager {
         var nextSeason = nextSeasonFrom(database.seasonDao().getByTvShowId(tvShowId))
 
         if (nextSeason == null) {
-            runCatching { provider.getTvShow(tvShowId) }
+            runCatching { SeriesGroups.details(provider, tvShowId) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrNull()
                 ?.takeIf { it.id == tvShowId }

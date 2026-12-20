@@ -458,7 +458,7 @@ object ServerAvailability {
                                     val candidates = withTimeoutOrNull(60_000L) {
                                         if (provider is TmdbProvider) {
                                             provider.discoverServers(id, videoType, { record(0, "discovery", it) }, ::missed) { send(provider to it) }
-                                        } else provider.getServers(id, videoType)
+                                        } else provider.getServers(id, SeriesGroups.native(provider, videoType))
                                     } ?: throw java.net.SocketTimeoutException("Source discovery timed out")
                                     timings?.invoke(Timing(request, 0, "enumeration", 0, (System.nanoTime() - enumStart) / 1000))
                                     send(provider to candidates)
