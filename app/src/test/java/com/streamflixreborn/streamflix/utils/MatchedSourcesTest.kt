@@ -16,7 +16,7 @@ class MatchedSourcesTest {
 
     @Test fun matchedProviderReceivesItsOwnEpisodeId() = runBlocking {
         val series = TvShow(id = "local", title = "Danny Go!", imdbId = "tt123",
-            seasons = listOf(Season(number = 1, episodes = listOf(Episode(id = "local-ep", number = 2)))))
+            seasons = listOf(Season(number = 1, episodes = listOf(Episode(id = "local-ep", number = 2, title = "Hello")))))
         val provider = Proxy.newProxyInstance(Provider::class.java.classLoader, arrayOf(Provider::class.java)) { _, method, args ->
             when (method.name) {
                 "search" -> listOf(series)
@@ -31,10 +31,11 @@ class MatchedSourcesTest {
                 else -> error(method.name)
             }
         } as Provider
-        val type = Video.Type.Episode("tmdb-episode", 2, null, null, null,
+        val type = Video.Type.Episode("tmdb-episode", 2, "Hello", null, null,
             Video.Type.Episode.TvShow("258124", "Danny Go!", null, null, "2019-08-21", "tt123"),
             Video.Type.Episode.Season(1, null))
         assertEquals("fixture", MatchedSources.lookup(provider, type).single().id)
+        assertTrue(MatchedSources.lookup(provider, type.copy(title = null)).isEmpty())
         assertTrue(MatchedSources.lookup(provider, type.copy(number = 3)).isEmpty())
         assertTrue(MatchedSources.lookup(provider, type.copy(season = type.season.copy(number = 2))).isEmpty())
         assertTrue(MatchedSources.lookup(provider, type.copy(tvShow = type.tvShow.copy(imdbId = "tt999"))).isEmpty())

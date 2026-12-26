@@ -16,6 +16,40 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutomaticIntegrationTest {
     private val movie = Video.Type.Movie("fixture", "Fixture", "", "", null)
+    @Test fun directRecoveryUsesSecondDescriptorWithoutPrevalidation() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val source = Source().apply { release.complete(Unit) }
+        val host = object : PlaybackHost {
+            override val directPlayback = true
+            override val provider = source
+            override val originalLanguage = "ja"
+            override val limits = Deadlines()
+            override fun event(name: String, server: Video.Server?) {}
+        }
+        val vm = PlayerViewModel(movie, movie.id, host)
+        try {
+            runBlocking {
+                withTimeout(5000) {
+                    vm.state.first { it is PlayerViewModel.State.SuccessLoadingServers }
+                    assertEquals(listOf("en", "ja"), vm.audioLanguages())
+                    vm.selectAutomatic(null)
+                    val first = vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
+                        as PlayerViewModel.State.SuccessLoadingVideo
+                    assertEquals("first", first.server.src)
+                    vm.reportPlaybackFailure(requireNotNull(vm.beginAttempt(first.server)), java.io.IOException())
+                    assertTrue(vm.recover(vm.state.first() as PlayerViewModel.State.FailedLoadingVideo))
+                    val second = vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
+                        as PlayerViewModel.State.SuccessLoadingVideo
+                    assertEquals("second", second.server.src)
+                    assertEquals(1, source.calls)
+                }
+            }
+        } finally {
+            vm.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class Source : Provider by (Proxy.newProxyInstance(Provider::class.java.classLoader,
         arrayOf(Provider::class.java)) { _, method, _ -> error(method.name) } as Provider), FixtureValidation {
         override val language = "en"

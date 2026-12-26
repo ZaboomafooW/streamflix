@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.fragments.player
 
+
 import com.streamflixreborn.streamflix.utils.selectionId
 
 import com.streamflixreborn.streamflix.providers.Provider
@@ -54,6 +55,7 @@ class PlayerViewModel internal constructor(
     val playPreviousOrNextEpisode: SharedFlow<Video.Type.Episode> = _playPreviousOrNextEpisode
     private val _availableServers = MutableStateFlow<List<Video.Server>>(emptyList())
     val availableServers = _availableServers.asStateFlow()
+    private var direct = false
     private var discovery: Job? = null
     private var automaticSelection: Job? = null
     private var preferenceWindow = AudioPreferenceWindow()
@@ -206,10 +208,10 @@ class PlayerViewModel internal constructor(
 
     private fun defaultAudioLanguages(): List<String> {
         val provider = discoveryProvider
-        if (host != null) return audioOrder(host.originalLanguage, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
+        if (host != null) return audioOrder(host.originalLanguage, host.directPlayback || com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
         val original = lastVideoType?.let { com.streamflixreborn.streamflix.utils.TMDb3.originalAudioLanguage(it) }
         return if (provider is com.streamflixreborn.streamflix.providers.TmdbProvider)
-            audioOrder(original, com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
+            audioOrder(original, kids = true)
         else listOfNotNull(provider?.language)
     }
 
@@ -219,7 +221,7 @@ class PlayerViewModel internal constructor(
     fun audioLanguages(): List<String> = defaultAudioLanguages()
 
     internal fun automaticEnglishSubtitleAudio(): String? {
-        if (!kidsTmdb() || UserPreferences.serverAutoSubtitlesDisabled) return null
+        if (host != null || !usesTmdbPolicy() || UserPreferences.serverAutoSubtitlesDisabled) return null
         val prefs = com.streamflixreborn.streamflix.utils.SeriesTrackPreferences
         val series = (lastVideoType as? Video.Type.Episode)?.tvShow?.id
         val key = prefs.key(discoveryProvider?.name, series)
@@ -256,6 +258,11 @@ class PlayerViewModel internal constructor(
     /** A single coverage retry and a single expiry retry per decision. Neither restarts grace. */
     private fun refreshIfNeeded(result: ServerAvailability.Result, options: List<Video.Server>): Boolean {
         if (!result.finished || transitioning) return false
+        if (direct) {
+            if (options.isNotEmpty()) return false
+            getServers(lastVideoType ?: return false, lastId ?: return false, refresh = true, retainFailures = true)
+            return true
+        }
         val coverage = kidsTmdb() && result.fallbackSkipped && !result.coverageRefreshUsed &&
             !coverageRefreshRequested && options.none { it.meetsPreferredAudio(savedAudioIntent()) } &&
             (options.isEmpty() || preferenceWindow.remaining(nowMs()) > 0)
@@ -299,6 +306,32 @@ class PlayerViewModel internal constructor(
         }
         val exclusions = failedServers
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            // November's player asks for descriptors first and resolves only the
+            // selected source. Keep progressive discovery available for recovery.
+            direct = false
+            if ((host?.directPlayback ?: true) && !refresh) {
+                val sources = DirectSources()
+                val snapshot = MutableStateFlow(ServerAvailability.Result())
+                discoverDirect(provider, id, videoType).collect { batch ->
+                    val servers = sources.append(batch)
+                    if (servers.isNotEmpty()) requests.runIfCurrent(session) {
+                        if (transitioning) return@runIfCurrent
+                        val initial = !direct
+                        direct = true
+                        discoverySnapshot = snapshot
+                        snapshot.value = ServerAvailability.Result(servers)
+                        _availableServers.value = servers.filter(::eligible)
+                        if (initial) {
+                            sourceProgress.value = ""
+                            _state.value = State.SuccessLoadingServers(servers)
+                        }
+                    }
+                }
+                if (direct) {
+                    snapshot.value = snapshot.value.copy(finished = true)
+                    return@launch
+                }
+            }
             var started = false
             ServerAvailability.playback(provider, id, videoType, refresh, savedAudioIntent(),
                 eligible = { it.selectionId !in exclusions },
@@ -354,6 +387,7 @@ class PlayerViewModel internal constructor(
         usesTmdbPolicy()
 
     private fun automaticChoice(options: List<Video.Server>, hint: String?): Video.Server? {
+        if (direct) return directChoice(options, hint)
         val tmdb = usesTmdbPolicy()
         return bestAutomaticCandidate(options, if (tmdb) defaultAudioLanguages() else emptyList(),
             kidsTmdb(), tmdb, savedAudioIntent(), hint, ::eligible)

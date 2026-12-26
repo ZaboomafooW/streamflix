@@ -100,8 +100,8 @@ internal object MatchedSources {
                     .uniqueMatch()?.takeIf { it.numberIsExplicit } ?: return emptyList()
                 val nativeTitle = normalized(episode.title.orEmpty())
                 val canonicalTitle = normalized(type.title.orEmpty())
-                if (nativeTitle.isNotEmpty() && canonicalTitle.isNotEmpty() && nativeTitle != canonicalTitle &&
-                    !nativeTitle.matches(Regex("episode0*${type.number}"))) return emptyList()
+                if (nativeTitle.isEmpty() || nativeTitle != canonicalTitle ||
+                    nativeTitle.matches(Regex("(episode|ep|e)?0*${type.number}"))) return emptyList()
                 type.copy(id = episode.id, tvShow = target.copy(id = show.id))
             }
         }

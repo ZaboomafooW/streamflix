@@ -40,7 +40,7 @@ class PlaybackTest : Instrumentation() {
             val defaults = listOf("webview", "mp4", "episode", "dash", "missing", "audio", "startup", "error", "stall",
                     "pause", "repeat", "short", "back", "discover", "exhaust")
             for (mode in selectedModes ?: defaults) {
-                require(mode in defaults || mode in listOf("dualMP4", "dualHLS", "dualDASH", "preferences"))
+                require(mode in defaults || mode in listOf("directMovie", "directEpisode", "dualMP4", "dualHLS", "dualDASH", "preferences"))
                 val value = if (mode == "preferences") {
                     preferenceRoundTrip()
                     "passed"
@@ -90,18 +90,24 @@ class PlaybackTest : Instrumentation() {
     }
 
     private fun play(mode: String) = FixtureServer(context.assets).use { http ->
+        FixtureServer(context.assets).use { secondary -> playWithServers(mode, http, secondary) }
+    }
+
+    private fun playWithServers(mode: String, http: FixtureServer, secondary: FixtureServer): String {
+        val direct = mode == "directMovie" || mode == "directEpisode"
         val id = "fixture-$mode"
-        val title = if (mode == "episode") Video.Type.Episode(id, 1, "Episode", null, null,
+        val title = if (mode == "episode" || mode == "directEpisode") Video.Type.Episode(id, 1, "Episode", null, null,
             Video.Type.Episode.TvShow("series", "Series", null, null, null, null),
             Video.Type.Episode.Season(1, "One")) else Video.Type.Movie(id, "Fixture", "", "", null)
-        val recovery = mode in listOf("startup", "error", "stall", "audio")
+        val recovery = direct || mode in listOf("startup", "error", "stall", "audio")
         val route = when (mode) {
+            "directMovie", "directEpisode" -> "error"
             "back" -> "startup"
             "exhaust" -> "error"
             else -> mode
         }
         val file = when (mode) {
-            "dualMP4" -> "dual.mp4"
+            "directMovie", "directEpisode", "dualMP4" -> "dual.mp4"
             "dualHLS" -> "dual.m3u8"
             "dualDASH" -> "dual.mpd"
             "audio" -> "audio.mp4"
@@ -120,12 +126,13 @@ class PlaybackTest : Instrumentation() {
                 if (mode == "discover") awaitCancellation()
                 return buildList {
                     add(Video.Server("duplicate", "Fixture", "$route/$file"))
-                    if (recovery || mode == "repeat") add(Video.Server("duplicate", "Fixture", "backup/long.mp4"))
+                    if (recovery || mode == "repeat") add(Video.Server("duplicate", "Fixture", if (direct) "backup/dual.mp4" else "backup/long.mp4"))
                 }
             }
             override suspend fun getVideo(server: Video.Server): Video {
                 if (server.src.startsWith("backup")) attached.await()
-                return Video("${http.root}/${server.src}")
+                val endpoint = if (direct && server.src.startsWith("backup")) secondary else http
+                return Video("${endpoint.root}/${server.src}")
             }
         }
         var listeners = 0
@@ -133,6 +140,7 @@ class PlaybackTest : Instrumentation() {
         var peakListeners = 0
         var peakPlayers = 0
         PlaybackFixtureActivity.fixture = object : PlaybackHost {
+            override val directPlayback = direct
             override val provider = source
             override val originalLanguage = if (mode.startsWith("dual")) "it" else "ja"
             override val limits = Deadlines(6000, 3500)
@@ -180,7 +188,7 @@ class PlaybackTest : Instrumentation() {
             runBlocking { withTimeout(10000) { enumerated.await() } }
             if (mode != "missing") runOnMainSync {
                 check(model().discoveryProvider === source)
-                val original = if (mode.startsWith("dual")) "it" else "ja"
+                val original = if (direct) "en" else if (mode.startsWith("dual")) "it" else "ja"
                 check(model().audioLanguages().first() == if (BuildConfig.FLAVOR == "kidflix") "en" else original)
             }
             when (mode) {
@@ -233,6 +241,22 @@ class PlaybackTest : Instrumentation() {
                     waitEvent("confirmed")
                     check(count("PROGRESS") == 0 && count("prepare") == 1)
                 }
+                "directMovie", "directEpisode" -> {
+                    waitEvent("error")
+                    waitEvent("frame")
+                    waitEvent("confirmed")
+                    check(http.calls.get() > 0 && secondary.calls.get() > 0)
+                    check(count("dispatch") == 2 && count("prepare") == 2)
+                    runOnMainSync {
+                        val audio = player().currentTracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+                        check(audio.any { group ->
+                            (0 until group.length).any { track ->
+                                group.isTrackSelected(track) &&
+                                    com.streamflixreborn.streamflix.utils.languageCode(group.getTrackFormat(track).language.orEmpty()) == "en"
+                            }
+                        })
+                    }
+                }
                 "audio", "startup", "error", "stall" -> {
                     val failure = when (mode) {
                         "audio", "startup" -> "FIRST_FRAME"
@@ -277,7 +301,7 @@ class PlaybackTest : Instrumentation() {
             ServerAvailability.invalidate()
         }
         check(players == 0 && listeners == 0 && peakPlayers == 1 && peakListeners <= 1)
-        "requests=${http.calls.get()} players=$peakPlayers listeners=$peakListeners " +
+        return "requests=${http.calls.get()} players=$peakPlayers listeners=$peakListeners " +
             events.joinToString { (event, time) -> "$event=${time - start}ms" }
     }
 

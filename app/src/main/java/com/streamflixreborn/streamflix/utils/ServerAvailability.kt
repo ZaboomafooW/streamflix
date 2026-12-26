@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.utils
 
+
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emitAll
@@ -18,7 +19,6 @@ import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
 import androidx.media3.exoplayer.source.preload.PreloadException
 import androidx.media3.exoplayer.source.preload.PreloadManagerListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.StreamFlixApp
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.providers.CineHaxProvider
@@ -78,7 +78,8 @@ object ServerAvailability {
         val idle get() = players == 0 && result.subscriptionCount.value == 0
     }
 
-    internal data class Budget(val totalMs: Long = 90_000, val speculativeMs: Long = 12_000, val handoffMs: Long = 2_000)
+    internal data class Budget(val totalMs: Long = 90_000, val speculativeMs: Long = 12_000, val handoffMs: Long = 2_000,
+                               val now: () -> Long = ::monotonicMs)
     @Volatile internal var budget = Budget()
     internal data class Timing(val request: Long, val candidate: Int, val stage: String, val queuedUs: Long, val executionUs: Long)
     @Volatile internal var timings: ((Timing) -> Unit)? = null
@@ -274,7 +275,7 @@ object ServerAvailability {
         }
         fun record(index: Int, stage: String, cause: Throwable) {
             val failure = classify(request, index, stage, cause)
-            if (BuildConfig.FLAVOR == "kidflix" && failure.status != null) {
+            if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" && failure.status != null) {
                 val url = (cause as? retrofit2.HttpException)?.response()?.raw()?.request?.url
                 val step = when (url?.host) {
                     "primesrc.me" -> if (url.encodedPath == "/api/v1/l") "PrimeSrc link" else "PrimeSrc discovery"
@@ -286,6 +287,7 @@ object ServerAvailability {
             if (provider !is FixtureValidation && Log.isLoggable(TAG, Log.WARN)) Log.w(TAG, failure.toString())
             result.update { if (it.finished) it else it.copy(failures = (it.failures + failure).takeLast(8)) }
         }
+        val limits = budget
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             discoverySlots.measure(request, 0, "session") {
                 try {
@@ -320,78 +322,88 @@ object ServerAvailability {
                             }
                             if (server.name == "2Embed") Log.i(TAG, "2Embed request=$request candidate=$index")
                             launch {
-                                val video = slots.measure(request, index, "resolution") {
-                                    try {
-                                        withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                            if (provider is TmdbProvider && owner === RidomoviesProvider) {
-                                                RidomoviesProvider.getKidflixVideo(server)
-                                            } else owner.getVideo(server)
-                                        }.also {
-                                            if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
-                                        }
-                                    } catch (cancel: CancellationException) {
-                                        throw cancel
-                                    } catch (error: Exception) {
-                                        record(index, "extraction", error)
-                                        null
-                                    }
-                                } ?: run { missed(label); return@launch }
-
+                                // The shared validation queue can outlive a temporary URL.
+                                // Refresh once within the existing discovery deadline. Never
+                                // extend the lifetime of an already resolved representation.
                                 var accepted = false
-                                val resolvedAt = monotonicMs()
-                                for ((variant, media) in video.representations().withIndex()) {
-                                    val token = identity(descriptor, media.presentationIdentity())
-                                    // Keep the already-published fresh object; don't replace it with an
-                                    // equal descriptor merely because another discovery resolved it again.
-                                    if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
-                                    val candidate = PlaybackCandidate(
-                                        index, variant, token, affinity, request,
-                                        primary = BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
-                                            (owner === RidomoviesProvider || owner === CineHaxProvider),
-                                    )
-                                    candidate.resolved(resolvedAt)
-                                    if (media.source.isBlank()) {
-                                        record(index, "extraction", IllegalArgumentException())
-                                        continue
-                                    }
-                                    val prepared = try {
-                                        bufferSlot.measure(request, index, "validation") {
-                                            if (owner is FixtureValidation) owner.validate(media).also {
-                                                if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
+                                for (attempt in 0..1) {
+                                    var expired = false
+                                    val video = slots.measure(request, index, "resolution") {
+                                        try {
+                                            withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
+                                                if (provider is TmdbProvider && owner === RidomoviesProvider) {
+                                                    RidomoviesProvider.getKidflixVideo(server)
+                                                } else owner.getVideo(server)
+                                            }.also {
+                                                if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
                                             }
-                                            else playable(media, candidate) { record(index, "validation", it) }
+                                        } catch (cancel: CancellationException) {
+                                            throw cancel
+                                        } catch (error: Exception) {
+                                            record(index, "extraction", error)
+                                            null
                                         }
-                                    } catch (cancel: CancellationException) {
-                                        throw cancel
-                                    } catch (error: Exception) {
-                                        record(index, "validation", error)
-                                        false
+                                    } ?: run { missed(label); return@launch }
+
+                                    val resolvedAt = limits.now()
+                                    for ((variant, media) in video.representations().withIndex()) {
+                                        val token = identity(descriptor, media.presentationIdentity())
+                                        // Keep the already-published fresh object; don't replace it with an
+                                        // equal descriptor merely because another discovery resolved it again.
+                                        if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
+                                        val candidate = PlaybackCandidate(
+                                            index, variant, token, affinity, request,
+                                            primary = com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
+                                                (owner === RidomoviesProvider || owner === CineHaxProvider),
+                                        )
+                                        candidate.resolved(resolvedAt)
+                                        if (media.source.isBlank()) {
+                                            record(index, "extraction", IllegalArgumentException())
+                                            continue
+                                        }
+                                        val prepared = try {
+                                            bufferSlot.measure(request, index, "validation") {
+                                                if (owner is FixtureValidation) owner.validate(media).also {
+                                                    if (!it) record(index, "validation", java.io.IOException("Fixture rejected"))
+                                                }
+                                                else playable(media, candidate) { record(index, "validation", it) }
+                                            }
+                                        } catch (cancel: CancellationException) {
+                                            throw cancel
+                                        } catch (error: Exception) {
+                                            record(index, "validation", error)
+                                            false
+                                        }
+                                        if (!prepared) {
+                                            candidate.record(Outcome.FAILED)
+                                            continue
+                                        }
+                                        candidate.record(Outcome.PREPARED)
+                                        if (!candidate.reusable(limits.now())) {
+                                            expired = true
+                                            continue
+                                        }
+                                        accepted = true
+                                        val checked = server.copy(name = label, preparedSelectionId = token).also {
+                                            it.video = media
+                                            it.resolver = server.resolver
+                                            it.candidate = candidate
+                                        }
+                                        result.update { state ->
+                                            if (state.finished || state.servers.any { it.selectionId == token && it.fresh() }) state
+                                            else state.copy(
+                                                servers = (state.servers.filterNot { it.selectionId == checked.selectionId } + checked)
+                                                    .sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder),
+                                                publication = state.publication + 1)
+                                        }
                                     }
-                                    if (!prepared) {
-                                        candidate.record(Outcome.FAILED)
-                                        continue
-                                    }
-                                    candidate.record(Outcome.PREPARED)
-                                    if (!candidate.reusable(monotonicMs())) continue
-                                    accepted = true
-                                    val checked = server.copy(name = label, preparedSelectionId = token).also {
-                                        it.video = media
-                                        it.resolver = server.resolver
-                                        it.candidate = candidate
-                                    }
-                                    result.update { state ->
-                                        if (state.finished || state.servers.any { it.selectionId == token && it.fresh() }) state
-                                        else state.copy(
-                                            servers = (state.servers.filterNot { it.selectionId == checked.selectionId } + checked)
-                                                .sortedWith(if (com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") selectionOrder else sourceOrder),
-                                            publication = state.publication + 1)
-                                    }
+                                    if (accepted || !expired) break
                                 }
                                 if (!accepted) missed(label)
                             }
                         }
                     }
-                    val cineHaxEarly = BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
+                    val cineHaxEarly = com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
                         provider.language.substringBefore('-').equals("en", true)
                     val earlySources = if (cineHaxEarly) setOf<Provider>(CineHaxProvider) else emptySet()
                     coroutineScope {
@@ -497,7 +509,6 @@ object ServerAvailability {
         }
         val session = Session(key, result, job, demand)
         active[key] = session
-        val limits = budget
         // A separate timer publishes the terminal result even when a provider blocks cancellation.
         val deadline = scope.launch {
             delay(limits.totalMs)

@@ -9,3 +9,40 @@ The read-only reference contributes focus restoration, an artwork-first hero, re
 The inventory contains 63 registered provider classes, 68 catalog registrations, 87 provider files and 91 extractor files including helper files. See providers/register.tsv for per-integration evidence. Counts are structural, not live playback results. Start with TMDb metadata, the existing provider interface and controlled sources. No provider-wide rewrite or cloud schema changes before physical proof.
 
 42 main source files referenced currentProvider at baseline. Keep legacy databases accessible until a verified mapping exists. Do not migrate user data or change sync writes during playback proof. No physical startup or recovery timings are available on this machine.
+
+## Candidate and verification
+
+The catalog helper brings the provider directory to 88 files. Run
+`python3 docs/providers/check_register.py` and
+`bash gradlew :app:testStreamflixDebugUnitTest :app:compileStreamflixDebugAndroidTestKotlin`.
+The JVM tests cover descriptor identity, late publication, expiration, recovery and matching.
+Compilation of the instrumentation runner alone provides no playback evidence.
+
+Use the exact candidate commit in the private builder once. Configure its existing
+local.properties with APP_LAYOUT=tv and a valid TMDB_API_KEY. Preserve the existing
+Debug signing identity. Run `sh docs/providers/dual_audio_fixtures.sh` then
+`bash gradlew :app:assembleStreamflixDebug :app:assembleStreamflixDebugAndroidTest`.
+Verify the Debug APK with `apksigner verify --print-certs` and compare the signer
+SHA-256 with the installed Debug baseline before upgrading. Stop on mismatch.
+Record the commit, APK SHA-256, public certificate digest and device OS.
+Install the matching test package and run
+
+    adb shell am instrument -w -e modes directMovie,directEpisode com.streamflixreborn.streamflix.debug.test/com.streamflixreborn.streamflix.kids.PlaybackTest
+
+Both loopback cases should recover from an HTTP error, render frames, advance
+position and select English. These fixtures do not prove live provider coverage.
+
+## Physical TV acceptance (pending)
+
+1. On the same TV, time cold launch, Play to first frame and recovery on the known-good build. Repeat on the candidate with the same network and titles. Record seconds and failures separately.
+2. Launch directly into StreamFlix Home. Expect no provider prompt. Navigate the hero, shelves, Movies, TV Shows and Search with the remote. Focus stays visible and Back restores the prior item.
+3. Check More Info, Watchlist and Play. Verify the exact movie and series, season, episode and title against two authorized sources each. A conflicting episode must never play automatically.
+4. Play each case without selecting a provider. Check fullscreen video, audible preferred audio, subtitles, seek, pause and resume. Confirm the player surface survives background and foreground transitions.
+5. Delay one source, expire a URL and interrupt playback separately. Check that a working source starts without waiting for the slow one, stale media refreshes and compatible fallback resumes the same title near the prior position.
+6. Open manual source and track dialogs. Check focus, dismiss overlays with Back, then leave playback. Expect no lingering sound or duplicate player.
+
+## Mobile acceptance (pending)
+
+On a mobile installation check touch navigation, search, title selection, player controls,
+rotation, background resume and Back independently. Record the device and Android version.
+Keep provider expansion and library migration gated on physical TV proof.

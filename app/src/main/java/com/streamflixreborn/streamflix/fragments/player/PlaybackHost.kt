@@ -5,6 +5,7 @@ import com.streamflixreborn.streamflix.models.Video
 
 /** Optional in-process dependency supplied by the non-exported debug activity only. */
 internal interface PlaybackHost {
+    val directPlayback: Boolean get() = false
     val provider: Provider
     val originalLanguage: String? get() = null
     fun nowMs(): Long = com.streamflixreborn.streamflix.utils.monotonicMs()

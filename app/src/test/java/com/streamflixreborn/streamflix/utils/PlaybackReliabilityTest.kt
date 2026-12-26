@@ -51,6 +51,27 @@ class PlaybackReliabilityTest {
         ServerAvailability.timings = null
     }
 
+    @Test fun queuedExpiryResolvesFreshMediaOnce() = runBlocking {
+        var now = monotonicMs() - 62_500
+        ServerAvailability.budget = ServerAvailability.Budget(now = { now })
+        provider.enumerate = { listOf(Video.Server("id", "fixture")) }
+        provider.resolve = { Video("media-${provider.resolutions.get()}") }
+        provider.checkMedia = { now = monotonicMs(); true }
+        val published = open().done().servers.single()
+        assertEquals("media-2", published.video?.source)
+        assertEquals(2, provider.validations.get())
+    }
+
+    @Test fun repeatedExpiryStopsAfterOneRefresh() = runBlocking {
+        var now = monotonicMs()
+        ServerAvailability.budget = ServerAvailability.Budget(now = { now })
+        provider.enumerate = { listOf(Video.Server("id", "fixture")) }
+        provider.checkMedia = { now += 62_500; true }
+        provider.resolve = { Video("media") }
+        assertTrue(open().done().servers.isEmpty())
+        assertEquals(2, provider.resolutions.get())
+    }
+
     @Test fun t03t21PreparationFailureEnds() = runBlocking {
         provider.checkMedia = { false }
         val result = open().done()
