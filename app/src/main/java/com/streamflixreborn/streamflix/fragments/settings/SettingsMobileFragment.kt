@@ -224,6 +224,10 @@ class SettingsMobileFragment : PreferenceFragmentCompat() {
 
     private fun renderCurrentScreen() {
         setPreferencesFromResource(R.xml.settings_mobile, currentScreenState.rootKey)
+        findPreference<Preference>("advanced_catalogs")?.setOnPreferenceClickListener {
+            androidx.navigation.fragment.NavHostFragment.findNavController(this).navigate(R.id.providers)
+            true
+        }
         if (::backupRestoreManager.isInitialized) {
             displaySettings()
         }

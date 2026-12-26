@@ -594,4 +594,13 @@
     <string name="settings_force_extra_buffer_summary">Enable extra buffering for all servers by default</string>
     <string name="playback_sources_exhausted">Playback failed on all available sources. Select the title to try again.</string>
     <string name="playback_loading_video">Loading video…</string>
+    <string name="advanced_catalogs">Advanced provider catalogs</string>
+    <string name="advanced_catalogs_summary">Access original provider libraries or choose TMDb to return to unified browsing.</string>
+    <string name="catalog_setup">Enter a TMDb API key in Settings to browse StreamFlix.</string>
+    <string name="unified_details">More info</string>
+    <string name="unified_watchlist">My Watchlist</string>
+    <string name="hero_saved">✓ Watchlist</string>
+    <string name="hero_save">+ Watchlist</string>
+    <string name="hero_resume">Resume</string>
+    <string name="hero_play">Play</string>
 </resources>

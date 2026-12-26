@@ -281,24 +281,10 @@ class HomeViewModel(database: AppDatabase) : ViewModel() {
                     ),
 
                     Category(
-                        name = Category.RECENTLY_WATCHED,
-                        list = history.recentlyWatched,
-                    ),
-
-                    // FAVORITES
-                    Category(
-                        name = Category.FAVORITE_MOVIES,
-                        list = history.favoritesMovies.sortedByDescending {
+                        name = StreamFlixApp.instance.getString(com.streamflixreborn.streamflix.R.string.unified_watchlist),
+                        list = (history.favoritesMovies + history.favoriteTvShows).sortedByDescending {
                             when (it) {
                                 is Movie -> it.favoritedAtMillis ?: 0L
-                                else -> 0L
-                            }
-                        },
-                    ),
-                    Category(
-                        name = Category.FAVORITE_TV_SHOWS,
-                        list = history.favoriteTvShows.sortedByDescending {
-                            when (it) {
                                 is TvShow -> it.favoritedAtMillis ?: 0L
                                 else -> 0L
                             }
@@ -310,7 +296,7 @@ class HomeViewModel(database: AppDatabase) : ViewModel() {
                         category.copy(
                             list = category.list.map(::mergeItem)
                         )
-                    })
+                    } + Category(Category.RECENTLY_WATCHED, history.recentlyWatched))
 
                 State.SuccessLoading(categories.map { row ->
                     val cards = SeriesGroups.compact(currentProvider, row.list)

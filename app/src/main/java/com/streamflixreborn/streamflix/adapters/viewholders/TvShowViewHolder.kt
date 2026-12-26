@@ -823,6 +823,16 @@ class TvShowViewHolder(
             }
             text = if (isIptvProvider()) context.getString(R.string.movie_watch_now) else context.getString(R.string.tv_show_watch_season_episode, episodeSeason?.number ?: 1, episodeToWatch?.number ?: 1)
         }
+        binding.btnTvShowWatchNow.post {
+            val button = binding.btnTvShowWatchNow
+            if (!button.isAttachedToWindow) return@post
+            val entry = button.findNavController().currentBackStackEntry ?: return@post
+            if (entry.arguments?.getBoolean("playFeatured") == true &&
+                entry.savedStateHandle.get<Boolean>("featuredConsumed") != true) {
+                entry.savedStateHandle["featuredConsumed"] = true
+                if (button.isShown && button.isEnabled) button.performClick()
+            }
+        }
 
         binding.pbTvShowProgressEpisode.apply {
             val watchHistory = episodeToWatch?.watchHistory

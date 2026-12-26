@@ -88,12 +88,6 @@ class MainTvActivity : FragmentActivity() {
             return
         }
 
-        if (savedInstanceState == null) {
-            UserPreferences.currentProvider?.let {
-                navController.navigate(R.id.home)
-            }
-        }
-
         binding.navMain.setupWithNavController(navController)
         binding.navMain.menuView.forEach { child, item ->
             if (item.itemId == R.id.search) {
@@ -120,12 +114,9 @@ class MainTvActivity : FragmentActivity() {
             binding.navMain.headerView?.apply {
                 val header = ContentHeaderMenuMainTvBinding.bind(this)
 
-                Glide.with(context)
-                    .load(UserPreferences.currentProvider?.logo?.takeIf { it.isNotEmpty() } ?: R.drawable.ic_provider_default_logo)
-                    .error(R.drawable.ic_provider_default_logo)
-                    .into(header.ivNavigationHeaderIcon)
-                header.tvNavigationHeaderTitle.text = UserPreferences.currentProvider?.name
-                header.tvNavigationHeaderSubtitle.text = getString(R.string.main_menu_change_provider)
+                header.ivNavigationHeaderIcon.setImageResource(R.mipmap.ic_launcher)
+                header.tvNavigationHeaderTitle.text = getString(R.string.app_name)
+                header.tvNavigationHeaderSubtitle.text = getString(R.string.main_menu_home)
                 val palette = ThemeManager.palette(UserPreferences.selectedTheme)
                 header.tvNavigationHeaderTitle.setTextColor(palette.tvHeaderPrimary)
                 header.tvNavigationHeaderSubtitle.setTextColor(palette.tvHeaderSecondary)
@@ -141,8 +132,7 @@ class MainTvActivity : FragmentActivity() {
                 }
 
                 setOnClickListener {
-                    // Navigazione manuale per evitare dipendenza da Safe Args Directions non generate
-                    navController.navigate(R.id.providers)
+                    navigateToProviderHome(navController)
                 }
             }
 

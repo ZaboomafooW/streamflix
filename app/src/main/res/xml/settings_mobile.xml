@@ -577,4 +577,9 @@
             app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
+    <Preference
+        android:key="advanced_catalogs"
+        android:title="@string/advanced_catalogs"
+        android:summary="@string/advanced_catalogs_summary"
+        android:widgetLayout="@layout/preference_widget_chevron" />
 </androidx.preference.PreferenceScreen>

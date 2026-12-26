@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 // DEFINICIONES DE ESTADO Y RESULTADOS (Fuera de la clase para mejor acceso)
 sealed class State {
@@ -118,17 +119,26 @@ class SearchViewModel(database: AppDatabase) : ViewModel() {
         }
     }
 
-    fun search(query: String) = viewModelScope.launch(Dispatchers.IO) {
+    private var activeSearch: kotlinx.coroutines.Job? = null
+
+    fun search(query: String): kotlinx.coroutines.Job {
+        activeSearch?.cancel()
+        return launchSearch(query.trim()).also { activeSearch = it }
+    }
+
+    private fun launchSearch(query: String) = viewModelScope.launch(Dispatchers.IO) {
+        if (query.isNotBlank()) kotlinx.coroutines.delay(250)
         _state.emit(State.Searching)
 
         try {
             val provider = UserPreferences.currentProvider!!
             val results = SeriesGroups.cards(provider, ParentalControlUtils.filterItems(provider.search(query)))
+            kotlin.coroutines.coroutineContext.ensureActive()
             this@SearchViewModel.query = query
             page = 1
             _state.emit(State.SuccessSearching(results, results.isNotEmpty()))
         } catch (e: Exception) {
-            Log.e("SearchViewModel", "search: ", e)
+            if (e is kotlinx.coroutines.CancellationException) throw e
             _state.emit(State.FailedSearching(e))
         }
     }

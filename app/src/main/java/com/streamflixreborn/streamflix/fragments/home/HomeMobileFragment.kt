@@ -86,7 +86,7 @@ class HomeMobileFragment : Fragment() {
                         }
                         Toast.makeText(
                             requireContext(),
-                            state.error.message ?: "",
+                            if (state.error is com.streamflixreborn.streamflix.utils.MissingApiConfiguration) getString(R.string.catalog_setup) else state.error.message.orEmpty(),
                             Toast.LENGTH_SHORT
                         ).show()
                         binding.isLoading.apply {
@@ -127,18 +127,11 @@ class HomeMobileFragment : Fragment() {
         }
 
         binding.ivProviderLogo.apply {
-            Glide.with(context)
-                .load(UserPreferences.currentProvider?.logo?.takeIf { it.isNotEmpty() }
-                    ?: R.drawable.ic_provider_default_logo)
-                .error(R.drawable.ic_provider_default_logo)
-                .fitCenter()
-                .into(this)
-
-            setOnClickListener {
-                findNavController().navigate(R.id.providers)
-            }
+            setImageResource(R.mipmap.ic_launcher)
+            contentDescription = getString(R.string.app_name)
+            isClickable = false
         }
-        
+
         // Ensure background image is hidden on mobile to show theme color
         binding.ivHomeBackground.visibility = View.GONE
     }

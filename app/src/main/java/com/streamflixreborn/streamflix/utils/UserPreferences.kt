@@ -64,7 +64,13 @@ object UserPreferences {
 
     var currentProvider: Provider?
         get() {
+            // Existing native catalogs remain available through advanced settings.
+            // Keep the last selection intact during upgrade until the library migrates.
             val providerName = Key.CURRENT_PROVIDER.getString()
+            if (providerName.isNullOrBlank() ||
+                (!providerName.startsWith("TMDb (") && !prefs.getBoolean("legacy_catalog", false))) {
+                return TmdbProvider("en")
+            }
             if (providerName?.startsWith("TMDb (") == true && providerName.endsWith(")")) {
                 val lang = providerName.substringAfter("TMDb (").substringBefore(")")
                 return TmdbProvider(lang)
@@ -77,6 +83,7 @@ object UserPreferences {
             AppDatabase.resetInstance()
 
             ServerAvailability.invalidate()
+            prefs.edit().putBoolean("legacy_catalog", value != null && value !is TmdbProvider).apply()
             Key.CURRENT_PROVIDER.setString(value?.name)
             runCatching {
                 ArtworkRepairScheduler.schedule(StreamFlixApp.instance, value)

@@ -940,6 +940,16 @@ class MovieViewHolder(
                 }
             }
         }
+        binding.btnMovieWatchNow.post {
+            val button = binding.btnMovieWatchNow
+            if (!button.isAttachedToWindow) return@post
+            val entry = button.findNavController().currentBackStackEntry ?: return@post
+            if (entry.arguments?.getBoolean("playFeatured") == true &&
+                entry.savedStateHandle.get<Boolean>("featuredConsumed") != true) {
+                entry.savedStateHandle["featuredConsumed"] = true
+                if (button.isShown && button.isEnabled) button.performClick()
+            }
+        }
 
         binding.pbMovieProgress.apply {
             val watchHistory = movie.watchHistory

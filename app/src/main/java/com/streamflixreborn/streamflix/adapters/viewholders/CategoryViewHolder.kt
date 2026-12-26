@@ -1,5 +1,10 @@
 package com.streamflixreborn.streamflix.adapters.viewholders
 
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -324,36 +329,52 @@ class CategoryViewHolder(
         }
 
 
-        binding.btnSwiperWatchNow.apply {
-            setOnClickListener {
-                checkProviderAndRun(selected) {
-                    findNavController().navigate(
-                        when (selected) {
-                            is Movie -> HomeTvFragmentDirections.actionHomeToMovie(selected.id)
-                            is TvShow -> HomeTvFragmentDirections.actionHomeToTvShow(
-                                id = selected.id,
-                                poster = selected.poster,
-                                banner = selected.banner,
-                            )
+        fun openDetails(play: Boolean) {
+            checkProviderAndRun(selected) {
+                val action = when (selected) {
+                    is Movie -> HomeTvFragmentDirections.actionHomeToMovie(selected.id)
+                    is TvShow -> HomeTvFragmentDirections.actionHomeToTvShow(
+                        id = selected.id, poster = selected.poster, banner = selected.banner)
+                }
+                val args = action.arguments.apply { putBoolean("playFeatured", play) }
+                binding.root.findNavController().navigate(action.actionId, args)
+            }
+        }
+
+        val resume = selected is Movie && (selected.watchHistory?.lastPlaybackPositionMillis ?: 0L) > 0L
+        binding.btnSwiperWatchNow.setText(if (resume) R.string.hero_resume else R.string.hero_play)
+        binding.btnSwiperWatchNow.setOnClickListener { openDetails(true) }
+        binding.btnSwiperDetails.setOnClickListener { openDetails(false) }
+        binding.btnSwiperSave.setText(if (selected.isFavorite) R.string.hero_saved else R.string.hero_save)
+        binding.btnSwiperSave.setOnClickListener { button ->
+            val owner = button.findViewTreeLifecycleOwner() ?: return@setOnClickListener
+            val database = AppDatabase.getInstance(context)
+            owner.lifecycleScope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    when (selected) {
+                        is Movie -> {
+                            val dao = database.movieDao()
+                            val row = dao.getById(selected.id) ?: selected
+                            (!row.isFavorite).also { dao.upsertFavorite(row, it) }
                         }
-                    )
-                }
-            }
-            setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    showFeaturedBackground(selected)
-                }
-            }
-            setOnKeyListener { _, _, event ->
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    return@setOnKeyListener when (event.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> moveSwiper(-1)
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> moveSwiper(1)
-                        else -> false
+                        is TvShow -> {
+                            val dao = database.tvShowDao()
+                            val row = dao.getById(selected.id) ?: selected
+                            (!row.isFavorite).also { dao.upsertFavorite(row, it) }
+                        }
                     }
                 }
-                false
+                selected.isFavorite = saved
+                if (category.list.getOrNull(category.selectedIndex) === selected) {
+                    binding.btnSwiperSave.setText(if (saved) R.string.hero_saved else R.string.hero_save)
+                }
             }
+        }
+        listOf(binding.btnSwiperWatchNow, binding.btnSwiperDetails, binding.btnSwiperSave).forEach { button ->
+            button.setOnFocusChangeListener { _, focused -> if (focused) showFeaturedBackground(selected) }
+        }
+        binding.btnSwiperSave.setOnKeyListener { _, key, event ->
+            event.action == KeyEvent.ACTION_DOWN && key == KeyEvent.KEYCODE_DPAD_RIGHT && moveSwiper(1)
         }
 
         binding.pbSwiperProgress.apply {

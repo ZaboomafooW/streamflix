@@ -35,6 +35,10 @@ import com.streamflixreborn.streamflix.utils.safeSubList
 import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -50,13 +54,14 @@ class TmdbProvider(override val language: String) : Provider {
     override val logo =
         "https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Tmdb.new.logo.svg/1280px-Tmdb.new.logo.svg.png"
 
+    private val includeMature get() = !UserPreferences.isParentalControlActive
+
     override suspend fun getHome(): List<Category> = coroutineScope {
-        val categories = mutableListOf<Category>()
-        val watchRegion = if (language == "en") "US" else language.uppercase()
+
 
         val mapMulti: (TMDb3.MultiItem) -> AppAdapter.Item? = { multi ->
             when (multi) {
-                is TMDb3.Movie -> if (multi.adult) null else Movie(
+                is TMDb3.Movie -> if (!includeMature && multi.adult) null else Movie(
                     id = multi.id.toString(),
                     title = multi.title,
                     overview = multi.overview,
@@ -66,7 +71,7 @@ class TmdbProvider(override val language: String) : Provider {
                     banner = multi.backdropPath?.original,
                 )
 
-                is TMDb3.Tv -> if (multi.adult) null else TvShow(
+                is TMDb3.Tv -> if (!includeMature && multi.adult) null else TvShow(
                     id = multi.id.toString(),
                     title = multi.name,
                     overview = multi.overview,
@@ -80,301 +85,45 @@ class TmdbProvider(override val language: String) : Provider {
             }
         }
 
-        val trendingDeferred = async {
-            awaitAll(
-                async { TMDb3.Trending.all(TMDb3.Params.TimeWindow.DAY, page = 1, language = language) },
-                async { TMDb3.Trending.all(TMDb3.Params.TimeWindow.DAY, page = 2, language = language) },
-                async { TMDb3.Trending.all(TMDb3.Params.TimeWindow.DAY, page = 3, language = language) },
-            ).flatMap { it.results }
-        }
-
-        val popularMoviesDeferred = async {
-            awaitAll(
-                async { TMDb3.MovieLists.popular(page = 1, language = language) },
-                async { TMDb3.MovieLists.popular(page = 2, language = language) },
-                async { TMDb3.MovieLists.popular(page = 3, language = language) },
-            ).flatMap { it.results }
-        }
-
-        val popularTvShowsDeferred = async {
-            awaitAll(
-                async { TMDb3.TvSeriesLists.popular(page = 1, language = language) },
-                async { TMDb3.TvSeriesLists.popular(page = 2, language = language) },
-                async { TMDb3.TvSeriesLists.popular(page = 3, language = language) },
-            ).flatMap { it.results }
-        }
-
-        val popularAnimeDeferred = async {
-            awaitAll(
-                async {
-                    TMDb3.Discover.movie(
-                includeAdult = false,
-                        language = language,
-                        withKeywords = TMDb3.Params.WithBuilder(TMDb3.Keyword.KeywordId.ANIME)
-                            .or(TMDb3.Keyword.KeywordId.BASED_ON_ANIME),
-                    )
-                },
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withKeywords = TMDb3.Params.WithBuilder(TMDb3.Keyword.KeywordId.ANIME)
-                            .or(TMDb3.Keyword.KeywordId.BASED_ON_ANIME),
-                    )
-                },
-            ).flatMap { it.results }
-        }
-
-        val netflixDeferred = async {
-            awaitAll(
-                async {
-                    TMDb3.Discover.movie(
-                includeAdult = false,
-                        language = language,
-                        watchRegion = watchRegion,
-                        withWatchProviders = TMDb3.Params.WithBuilder(TMDb3.Provider.WatchProviderId.NETFLIX),
-                    )
-                },
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withNetworks = TMDb3.Params.WithBuilder(TMDb3.Network.NetworkId.NETFLIX),
-                    )
-                },
-            ).flatMap { it.results }
-        }
-
-        val amazonDeferred = async {
-            awaitAll(
-                async {
-                    TMDb3.Discover.movie(
-                includeAdult = false,
-                        language = language,
-                        watchRegion = watchRegion,
-                        withWatchProviders = TMDb3.Params.WithBuilder(TMDb3.Provider.WatchProviderId.AMAZON_VIDEO),
-                    )
-                },
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withNetworks = TMDb3.Params.WithBuilder(TMDb3.Network.NetworkId.AMAZON),
-                    )
-                },
-            ).flatMap { it.results }
-        }
-
-        val disneyDeferred = async {
-            awaitAll(
-                async {
-                    TMDb3.Discover.movie(
-                includeAdult = false,
-                        language = language,
-                        watchRegion = watchRegion,
-                        withWatchProviders = TMDb3.Params.WithBuilder(TMDb3.Provider.WatchProviderId.DISNEY_PLUS),
-                    )
-                },
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withNetworks = TMDb3.Params.WithBuilder(TMDb3.Network.NetworkId.DISNEY_PLUS),
-                    )
-                },
-            ).flatMap { it.results }
-        }
-
-        val huluDeferred = async {
-            awaitAll(
-                async {
-                    TMDb3.Discover.movie(
-                includeAdult = false,
-                        language = language,
-                        watchRegion = watchRegion,
-                        withWatchProviders = TMDb3.Params.WithBuilder(TMDb3.Provider.WatchProviderId.HULU),
-                    )
-                },
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withNetworks = TMDb3.Params.WithBuilder(TMDb3.Network.NetworkId.HULU),
-                    )
-                },
-            ).flatMap { it.results }
-        }
-
-        val appleDeferred = async {
-            awaitAll(
-                async {
-                    TMDb3.Discover.movie(
-                includeAdult = false,
-                        language = language,
-                        watchRegion = watchRegion,
-                        withWatchProviders = TMDb3.Params.WithBuilder(TMDb3.Provider.WatchProviderId.APPLE_TV_PLUS),
-                    )
-                },
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withNetworks = TMDb3.Params.WithBuilder(TMDb3.Network.NetworkId.APPLE_TV),
-                    )
-                },
-            ).flatMap { it.results }
-        }
-
-        val hboDeferred = async {
-            awaitAll(
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withNetworks = TMDb3.Params.WithBuilder(TMDb3.Network.NetworkId.HBO),
-                        page = 1,
-                    )
-                },
-                async {
-                    TMDb3.Discover.tv(
-                includeAdult = false,
-                        language = language,
-                        withNetworks = TMDb3.Params.WithBuilder(TMDb3.Network.NetworkId.HBO),
-                        page = 2,
-                    )
-                },
-            ).flatMap { it.results }
-        }
-
-        val trending = trendingDeferred.await().filterNot { item ->
-            (item is TMDb3.Movie && item.adult) || (item is TMDb3.Tv && item.adult)
-        }
-        categories.add(
-            Category(
-                name = Category.FEATURED,
-                list = trending.safeSubList(0, 5).mapNotNull(mapMulti)
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Trending"),
-                list = trending.safeSubList(5, trending.size).mapNotNull(mapMulti)
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular Movies"),
-                list = popularMoviesDeferred.await().mapNotNull(mapMulti)
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular TV Shows"),
-                list = popularTvShowsDeferred.await().mapNotNull(mapMulti)
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular Anime"),
-                list = popularAnimeDeferred.await()
-                    .sortedByDescending {
-                        when (it) {
-                            is TMDb3.Movie -> it.popularity
-                            is TMDb3.Person -> it.popularity
-                            is TMDb3.Tv -> it.popularity
-                        }
+        // Keep Home independent of extraction. A stalled feed must not cancel its siblings.
+        val requests = Semaphore(4)
+        val feeds = mutableListOf<kotlinx.coroutines.Deferred<Category?>>()
+        fun shelf(name: String, load: suspend () -> List<TMDb3.MultiItem>) {
+            feeds += async {
+                requests.withPermit {
+                    try {
+                        val items = withTimeoutOrNull(4000) { load() }.orEmpty().mapNotNull(mapMulti)
+                        if (items.isEmpty()) null else Category(getTranslation(name), items)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (missing: com.streamflixreborn.streamflix.utils.MissingApiConfiguration) {
+                        throw missing
+                    } catch (_: Exception) {
+                        null
                     }
-                    .mapNotNull(mapMulti),
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular on Netflix"),
-                list = netflixDeferred.await()
-                    .sortedByDescending {
-                        when (it) {
-                            is TMDb3.Movie -> it.popularity
-                            is TMDb3.Person -> it.popularity
-                            is TMDb3.Tv -> it.popularity
-                        }
-                    }
-                    .mapNotNull(mapMulti),
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular on Amazon"),
-                list = amazonDeferred.await()
-                    .sortedByDescending {
-                        when (it) {
-                            is TMDb3.Movie -> it.popularity
-                            is TMDb3.Person -> it.popularity
-                            is TMDb3.Tv -> it.popularity
-                        }
-                    }
-                    .mapNotNull(mapMulti),
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular on Disney+"),
-                list = disneyDeferred.await()
-                    .sortedByDescending {
-                        when (it) {
-                            is TMDb3.Movie -> it.popularity
-                            is TMDb3.Person -> it.popularity
-                            is TMDb3.Tv -> it.popularity
-                        }
-                    }
-                    .mapNotNull(mapMulti),
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular on Hulu"),
-                list = huluDeferred.await()
-                    .sortedByDescending {
-                        when (it) {
-                            is TMDb3.Movie -> it.popularity
-                            is TMDb3.Person -> it.popularity
-                            is TMDb3.Tv -> it.popularity
-                        }
-                    }
-                    .mapNotNull(mapMulti),
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular on Apple TV+"),
-                list = appleDeferred.await()
-                    .sortedByDescending {
-                        when (it) {
-                            is TMDb3.Movie -> it.popularity
-                            is TMDb3.Person -> it.popularity
-                            is TMDb3.Tv -> it.popularity
-                        }
-                    }
-                    .mapNotNull(mapMulti),
-            )
-        )
-
-        categories.add(
-            Category(
-                name = getTranslation("Popular on HBO"),
-                list = hboDeferred.await().mapNotNull(mapMulti),
-            )
-        )
-
-        categories
+                }
+            }
+        }
+        val params = mapOf("language" to language, "include_adult" to includeMature.toString())
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        shelf("Trending Today") { TMDb3.Trending.all(TMDb3.Params.TimeWindow.DAY, page = 1, language = language).results }
+        shelf("Popular Movies") { TMDb3.MovieLists.popular(page = 1, language = language).results }
+        shelf("Popular TV Shows") { TMDb3.TvSeriesLists.popular(page = 1, language = language).results }
+        shelf("Recently Released Movies") {
+            TMDb3.Discover.movie(params + mapOf("primary_release_date.lte" to today,
+                "sort_by" to "primary_release_date.desc", "vote_count.gte" to "5")).results
+        }
+        shelf("Recently Released Episodes") { TMDb3.TvSeriesLists.airingToday(language = language).results }
+        shelf("New and Returning Series") {
+            TMDb3.Discover.tv(params + mapOf("air_date.gte" to today, "sort_by" to "popularity.desc")).results
+        }
+        shelf("Top Rated Movies") { TMDb3.MovieLists.topRated(language = language).results }
+        shelf("Top Rated TV Shows") { TMDb3.TvSeriesLists.topRated(language = language).results }
+        shelf("Popular Anime") { TMDb3.Discover.tv(params + ("with_keywords" to "210024|222243")).results }
+        shelf("Documentaries") { TMDb3.Discover.movie(params + ("with_genres" to "99")).results }
+        val rows = feeds.awaitAll().filterNotNull()
+        if (rows.isEmpty()) throw java.io.IOException("Catalog temporarily unavailable")
+        return@coroutineScope discoveryRows(rows)
     }
 
     override suspend fun search(query: String, page: Int): List<AppAdapter.Item> {
@@ -395,9 +144,9 @@ class TmdbProvider(override val language: String) : Provider {
             return genres
         }
 
-        val results = TMDb3.Search.multi(query, page = page, language = language, includeAdult = false).results.mapNotNull { multi ->
+        val results = TMDb3.Search.multi(query, page = page, language = language, includeAdult = includeMature).results.mapNotNull { multi ->
             when (multi) {
-                is TMDb3.Movie -> if (multi.adult) null else Movie(
+                is TMDb3.Movie -> if (!includeMature && multi.adult) null else Movie(
                     id = multi.id.toString(),
                     title = multi.title,
                     overview = multi.overview,
@@ -407,7 +156,7 @@ class TmdbProvider(override val language: String) : Provider {
                     banner = multi.backdropPath?.original,
                 )
 
-                is TMDb3.Tv -> if (multi.adult) null else TvShow(
+                is TMDb3.Tv -> if (!includeMature && multi.adult) null else TvShow(
                     id = multi.id.toString(),
                     title = multi.name,
                     overview = multi.overview,
@@ -425,7 +174,7 @@ class TmdbProvider(override val language: String) : Provider {
     }
 
     override suspend fun getMovies(page: Int): List<Movie> {
-        val movies = TMDb3.MovieLists.popular(page = page, language = language).results.filterNot { it.adult }.map { movie ->
+        val movies = TMDb3.MovieLists.popular(page = page, language = language).results.filterNot { !includeMature && it.adult }.map { movie ->
             Movie(
                 id = movie.id.toString(),
                 title = movie.title,
@@ -441,7 +190,7 @@ class TmdbProvider(override val language: String) : Provider {
     }
 
     override suspend fun getTvShows(page: Int): List<TvShow> {
-        val tvShows = TMDb3.TvSeriesLists.popular(page = page, language = language).results.filterNot { it.adult }.map { tv ->
+        val tvShows = TMDb3.TvSeriesLists.popular(page = page, language = language).results.filterNot { !includeMature && it.adult }.map { tv ->
             TvShow(
                 id = tv.id.toString(),
                 title = tv.name,
@@ -467,7 +216,7 @@ class TmdbProvider(override val language: String) : Provider {
             ),
             language = language
         ).let { movie ->
-            if (movie.adult) {
+            if (!includeMature && movie.adult) {
                 throw IllegalArgumentException("Adult content is hidden")
             }
 
@@ -501,7 +250,7 @@ class TmdbProvider(override val language: String) : Provider {
                 } ?: listOf(),
                 recommendations = movie.recommendations?.results?.mapNotNull { multi ->
                     when (multi) {
-                        is TMDb3.Movie -> if (multi.adult) null else Movie(
+                        is TMDb3.Movie -> if (!includeMature && multi.adult) null else Movie(
                             id = multi.id.toString(),
                             title = multi.title,
                             overview = multi.overview,
@@ -511,7 +260,7 @@ class TmdbProvider(override val language: String) : Provider {
                             banner = multi.backdropPath?.original,
                         )
 
-                        is TMDb3.Tv -> if (multi.adult) null else TvShow(
+                        is TMDb3.Tv -> if (!includeMature && multi.adult) null else TvShow(
                             id = multi.id.toString(),
                             title = multi.name,
                             overview = multi.overview,
@@ -541,7 +290,7 @@ class TmdbProvider(override val language: String) : Provider {
             ),
             language = language
         ).let { tv ->
-            if (tv.adult) {
+            if (!includeMature && tv.adult) {
                 throw IllegalArgumentException("Adult content is hidden")
             }
 
@@ -582,7 +331,7 @@ class TmdbProvider(override val language: String) : Provider {
                 } ?: listOf(),
                 recommendations = tv.recommendations?.results?.mapNotNull { multi ->
                     when (multi) {
-                        is TMDb3.Movie -> if (multi.adult) null else Movie(
+                        is TMDb3.Movie -> if (!includeMature && multi.adult) null else Movie(
                             id = multi.id.toString(),
                             title = multi.title,
                             overview = multi.overview,
@@ -592,7 +341,7 @@ class TmdbProvider(override val language: String) : Provider {
                             banner = multi.backdropPath?.original,
                         )
 
-                        is TMDb3.Tv -> if (multi.adult) null else TvShow(
+                        is TMDb3.Tv -> if (!includeMature && multi.adult) null else TvShow(
                             id = multi.id.toString(),
                             title = multi.name,
                             overview = multi.overview,
@@ -651,11 +400,11 @@ class TmdbProvider(override val language: String) : Provider {
             name = "",
 
             shows = TMDb3.Discover.movie(
-                includeAdult = false,
+                includeAdult = includeMature,
                 page = page,
                 withGenres = TMDb3.Params.WithBuilder(id),
                 language = language
-            ).results.filterNot { it.adult }.map { movie ->
+            ).results.filterNot { !includeMature && it.adult }.map { movie ->
                 Movie(
                     id = movie.id.toString(),
                     title = movie.title,
@@ -666,11 +415,11 @@ class TmdbProvider(override val language: String) : Provider {
                     banner = movie.backdropPath?.original,
                 )
             }.mix(TMDb3.Discover.tv(
-                includeAdult = false,
+                includeAdult = includeMature,
                 page = page,
                 withGenres = TMDb3.Params.WithBuilder(id),
                 language = language
-            ).results.filterNot { it.adult }.map { tv ->
+            ).results.filterNot { !includeMature && it.adult }.map { tv ->
                 TvShow(
                     id = tv.id.toString(),
                     title = tv.name,
@@ -706,7 +455,7 @@ class TmdbProvider(override val language: String) : Provider {
                 filmography = person.combinedCredits?.cast
                     ?.mapNotNull { multi ->
                         when (multi) {
-                            is TMDb3.Movie -> if (multi.adult) null else Movie(
+                            is TMDb3.Movie -> if (!includeMature && multi.adult) null else Movie(
                                 id = multi.id.toString(),
                                 title = multi.title,
                                 overview = multi.overview,
@@ -716,7 +465,7 @@ class TmdbProvider(override val language: String) : Provider {
                                 banner = multi.backdropPath?.original,
                             )
 
-                            is TMDb3.Tv -> if (multi.adult) null else TvShow(
+                            is TMDb3.Tv -> if (!includeMature && multi.adult) null else TvShow(
                                 id = multi.id.toString(),
                                 title = multi.name,
                                 overview = multi.overview,

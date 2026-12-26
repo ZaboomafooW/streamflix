@@ -92,7 +92,7 @@ class HomeTvFragment : Fragment() {
                         }
                         Toast.makeText(
                             requireContext(),
-                            state.error.message ?: "",
+                            if (state.error is com.streamflixreborn.streamflix.utils.MissingApiConfiguration) getString(R.string.catalog_setup) else state.error.message.orEmpty(),
                             Toast.LENGTH_SHORT
                         ).show()
                         binding.isLoading.apply {
@@ -258,7 +258,8 @@ class HomeTvFragment : Fragment() {
         swiperHandler.postDelayed(object : Runnable {
             override fun run() {
                 if (_binding == null || !isResumed) return
-                if (isBackgroundPinned) {
+                val focused = binding.vgvHome.findFocus()?.id
+                if (isBackgroundPinned || focused == R.id.btn_swiper_save || focused == R.id.btn_swiper_details) {
                     swiperHandler.postDelayed(this, 8_000)
                     return
                 }
