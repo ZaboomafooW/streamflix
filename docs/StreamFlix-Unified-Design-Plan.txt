@@ -1,0 +1,396 @@
+STREAMFLIX UNIFIED
+One Catalog, One Search, One Player
+===================================
+
+1. VISION
+
+Open StreamFlix, browse or search, select a movie or episode, and press Play.
+StreamFlix finds a suitable source and handles playback. Users should never
+need to understand providers, extractors, or servers to watch something.
+
+Use KidFlix as the visual and navigation reference. Retain StreamFlix branding,
+its unrestricted catalog, mature content, broader provider support, and
+independent development.
+
+
+2. APPLICATION SEPARATION
+
+Repository: ZaboomafooW/streamflix
+StreamFlix implementation branch: develop
+KidFlix reference branch: kidflix (read-only)
+
+Keep separate applications, package identities, signing identities, settings,
+watchlists, viewing histories, and release cycles. Port appropriate KidFlix
+functionality into StreamFlix and adapt it to the unrestricted catalog.
+
+Do not merge the branches, combine the apps through build variants, turn
+KidFlix into a profile, import children's restrictions into StreamFlix, or
+require simultaneous releases. Leave KidFlix unchanged.
+
+
+3. USER INTERFACE AND VISUAL DESIGN
+
+Use KidFlix's cinematic artwork, readable typography, horizontal collections,
+consistent posters, clear focus, predictable remote navigation, artwork-led
+details, and full-screen native playback. Keep overlays and animation subtle.
+
+Main navigation
+- Search, Home, Movies, TV Shows, Anime, Documentaries, Watchlist, History,
+  and Settings.
+- Keep provider selection out of startup and ordinary browsing.
+- Defer Live TV to a separate project.
+
+Home
+Use a full-width featured backdrop with a title logo or readable text, year,
+rating, genres, runtime or season count, and a short synopsis. Offer Play or
+Resume, More Info, and Watchlist.
+
+Initial row order
+  1. Continue Watching
+  2. Next Episode
+  3. My Watchlist
+  4. Featured
+  5. Trending Today
+  6. Popular Movies
+  7. Popular TV Shows
+  8. Recently Released Movies
+  9. Recently Released Episodes
+ 10. New and Returning Series
+ 11. Top Rated Movies
+ 12. Top Rated TV Shows
+ 13. Popular Anime
+ 14. Documentaries
+ 15. Watch Again
+
+Include collections for Action and Adventure, Comedy, Science Fiction,
+Fantasy, Horror, Thriller, Drama, Animation, Crime, Mystery, Family, Romance,
+Western, and Historical titles.
+
+Hide empty rows. Reduce repetition across neighboring discovery rows.
+Show approximately 20 titles per row followed by More when additional titles
+exist. Load expanded collections incrementally. Support Featured, Most Recent,
+Most Popular, Highest Rated, and Alphabetical ordering, with filters for
+year, genre, language, studio, and network.
+
+Restore focus and scroll position on Back. Preserve loaded details when
+returning from a season, cast member, or recommendation.
+
+Artwork priority
+1. High-quality localized artwork containing the title.
+2. Clean artwork with an official title logo.
+3. Appropriate original-language artwork.
+4. Available artwork with a readable text overlay.
+5. Consistent fallback with the title visible even if all images fail.
+
+
+4. UNIFIED CATALOG
+
+Use TMDb for primary movie and series identity, artwork, descriptions, cast,
+crew, and season structure. Allow verified episode-order exceptions. Enrich
+metadata with compatible sources. Combine TMDb recommendations with local
+preferences. Providers and extractors supply playback options. Media3 confirms
+actual tracks. The local library owns viewing progress.
+
+Keep all eligible TMDb titles browsable independently of playback availability.
+Give provider-exclusive content an internal identity when sufficient metadata
+exists. This includes international releases, independent productions, anime,
+specials, and alternate editions. Preserve that identity until a reliable
+canonical mapping exists. A timeout must never remove a title.
+
+Duplicate consolidation
+Show one listing, one detail page, and one Play button for each confident
+match. Preserve every provider's original identifiers behind that listing.
+
+Match using verified TMDb IDs, verified IMDb cross-references, other reliable
+external IDs, or corroborated title, year, type, original language, and
+supporting metadata. Keep uncertain matches separate. Distinguish remakes,
+sequels, similarly named titles, and alternate cuts.
+
+Series consolidation
+Show My Hero Academia as one series containing all verified seasons and
+specials, even when providers list each season as a separate show.
+
+Map episodes independently of series. Preserve provider numbering and IDs.
+Handle split seasons, absolute and alternate numbering, specials, OVAs,
+multi-part and combined episodes, dubs, and subtitled releases. Matching
+episode numbers alone cannot establish identity. Exclude uncertain references
+from automatic playback.
+
+
+5. UNIVERSAL SEARCH
+
+Offer recent searches and supported TV voice input. Return canonical results
+as soon as available. Enrich progressively using relevant providers with
+bounded concurrency, deadlines, caching, and cancellation. Avoid sending every
+keystroke to every provider. Deduplicate results and restore position on Back.
+
+Support title, original and alternate names, actor, director, franchise,
+genre, studio, network, and year where metadata permits. Group relevant results
+under Top Results, Movies, TV Shows, Anime, People, and Collections.
+
+
+6. UNIFIED TITLE PAGES
+
+Follow the KidFlix detail layout. Include cinematic artwork, synopsis,
+release date, runtime, genres, content and audience ratings, cast, crew,
+trailer, related titles, and franchise collections where available.
+
+Offer Play or Resume, Restart, Watchlist, Select Source, and Hide Title.
+
+For television, add season selection, episode thumbnails, names, descriptions,
+air dates, runtime, watched indicators, individual progress, Continue Series,
+Next Unwatched Episode, and Mark Watched or Unwatched. Support consecutive
+episodes supplied by different providers.
+
+Allow lightweight discovery on opening details. Defer expensive resolution
+until needed. Distinguish discovered and resolved sources, advertised quality
+and languages, player-confirmed tracks, and successful playback.
+
+
+7. PROVIDER ARCHITECTURE
+
+Inventory the pinned develop revision in batches. The historical estimates
+of 63 providers and 91 extractors require verification. Record catalog,
+search, movie and TV metadata, episodes, playback, languages, subtitles,
+formats, credential requirements, and verification status.
+
+Allow each integration to implement only its supported capabilities. Preserve
+working integrations. Start with those required for the playback milestone.
+
+Track health at the level responsible for each result.
+- Provider: availability and response time.
+- Extractor: resolution success.
+- Server: playback reliability.
+- Stream: startup time and buffering.
+- Format: device compatibility.
+- Audio: confirmed track availability.
+
+Use recent evidence and temporary backoff. A listing response cannot establish
+playback health. A failed server should not disqualify unrelated servers.
+Exclude user cancellations, unrelated network outages, and device-specific
+limitations from general provider penalties.
+
+
+8. AUTOMATIC PLAYBACK ENGINE
+
+1. Identify the exact movie, episode, and edition.
+2. Retrieve previously discovered sources that remain valid.
+3. Begin concurrent discovery through relevant providers.
+4. Prioritize suitable candidates and resolve the strongest options.
+5. Start native playback promptly when a suitable candidate is ready.
+6. Continue limited alternative discovery in the background.
+7. Confirm first frame and selected tracks. Verify audible output on device.
+8. Record performance and retain suitable alternatives for recovery.
+
+Preserve November 15 direct playback and subsequent expiration corrections.
+Avoid mandatory sequential prevalidation. Cancel obsolete requests on navigation
+or a new Play action. Late results must never take over successful playback.
+
+Require correct content identity. Rank eligible sources by preferred audio and
+subtitles, device compatibility, prior success, recent reliability, startup
+latency, quality, and buffering history. Prefer reliable 1080p over unreliable
+4K when appropriate.
+
+Default movie and television preferences
+1. English original audio.
+2. English dub.
+3. Original audio with English subtitles.
+4. Ask when no suitable alternative exists.
+
+Default anime preferences
+1. Japanese audio with English subtitles.
+2. English dub.
+3. Other original audio with English subtitles.
+4. Ask when no suitable alternative exists.
+
+Allow independent ordering for each category. Apply preferences to discovery
+and Media3 track selection.
+
+Recovery
+Handle expired URLs, unresponsive servers, resolution and initialization
+failures, unsupported formats, sustained buffering, connection loss, and
+missing required tracks. Within a bounded retry budget, refresh expired media
+when appropriate, try a compatible alternative on the same provider, then
+another provider. Offer manual selection when automatic recovery is exhausted.
+
+Carry progress only across verified compatible content and timelines. Explain
+incompatible editions or timelines and let the user choose before seeking.
+Never silently switch episodes.
+
+Manual selection remains available throughout playback. Show provider, server,
+resolution, audio, subtitles, format, and prior success where known.
+
+
+9. NATIVE PLAYER
+
+Retain Media3. Support Resume, Restart, optional autoplay, next episode with
+countdown, in-player episode selection, audio and subtitle selection, subtitle
+styling and timing, speed, aspect ratio, quality, adaptive streaming, source
+switching, and recovery. Remember applicable preferences across sessions.
+
+When loading is noticeable, show accurate messages such as Finding available
+sources, Preparing playback, Checking audio, Trying another source, Resuming
+playback, or No compatible source found. Offer Retry and Select Source.
+Keep raw exceptions and technical details out of normal playback.
+
+
+10. UNIFIED PERSONAL LIBRARY
+
+Associate viewing state with canonical content. Support Continue Watching,
+Watchlist, History, Watch Again, Next Episode, watched status, Hidden Titles,
+dismissed recommendations, removal from Continue Watching, remote-accessible
+Undo, and individual or complete history clearing.
+
+Data ownership
+- CanonicalTitle         Unified movie or series identity
+- CanonicalSeason        Verified season structure
+- CanonicalEpisode       Verified episode identity
+- ProviderReference      Original provider identifiers
+- PlaybackSource         Temporary playable source information
+- ProviderHealth         Reliability and performance
+- ViewingProgress        Playback position and completion
+- LibraryEntry           Watchlist and library membership
+- UserPreferences        Playback and browsing preferences
+
+Separate temporary source data from durable state. Preserve original databases,
+unmatched records, watchlists, progress, watched episodes, hidden titles,
+preferences, and supported sync. Merge only verified matches using the most
+recent valid viewing event. Verify repeat runs, interruption, rollback, and
+real upgrade paths. Keep optional Supabase sync backward-compatible. Defer new
+sync writes until local migration and mixed-version behavior are verified.
+Require no account or hosted backend.
+
+
+11. SETTINGS
+
+Playback
+Autoplay, general and anime audio preferences, subtitles, maximum quality,
+automatic selection and recovery, speed, and subtitle appearance.
+
+Appearance
+Artwork preferences, featured banner behavior, visible Home rows, content
+languages, and optional user-selected restrictions.
+
+Library
+Hidden Titles, history management, clear search history, recommendations,
+backup, and synchronization.
+
+Advanced
+Enabled providers, provider status, TMDb API Key, cache management, opt-in
+redacted diagnostics, and reset preferences. Never log credentials or signed
+URLs. Keep advanced controls outside the ordinary viewing flow.
+
+
+12. PERFORMANCE AND RELIABILITY
+
+Provisional targets for inexpensive Android TV and Google TV hardware
+- Cached Home display                         Under 1 second
+- First search results                        Under 2 seconds
+- Cached title details                        Under 1 second
+- Visible Play acknowledgment                 Under 250 ms
+- Playback startup with a healthy source      Under 5 seconds
+- Recovery with a ready alternative           Under 3 seconds
+
+Measure baseline behavior before finalizing targets. Bound provider concurrency,
+memory, caches, retries, and background work. Cancel stale requests, load
+catalog pages incrementally, cache artwork efficiently, and respect source
+expiration. Keep network operations off the UI thread. Browsing and suitable
+playback must remain responsive when individual providers stall.
+
+
+13. IMPLEMENTATION ROADMAP
+
+Phase 0 — Establish the foundation
+Pin develop and kidflix commits. Inspect KidFlix UI and catalog implementation
+read-only. Identify portable behavior, working StreamFlix playback paths,
+existing failures, and regression requirements. Preserve known-good signed
+builds where available. Record baseline startup and recovery times.
+Deliverable: Verified baseline and implementation boundaries.
+
+Phase 1 — KidFlix-style StreamFlix browsing
+Port the relevant visual and navigation improvements. Keep StreamFlix branding,
+make TMDb the default catalog, and remove mandatory provider selection.
+Introduce Home, Movies, TV Shows, and Search while preserving playback access.
+Begin with enough UI to exercise Phase 2 before expanding the conversion.
+Deliverable: Direct entry into unrestricted KidFlix-style browsing.
+
+Phase 2 — Unified playback proof
+Verify one movie and one series episode with two authorized sources each.
+Exercise correct identity, automatic discovery, preferred audio, first frame,
+audible playback, expiration, a slow provider, and failover on physical TV.
+Compare startup and recovery to baseline. Prove the path before broad rollout.
+Deliverable: Select a title and press Play without selecting a provider.
+
+Phase 3 — Provider expansion
+Inventory and integrate providers in capability-based batches. Add reliability
+tracking, ranking, bounded discovery, and manual selection. Repair proven
+provider and extractor defects in their owning components.
+Deliverable: Multiple providers contribute to one playback experience.
+
+Phase 4 — Television and anime consolidation
+Verify series grouping, season ownership, alternate numbering, anime matching,
+configurable language preferences, and cross-provider episode continuity.
+Deliverable: One series page containing all confidently verified episodes.
+
+Phase 5 — Unified library
+Migrate history and watchlists. Preserve progress. Implement Continue Watching,
+Next Episode, Hidden Titles, and remote-friendly Undo. Verify upgrade and
+rollback behavior.
+Deliverable: A durable library independent of provider selection.
+
+Phase 6 — Player and experience improvements
+Refine recovery, next episode, tracks, preferences, source switching, TV focus,
+Back behavior, and mobile navigation and gestures.
+Deliverable: Consistent native playback across supported devices.
+
+Phase 7 — Personalization and polish
+Add viewing-based recommendations, personalized rows, artwork improvements,
+franchise collections, advanced discovery, optimization, and optional sync
+improvements.
+Deliverable: A personalized, polished streaming experience.
+
+Phase 8 — Optional future features
+Evaluate adult profiles, Live TV and guides, more metadata sources, cross-device
+sync, and authorized offline viewing independently. Keep these outside the
+critical delivery path.
+
+
+14. DEVELOPMENT AND VERIFICATION
+
+- Implement on develop. Keep kidflix read-only and independent.
+- Verify behavior against GitHub before architectural changes. Keep Kotlin,
+  Room, Media3, and coroutines where appropriate. Add abstractions or modules
+  only when justified. Explain any substantial subsystem rewrite and obtain
+  approval before proceeding.
+- Preserve working behavior, package identities, and signing continuity.
+  Use reviewable forward commits and keep each phase buildable and reversible.
+- Bound regression scope by affected execution paths. Use targeted tests for
+  deterministic logic and representative real cases for distinct integrations.
+  Record limitations and continue independent work when a provider is blocked.
+- Use supported interfaces, authorized media, and permitted checks. Document
+  each inventoried integration's verification status.
+- Avoid intermediate CI and APK builds. For a complete milestone candidate,
+  use the private builder once at the exact commit for final TV Debug delivery.
+- Report automated checks, compilation, APK and signature verification, and
+  physical playback separately. Provide numbered TV acceptance steps with
+  expected results. Check remote focus, Back, dialogs, overlays, fullscreen,
+  player surfaces, and lifecycle. Verify mobile navigation independently.
+  Claim device compatibility only where tested.
+
+
+15. DEFINITION OF DONE
+
+- Launch opens a KidFlix-style StreamFlix Home without a provider prompt.
+- Each confident match appears once. Uncertain titles remain separate.
+- Series, seasons, and episodes are organized correctly across providers.
+- Search covers the unified catalog. Temporary outages leave titles browsable.
+- Play discovers suitable sources automatically and starts native playback
+  with appropriate audio. Compatible failover preserves position and identity.
+- Manual source selection remains available.
+- History follows content. Watchlists, preferences, and progress survive
+  upgrades. Provider failure stays isolated to affected paths.
+- Google TV navigation is responsive and predictable. Android mobile remains
+  functional. Acceptance results and remaining limitations are documented.
+- KidFlix remains independent and unchanged.
+
+The user chooses what to watch. StreamFlix determines how to play it.
