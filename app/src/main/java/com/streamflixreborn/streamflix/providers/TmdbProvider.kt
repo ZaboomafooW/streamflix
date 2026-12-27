@@ -679,18 +679,10 @@ class TmdbProvider(override val language: String) : Provider {
         add(EnglishSource("VidSrc Ru") { listOf(VidsrcRuExtractor().server(type)) })
         add(EnglishSource("VidFlix") { listOf(VidflixExtractor().server(type)) })
         add(EnglishSource("VidSrc To") { listOf(VidsrcToExtractor().server(type)) })
-        add(EnglishSource("Videasy") { VideasyExtractor().servers(type, "en") + listOfNotNull(VideasyExtractor().server(type, "de")) })
-        if (type is Video.Type.Movie) add(EnglishSource("Einschalten") { listOf(EinschaltenExtractor().server(type)) })
+        add(EnglishSource("Videasy") { VideasyExtractor().servers(type, "en") })
         add(EnglishSource("Vidzee") { VidzeeExtractor().servers(type) })
         add(EnglishSource("Vidrock", true) { VidrockExtractor().servers(type) })
         add(EnglishSource("PrimeSrc", true) { PrimeSrcExtractor().servers(type) })
-        add(EnglishSource("Moflix", true) { MoflixExtractor().servers(type) })
-        add(EnglishSource("Frembed", true) {
-            FrembedExtractor(UserPreferences.getProviderCache(FrembedProvider, UserPreferences.PROVIDER_URL)).servers(type)
-        })
-        add(EnglishSource("AfterDark", true) {
-            AfterDarkExtractor(UserPreferences.getProviderCache(AfterDarkProvider, UserPreferences.PROVIDER_URL)).servers(type)
-        })
         add(EnglishSource("Internet Archive", true) { LinkedArchive.servers(type) })
     }
 

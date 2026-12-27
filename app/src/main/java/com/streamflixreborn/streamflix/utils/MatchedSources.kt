@@ -3,11 +3,8 @@ package com.streamflixreborn.streamflix.utils
 import com.streamflixreborn.streamflix.models.Movie
 import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
-import com.streamflixreborn.streamflix.providers.FilmyOnlineCcProvider
-import com.streamflixreborn.streamflix.providers.SerienStreamProvider
 import com.streamflixreborn.streamflix.providers.IptvProvider
 import com.streamflixreborn.streamflix.providers.Provider
-import com.streamflixreborn.streamflix.providers.RidomoviesProvider
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
@@ -112,18 +109,26 @@ internal object MatchedSources {
         return provider.getServers(id, native)
     }
 
+    internal fun eligibleSource(language: String, movies: Boolean, shows: Boolean, type: Video.Type) =
+        language.substringBefore('-').equals("en", ignoreCase = true) &&
+            (if (type is Video.Type.Movie) movies else shows)
+
     suspend fun discover(type: Video.Type, needed: () -> Boolean, failure: (Exception) -> Unit,
                          skipped: () -> Unit = {}, retryOnly: Set<Provider>? = null,
                          deferred: (Provider) -> Unit = {}, excluded: Set<Provider> = emptySet(),
                          publish: suspend (Provider, List<Video.Server>) -> Unit) {
         val candidates = Provider.providers.filter { (p, support) ->
-            p !is TmdbProvider && p !is IptvProvider && p !== RidomoviesProvider && p !in excluded &&
-                p !== FilmyOnlineCcProvider && p !== SerienStreamProvider &&
-                (if (type is Video.Type.Movie) support.movies else support.tvShows)
-        }.keys.filter { retryOnly == null || it in retryOnly }.sortedByDescending { it.language.startsWith("en") }
-        // Retrying deferred coverage is part of the same discovery budget; no new
-        // grace period or artificial delay. Only never-started lookups are resumed.
-        if (retryOnly == null) delay(1500)
+            p !is TmdbProvider && p !is IptvProvider && p !in excluded &&
+                eligibleSource(p.language, support.movies, support.tvShows, type)
+        }.keys.filter { retryOnly == null || it in retryOnly }
+        discoverCandidates(candidates, type, needed, failure, skipped, deferred, publish)
+    }
+
+    internal suspend fun discoverCandidates(
+        candidates: List<Provider>, type: Video.Type, needed: () -> Boolean, failure: (Exception) -> Unit,
+        skipped: () -> Unit = {}, deferred: (Provider) -> Unit = {},
+        publish: suspend (Provider, List<Video.Server>) -> Unit
+    ) {
         if (!needed()) {
             if (candidates.isNotEmpty()) skipped()
             candidates.forEach(deferred)

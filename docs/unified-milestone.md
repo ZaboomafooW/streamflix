@@ -46,3 +46,13 @@ position and select English. These fixtures do not prove live provider coverage.
 On a mobile installation check touch navigation, search, title selection, player controls,
 rotation, background resume and Back independently. Record the device and Android version.
 Keep provider expansion and library migration gated on physical TV proof.
+
+## English catalog and TV navigation revision
+
+The TV rail is adapted from the read-only KidFlix revision above. Verify that it expands over the page without moving it. Right returns to the previous card, and selecting a section moves focus into the new section. Check the landscape shelves, missing artwork fallback and mint focus border. Details and fullscreen playback must use the entire screen.
+
+StreamFlix now browses and searches TMDb English on TV and mobile, including international titles. Explicit parental settings still apply. Legacy provider databases stay on disk. Their items are not imported into the English catalog. A TMDb key must be supplied through build configuration or Settings. Check that saved legacy catalog selections cannot change the active catalog.
+
+Play runs the TMDb English server list and compatible registered English on-demand providers concurrently. The registered candidates are SFlix, StreamingCommunity English, MKissa, Ridomovies, Anikoto and, for series, AnimePahe. Each needs separate live verification. IPTV and unregistered adapters are excluded. English catalog language does not guarantee an English audio track.
+
+Use the two approved movie and episode cases above. Confirm that a failed lookup leaves other providers available, a later match does not interrupt playback, and a manual choice is honored. Confirm the selected episode title and season before recording a pass. The TV acceptance gate remains open.

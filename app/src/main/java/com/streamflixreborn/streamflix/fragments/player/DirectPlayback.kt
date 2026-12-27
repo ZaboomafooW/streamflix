@@ -9,6 +9,10 @@ import com.streamflixreborn.streamflix.utils.selectionId
 import com.streamflixreborn.streamflix.utils.sourceAffinityId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import com.streamflixreborn.streamflix.utils.MatchedSources
 import com.streamflixreborn.streamflix.providers.TmdbProvider
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
@@ -20,23 +24,42 @@ internal data class ProviderReference(val owner: String, val nativeId: String, v
 internal fun discoverDirect(provider: Provider, id: String, type: Video.Type) = channelFlow {
     // TMDb publishes local descriptors before the slower remote lookups complete.
     // Channel serialization lets the player keep its original selection as new rows arrive.
-    try {
-        withTimeoutOrNull(12_000L) {
-            if (provider is TmdbProvider) {
-                val final = provider.discoverServers(id, type) { batch ->
-                    if (batch.isNotEmpty()) send(batch)
+    suspend fun primary() {
+        try {
+            withTimeoutOrNull(12_000L) {
+                if (provider is TmdbProvider) {
+                    val final = provider.discoverServers(id, type) { batch ->
+                        if (batch.isNotEmpty()) send(batch)
+                    }
+                    send(final)
+                } else {
+                    send(provider.getServers(id, SeriesGroups.native(provider, type)))
                 }
-                send(final)
-            } else {
-                send(provider.getServers(id, SeriesGroups.native(provider, type)))
+            }
+        } catch (cancel: CancellationException) {
+            if (provider !is TmdbProvider) throw cancel
+            currentCoroutineContext().ensureActive()
+        } catch (_: Exception) {
+            // A failed primary must not discard independent provider results.
+        }
+    }
+    if (provider is TmdbProvider && provider.language == "en") {
+        launch { primary() }
+        withTimeoutOrNull(21_000L) {
+            MatchedSources.discover(type, needed = { true }, failure = {}) { owner, matches ->
+                send(ownedDescriptors(owner, matches))
             }
         }
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (_: Exception) {
-        // Preserve any batches already published. The caller handles empty discovery.
-    }
+    } else primary()
 }.flowOn(Dispatchers.IO)
+
+internal fun ownedDescriptors(owner: Provider, servers: List<Video.Server>) =
+    servers.map { server ->
+        server.copy().also {
+            it.resolver = server.resolver ?: owner
+            it.video = server.video
+        }
+    }
 
 internal class DirectSources {
     private val seen = linkedMapOf<ProviderReference, Video.Server>()
@@ -58,4 +81,7 @@ internal class DirectSources {
 }
 
 internal fun directChoice(servers: List<Video.Server>, hint: String?) =
-    servers.firstOrNull { it.sourceAffinityId == hint || it.selectionId == hint } ?: servers.firstOrNull()
+    servers.firstOrNull { it.sourceAffinityId == hint || it.selectionId == hint }
+        ?: servers.firstOrNull { it.video != null }
+        ?: servers.firstOrNull { it.resolver != null }
+        ?: servers.firstOrNull()

@@ -484,8 +484,9 @@ class PlayerViewModel internal constructor(
         _state.value = loading
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
             try {
+                val deadline = if (direct && !manual) 12_000L else 35_000L
                 val original = server.video
-                    ?: kotlinx.coroutines.withTimeoutOrNull(35_000L) { provider.getVideo(server) }
+                    ?: kotlinx.coroutines.withTimeoutOrNull(deadline) { provider.getVideo(server) }
                     ?: throw java.net.SocketTimeoutException("Resolution deadline")
                 val video = original.withSubtitleChoice(subtitleName, provider.language, disableAutoSubtitles)
                 if (video.source.isEmpty()) throw Exception("No source found")

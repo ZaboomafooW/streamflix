@@ -151,4 +151,45 @@ class MatchedSourcesTest {
         local = local.copy(imdbId = "tt321")
         assertTrue(MatchedSources.lookup(provider, movie).isEmpty())
     }
+
+    @Test fun englishCatalogRespectsLanguageAndMediaSupport() {
+        val movie = Video.Type.Movie("1", "Movie", "", "", null)
+        val episode = Video.Type.Episode("2", 1, "Pilot", null, null,
+            Video.Type.Episode.TvShow("3", "Series", null, null, "2020", null),
+            Video.Type.Episode.Season(1, null))
+        assertTrue(MatchedSources.eligibleSource("en", true, false, movie))
+        assertTrue(MatchedSources.eligibleSource("en-US", false, true, episode))
+        assertFalse(MatchedSources.eligibleSource("de", true, true, episode))
+        assertFalse(MatchedSources.eligibleSource("en", true, false, episode))
+        assertFalse(MatchedSources.eligibleSource("en", false, true, movie))
+    }
+
+    @Test fun providerFailureDoesNotDiscardAnotherNativeMatch() = runBlocking {
+        fun fixture(broken: Boolean) = Proxy.newProxyInstance(
+            Provider::class.java.classLoader, arrayOf(Provider::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "search" -> {
+                    if (broken) throw java.io.IOException()
+                    listOf(Movie(id = "native", title = "Fixture", released = "2024-01-01"))
+                }
+                "getServers" -> {
+                    assertEquals("native", args[0])
+                    listOf(Video.Server("source", "Fixture"))
+                }
+                else -> error(method.name)
+            }
+        } as Provider
+        val good = fixture(false)
+        val movie = Video.Type.Movie("tmdb", "Fixture", "2024-01-01", "", null)
+        var failures = 0
+        var published = 0
+        MatchedSources.discoverCandidates(listOf(fixture(true), good), movie, { true }, { failures++ }) { owner, batch ->
+            assertSame(good, owner)
+            assertEquals("source", batch.single().id)
+            published++
+        }
+        assertEquals(1, failures)
+        assertEquals(1, published)
+    }
 }

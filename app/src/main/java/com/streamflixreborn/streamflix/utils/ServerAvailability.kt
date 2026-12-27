@@ -21,9 +21,7 @@ import androidx.media3.exoplayer.source.preload.PreloadManagerListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.streamflixreborn.streamflix.StreamFlixApp
 import com.streamflixreborn.streamflix.models.Video
-import com.streamflixreborn.streamflix.providers.CineHaxProvider
 import com.streamflixreborn.streamflix.providers.Provider
-import com.streamflixreborn.streamflix.providers.RidomoviesProvider
 import com.streamflixreborn.streamflix.providers.SerienStreamProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -331,9 +329,7 @@ object ServerAvailability {
                                     val video = slots.measure(request, index, "resolution") {
                                         try {
                                             withTimeoutOrNull(EXTRACTION_TIMEOUT_MS) {
-                                                if (provider is TmdbProvider && owner === RidomoviesProvider) {
-                                                    RidomoviesProvider.getKidflixVideo(server)
-                                                } else owner.getVideo(server)
+                                                (server.resolver ?: owner).getVideo(server)
                                             }.also {
                                                 if (it == null) record(index, "extraction", java.net.SocketTimeoutException())
                                             }
@@ -353,8 +349,7 @@ object ServerAvailability {
                                         if (result.value.servers.any { it.selectionId == token && it.fresh() }) continue
                                         val candidate = PlaybackCandidate(
                                             index, variant, token, affinity, request,
-                                            primary = com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
-                                                (owner === RidomoviesProvider || owner === CineHaxProvider),
+                                            primary = provider is TmdbProvider && owner !== provider,
                                         )
                                         candidate.resolved(resolvedAt)
                                         if (media.source.isBlank()) {
@@ -403,9 +398,7 @@ object ServerAvailability {
                             }
                         }
                     }
-                    val cineHaxEarly = com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix" && provider is TmdbProvider &&
-                        provider.language.substringBefore('-').equals("en", true)
-                    val earlySources = if (cineHaxEarly) setOf<Provider>(CineHaxProvider) else emptySet()
+                    val englishCatalog = provider is TmdbProvider && provider.language == "en"
                     coroutineScope {
                         // A slow primary request must not hold back never-started lookups
                         // after failure or a lease change. Claim each deferred owner once.
@@ -418,46 +411,17 @@ object ServerAvailability {
                                 if (pending.isEmpty()) return@watchCoverage
                                 MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
                                     { record(0, "fallback", it) }, skipped = { skippedAgain.set(true); markSkipped() },
-                                    retryOnly = pending, excluded = earlySources
+                                    retryOnly = pending
                                 ) { owner, matches -> processBatch(owner, matches) }
                             }
                         }
                         coroutineScope {
                             channelFlow<Pair<Provider, List<Video.Server>>> {
-                                if (provider is TmdbProvider && com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix") {
-                                    if (cineHaxEarly) {
-                                        launch {
-                                            try {
-                                                val matches = withTimeoutOrNull(12_000L) {
-                                                    CineHaxProvider.findKidflixServers(videoType).ifEmpty {
-                                                        MatchedSources.lookup(CineHaxProvider, videoType)
-                                                    }
-                                                } ?: throw java.net.SocketTimeoutException()
-                                                if (matches.isNotEmpty()) send(CineHaxProvider to matches)
-                                            } catch (cancel: CancellationException) {
-                                                throw cancel
-                                            } catch (error: Exception) {
-                                                record(0, "discovery", error)
-                                            }
-                                        }
-                                        launch {
-                                            try {
-                                                val matches = withTimeoutOrNull(15_000L) {
-                                                    RidomoviesProvider.findKidflixServers(videoType)
-                                                } ?: throw java.net.SocketTimeoutException()
-                                                if (matches.isNotEmpty()) send(RidomoviesProvider to matches) else missed("Ridomovie")
-                                            } catch (cancel: CancellationException) {
-                                                throw cancel
-                                            } catch (error: Exception) {
-                                                missed("Ridomovie")
-                                                record(0, "discovery", error)
-                                            }
-                                        }
-                                    }
+                                if (englishCatalog) {
                                     launch {
                                         MatchedSources.discover(videoType, { demand.needs(result.value.servers) },
                                             { record(0, "fallback", it) },
-                                            skipped = ::markSkipped, deferred = ::defer, excluded = earlySources
+                                            skipped = ::markSkipped, deferred = ::defer
                                         ) { owner, matches ->
                                             send(owner to matches)
                                         }
@@ -477,7 +441,7 @@ object ServerAvailability {
                                 } catch (cancel: CancellationException) {
                                     throw cancel
                                 } catch (error: Exception) {
-                                    if (provider !is TmdbProvider || com.streamflixreborn.streamflix.BuildConfig.FLAVOR != "kidflix") throw error
+                                    if (!englishCatalog) throw error
                                     record(0, "discovery", error)
                                     result.update { if (it.finished) it else it.copy(error = error) }
                                 }

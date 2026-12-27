@@ -48,10 +48,10 @@ class DirectPlaybackTest {
         assertEquals(3, servers.map { it.selectionId }.distinct().size)
         assertSame(owner, servers[1].resolver)
         assertSame(attached, servers.last().video)
-        assertSame(servers.first(), directChoice(servers, null))
+        assertSame(servers.last(), directChoice(servers, null))
         assertSame(servers[1], directChoice(servers, servers[1].selectionId))
         assertSame(servers.last(), directChoice(servers, servers.last().sourceAffinityId))
-        assertSame(servers.first(), directChoice(servers, "stale"))
+        assertSame(servers.last(), directChoice(servers, "stale"))
         assertNull(directChoice(emptyList(), null))
     }
 
@@ -62,5 +62,17 @@ class DirectPlaybackTest {
     @Test(expected = CancellationException::class)
     fun cancellationDoesNotStartFallback() {
         runBlocking { directServers(provider { throw CancellationException() }, movie.id, movie) }
+    }
+
+    @Test fun automaticRecoveryPrefersMatchedOwnerAndKeepsManualOverride() {
+        val owner = provider { emptyList() }
+        val raw = Video.Server("id", "host", "url")
+        val matched = ownedDescriptors(owner, listOf(raw)).single()
+        assertNull(raw.resolver)
+        assertSame(owner, matched.resolver)
+        val options = DirectSources().append(listOf(raw, matched))
+        assertEquals(2, options.size)
+        assertSame(owner, directChoice(options, null)?.resolver)
+        assertSame(options.first(), directChoice(options, options.first().selectionId))
     }
 }

@@ -45,7 +45,7 @@ internal fun identity(vararg fields: String): String =
     java.util.UUID.nameUUIDFromBytes(fields.joinToString("") { "${it.length}:$it" }.toByteArray()).toString()
 
 internal val Video.Server.selectionId: String get() = candidate?.selectionId ?: preparedSelectionId ?: id
-internal val Video.Server.sourceAffinityId: String get() = candidate?.affinityId ?: identity(id)
+internal val Video.Server.sourceAffinityId: String get() = candidate?.affinityId ?: resolver?.let { identity(it.name, id) } ?: identity(id)
 
 /** Exact presentation identity is independent of representation list order. */
 internal fun Video.presentationIdentity(): String = identity(source, type.orEmpty(),
