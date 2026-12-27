@@ -56,3 +56,17 @@ StreamFlix now browses and searches TMDb English on TV and mobile, including int
 Play runs the TMDb English server list and compatible registered English on-demand providers concurrently. The registered candidates are SFlix, StreamingCommunity English, MKissa, Ridomovies, Anikoto and, for series, AnimePahe. Each needs separate live verification. IPTV and unregistered adapters are excluded. English catalog language does not guarantee an English audio track.
 
 Use the two approved movie and episode cases above. Confirm that a failed lookup leaves other providers available, a later match does not interrupt playback, and a manual choice is honored. Confirm the selected episode title and season before recording a pass. The TV acceptance gate remains open.
+
+## Audio language acceptance
+
+After generating the dual-audio fixtures, include `audioFallback` in the instrumentation
+modes. The first episode source has only Italian. The second has Italian marked
+default plus English. Expect one language rejection, two playback attempts, and
+confirmed playback on the English track of the second source.
+
+For a live Teen Titans episode, set English as the preferred series audio. Check
+that Italian-only sources do not start sustained playback. Verify that a source
+with both languages selects English, and that an English commentary track alone
+cannot qualify Italian dialogue. If no match is found, expect a manual list with
+reported languages. Unknown tags are unverified. Confirm a manual choice plays.
+Repeat on a non-English original to check that original dialogue is accepted.

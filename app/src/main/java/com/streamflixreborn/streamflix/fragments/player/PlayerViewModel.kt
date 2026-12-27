@@ -2,6 +2,10 @@ package com.streamflixreborn.streamflix.fragments.player
 
 
 import com.streamflixreborn.streamflix.utils.selectionId
+import com.streamflixreborn.streamflix.utils.languageCode
+import com.streamflixreborn.streamflix.utils.TrackIntent
+import com.streamflixreborn.streamflix.utils.dialogueLanguages
+import com.streamflixreborn.streamflix.utils.representations
 
 import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.utils.ServerAvailability
@@ -55,11 +59,14 @@ class PlayerViewModel internal constructor(
     val playPreviousOrNextEpisode: SharedFlow<Video.Type.Episode> = _playPreviousOrNextEpisode
     private val _availableServers = MutableStateFlow<List<Video.Server>>(emptyList())
     val availableServers = _availableServers.asStateFlow()
+    private var publishAlternates: ((List<Video.Server>) -> Unit)? = null
     private var direct = false
     private var discovery: Job? = null
     private var automaticSelection: Job? = null
     private var preferenceWindow = AudioPreferenceWindow()
     private var videoRequest: Job? = null
+    // Audio suitability is local to this title, not a transport failure.
+    private val alternateAudio = linkedMapOf<String, Set<String>>()
     private var failedServers = newFailureSet()
     private val observedPrepared = mutableSetOf<String>()
     private var discoverySnapshot: StateFlow<ServerAvailability.Result>? = null
@@ -211,7 +218,8 @@ class PlayerViewModel internal constructor(
         if (host != null) return audioOrder(host.originalLanguage, host.directPlayback || com.streamflixreborn.streamflix.BuildConfig.FLAVOR == "kidflix")
         val original = lastVideoType?.let { com.streamflixreborn.streamflix.utils.TMDb3.originalAudioLanguage(it) }
         return if (provider is com.streamflixreborn.streamflix.providers.TmdbProvider)
-            audioOrder(original, kids = true)
+            listOf(languageCode(savedAudioIntent()?.language.orEmpty()).ifBlank { "en" },
+                languageCode(original.orEmpty())).filter(String::isNotEmpty).distinct()
         else listOfNotNull(provider?.language)
     }
 
@@ -227,8 +235,7 @@ class PlayerViewModel internal constructor(
         val key = prefs.key(discoveryProvider?.name, series)
         if (prefs.read(com.streamflixreborn.streamflix.StreamFlixApp.instance, key, androidx.media3.common.C.TRACK_TYPE_TEXT) != null ||
             (key == null && !UserPreferences.subtitleName.isNullOrBlank())) return null
-        return audioLanguages().map { com.streamflixreborn.streamflix.utils.languageCode(it) }
-            .firstOrNull { it.isNotEmpty() && it != "en" }
+        return audioLanguages().takeIf { it.firstOrNull() == "en" }?.getOrNull(1)
     }
     private val requests = PlaybackRequestSessionGate()
     val discoveryProvider: Provider? = host?.provider ?: UserPreferences.currentProvider
@@ -286,6 +293,7 @@ class PlayerViewModel internal constructor(
         automaticSelection?.cancel()
         videoRequest?.cancel()
         if (!retainFailures) {
+            alternateAudio.clear()
             failedServers = newFailureSet()
             observedPrepared.clear()
             preferenceWindow = AudioPreferenceWindow()
@@ -294,6 +302,7 @@ class PlayerViewModel internal constructor(
             transitioning = false
         }
         updateDemand = null
+        publishAlternates = null
         discoverySnapshot = null
         lastVideoType = videoType
         lastId = id
@@ -312,6 +321,11 @@ class PlayerViewModel internal constructor(
             if ((host?.directPlayback ?: true) && !refresh) {
                 val sources = DirectSources()
                 val snapshot = MutableStateFlow(ServerAvailability.Result())
+                publishAlternates = { batch ->
+                    val expanded = sources.append(batch)
+                    snapshot.value = snapshot.value.copy(servers = expanded)
+                    _availableServers.value = expanded.filter(::eligible)
+                }
                 discoverDirect(provider, id, videoType).collect { batch ->
                     val servers = sources.append(batch)
                     if (servers.isNotEmpty()) requests.runIfCurrent(session) {
@@ -368,9 +382,40 @@ class PlayerViewModel internal constructor(
 
     suspend fun recover(failure: State.FailedLoadingVideo): Boolean {
         if (transitioning || _state.value !== failure) return true
-        failedServers.add(failure.server.selectionId)
-        ServerAvailability.outcome(failure.server, Outcome.FAILED)
+        if (failure.error !is AudioMismatch) {
+            failedServers.add(failure.server.selectionId)
+            ServerAvailability.outcome(failure.server, Outcome.FAILED)
+        }
         return chooseAndDispatch(failure, null, recovery = true)
+    }
+
+    private class AudioMismatch : Exception("No matching audio track")
+
+    internal fun checkAudio(attempt: Attempt, tracks: List<TrackIntent>): Boolean {
+        if (!owns(attempt)) return false
+        if (attempt.state.manual || attempt.tracker.confirmed || !usesTmdbPolicy() ||
+            (host != null && !host.directPlayback)) return true
+        val languages = dialogueLanguages(tracks)
+        val allowed = audioLanguages()
+        if (languages.any { it in allowed }) return true
+        // Some extractors return separate playlists instead of one multilingual master.
+        val media = attempt.state.video
+        if (media.alternateSources.isNotEmpty()) {
+            publishAlternates?.invoke(media.representations().drop(1).mapIndexed { index, variant ->
+                attempt.server.copy(name = "${attempt.server.name} #${index + 2}").also {
+                    it.resolver = attempt.server.resolver
+                    it.video = variant
+                }
+            })
+        }
+        alternateAudio[attempt.server.selectionId] = languages
+        host?.event("audio_mismatch", attempt.server)
+        _state.value = State.FailedLoadingVideo(AudioMismatch(), attempt.server)
+        return false
+    }
+
+    internal fun audioAlternatives() = availableServers.value.mapNotNull { server ->
+        alternateAudio[server.selectionId]?.let { server to it }
     }
 
     internal fun reportPlaybackFailure(attempt: Attempt, error: Exception) {
@@ -404,11 +449,11 @@ class PlayerViewModel internal constructor(
         while (!transitioning && _state.value === expected) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val result = snapshot.value
-            val options = updateAvailable(result)
+            val options = updateAvailable(result).filterNot { it.selectionId in alternateAudio }
             val intent = savedAudioIntent()
             val target = options.any { it.meetsPreferredAudio(intent) }
             val now = nowMs()
-            if (refreshIfNeeded(result, options)) return true
+            if (alternateAudio.isEmpty() && refreshIfNeeded(result, options)) return true
             if (preferenceWindow.mayDispatch(now, options.isNotEmpty(), target, result.finished, kidsTmdb())) {
                 val chosen = automaticChoice(options, hint)
                 // A newer publication or failure invalidates the ranking snapshot.
@@ -426,7 +471,7 @@ class PlayerViewModel internal constructor(
             }
             val remaining = if (options.isNotEmpty() && kidsTmdb()) preferenceWindow.remaining(now) else null
             awaitDecisionChange(snapshot, _state, expected, remaining) { latest ->
-                latest.finished || if (options.isEmpty()) latest.servers.any(::eligible)
+                latest.finished || if (options.isEmpty()) latest.servers.any { eligible(it) && it.selectionId !in alternateAudio }
                 else latest.servers.any { eligible(it) && it.meetsPreferredAudio(intent) }
             }
         }
@@ -491,7 +536,7 @@ class PlayerViewModel internal constructor(
                 val video = original.withSubtitleChoice(subtitleName, provider.language, disableAutoSubtitles)
                 if (video.source.isEmpty()) throw Exception("No source found")
 
-                requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server)) }
+                requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server, manual)) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -614,7 +659,7 @@ class PlayerViewModel internal constructor(
         class SuccessLoadingServers(val servers: List<Video.Server>) : State()
         data class FailedLoadingServers(val error: Exception) : State()
         class LoadingVideo(val server: Video.Server) : State()
-        class SuccessLoadingVideo(val video: Video, val server: Video.Server) : State()
+        class SuccessLoadingVideo(val video: Video, val server: Video.Server, val manual: Boolean = false) : State()
         data class FailedLoadingVideo(val error: Exception, val server: Video.Server) : State()
     }
 

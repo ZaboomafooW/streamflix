@@ -101,6 +101,18 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             }
             if (count == 0) Log.d("PlaybackTracks", "$correlation event=$event elapsedMs=$elapsed audioText=unobserved")
         }
+        fun checkAudio(tracks: Tracks): Boolean {
+            if (tracks.isEmpty) return true
+            val inventory = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
+                (0 until group.length).filter { group.isTrackSupported(it) }.map {
+                    com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.describe(group.getTrackFormat(it))
+                }
+            }
+            if (inventory.isEmpty() && player.playbackState != Player.STATE_READY) return true
+            if (model.checkAudio(attempt, inventory)) return true
+            player.pause()
+            return false
+        }
         var correctedAudio = false
         fun correctAudio(tracks: Tracks): Boolean {
             if (correctedAudio || attempt.tracker.rendered || !owns()) return false
@@ -152,13 +164,14 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!owns()) return
+                if (playbackState == Player.STATE_READY && !checkAudio(player.currentTracks)) return
                 if (playbackState == Player.STATE_ENDED) model.completed(attempt)
                 if (owns()) events.onPlaybackStateChanged(playbackState)
             }
             override fun onTracksChanged(tracks: Tracks) {
                 if (!owns()) return
                 logTracks("tracks_changed", tracks)
-                events.onTracksChanged(tracks)
+                if (checkAudio(tracks)) events.onTracksChanged(tracks)
                 // Settings applies the owned explicit choice in onEvents first.
             }
             override fun onEvents(player: Player, events: Player.Events) {

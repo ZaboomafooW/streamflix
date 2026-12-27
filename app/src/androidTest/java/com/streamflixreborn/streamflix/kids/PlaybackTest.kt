@@ -40,7 +40,7 @@ class PlaybackTest : Instrumentation() {
             val defaults = listOf("webview", "mp4", "episode", "dash", "missing", "audio", "startup", "error", "stall",
                     "pause", "repeat", "short", "back", "discover", "exhaust")
             for (mode in selectedModes ?: defaults) {
-                require(mode in defaults || mode in listOf("directMovie", "directEpisode", "dualMP4", "dualHLS", "dualDASH", "preferences"))
+                require(mode in defaults || mode in listOf("audioFallback", "directMovie", "directEpisode", "dualMP4", "dualHLS", "dualDASH", "preferences"))
                 val value = if (mode == "preferences") {
                     preferenceRoundTrip()
                     "passed"
@@ -94,9 +94,9 @@ class PlaybackTest : Instrumentation() {
     }
 
     private fun playWithServers(mode: String, http: FixtureServer, secondary: FixtureServer): String {
-        val direct = mode == "directMovie" || mode == "directEpisode"
+        val direct = mode == "audioFallback" || mode == "directMovie" || mode == "directEpisode"
         val id = "fixture-$mode"
-        val title = if (mode == "episode" || mode == "directEpisode") Video.Type.Episode(id, 1, "Episode", null, null,
+        val title = if (mode == "audioFallback" || mode == "episode" || mode == "directEpisode") Video.Type.Episode(id, 1, "Episode", null, null,
             Video.Type.Episode.TvShow("series", "Series", null, null, null, null),
             Video.Type.Episode.Season(1, "One")) else Video.Type.Movie(id, "Fixture", "", "", null)
         val recovery = direct || mode in listOf("startup", "error", "stall", "audio")
@@ -107,6 +107,7 @@ class PlaybackTest : Instrumentation() {
             else -> mode
         }
         val file = when (mode) {
+            "audioFallback" -> "dual-italian.mp4"
             "directMovie", "directEpisode", "dualMP4" -> "dual.mp4"
             "dualHLS" -> "dual.m3u8"
             "dualDASH" -> "dual.mpd"
@@ -142,7 +143,7 @@ class PlaybackTest : Instrumentation() {
         PlaybackFixtureActivity.fixture = object : PlaybackHost {
             override val directPlayback = direct
             override val provider = source
-            override val originalLanguage = if (mode.startsWith("dual")) "it" else "ja"
+            override val originalLanguage = if (mode == "audioFallback") "en" else if (mode.startsWith("dual")) "it" else "ja"
             override val limits = Deadlines(6000, 3500)
             override fun event(name: String, server: Video.Server?) {
                 when (name) {
@@ -241,8 +242,8 @@ class PlaybackTest : Instrumentation() {
                     waitEvent("confirmed")
                     check(count("PROGRESS") == 0 && count("prepare") == 1)
                 }
-                "directMovie", "directEpisode" -> {
-                    waitEvent("error")
+                "audioFallback", "directMovie", "directEpisode" -> {
+                    waitEvent(if (mode == "audioFallback") "audio_mismatch" else "error")
                     waitEvent("frame")
                     waitEvent("confirmed")
                     check(http.calls.get() > 0 && secondary.calls.get() > 0)

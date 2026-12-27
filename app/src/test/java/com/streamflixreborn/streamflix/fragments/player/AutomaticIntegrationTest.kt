@@ -16,6 +16,58 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutomaticIntegrationTest {
     private val movie = Video.Type.Movie("fixture", "Fixture", "", "", null)
+    @Test fun teenTitansSkipsItalianAndChecksEveryTrackBeforeAcceptingEnglish() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val source = Source().apply { release.complete(Unit); alternate = Video("alternate") }
+        val host = object : PlaybackHost {
+            override val directPlayback = true
+            override val provider = source
+            override val originalLanguage = "en"
+            override val limits = Deadlines()
+            override fun event(name: String, server: Video.Server?) {}
+        }
+        val episode = Video.Type.Episode("one", 1, "Final Exam", null, null,
+            Video.Type.Episode.TvShow("series", "Teen Titans", null, null, "2003", null),
+            Video.Type.Episode.Season(1, null))
+        val vm = PlayerViewModel(episode, episode.id, host)
+        fun track(tag: String, role: Int = 0) = TrackIntent(tag, "", role, 0, 2)
+        try {
+            runBlocking {
+                withTimeout(5000) {
+                    suspend fun attempt(): PlayerViewModel.Attempt {
+                        val loaded = vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
+                            as PlayerViewModel.State.SuccessLoadingVideo
+                        return requireNotNull(vm.beginAttempt(loaded.server))
+                    }
+                    vm.state.first { it is PlayerViewModel.State.SuccessLoadingServers }
+                    vm.selectAutomatic(null)
+                    val first = attempt()
+                    assertFalse(vm.checkAudio(first, listOf(track("ita"),
+                        track("en", androidx.media3.common.C.ROLE_FLAG_COMMENTARY))))
+                    assertTrue(vm.recover(vm.state.first() as PlayerViewModel.State.FailedLoadingVideo))
+                    val alternate = attempt()
+                    assertEquals("alternate", alternate.state.video.source)
+                    assertFalse(vm.checkAudio(alternate, listOf(track("it"))))
+                    assertTrue(vm.recover(vm.state.first() as PlayerViewModel.State.FailedLoadingVideo))
+                    val second = attempt()
+                    assertEquals("second", second.server.src)
+                    assertTrue(vm.checkAudio(second, listOf(track("it"), track("fr"), track("eng-US"))))
+                    assertFalse(vm.checkAudio(first, listOf(track("en"))))
+                    assertTrue(vm.owns(second))
+                    assertEquals(setOf("it"), vm.audioAlternatives().first().second)
+                    assertFalse(vm.checkAudio(second, listOf(track("und"))))
+                    assertFalse(vm.recover(vm.state.first() as PlayerViewModel.State.FailedLoadingVideo))
+                    assertEquals(1, source.calls)
+                    vm.selectServer(first.server.selectionId)
+                    assertTrue(vm.checkAudio(attempt(), listOf(track("ita"))))
+                }
+            }
+        } finally {
+            vm.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun directRecoveryUsesSecondDescriptorWithoutPrevalidation() {
         Dispatchers.setMain(Dispatchers.Unconfined)
         val source = Source().apply { release.complete(Unit) }
@@ -36,6 +88,7 @@ class AutomaticIntegrationTest {
                     val first = vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
                         as PlayerViewModel.State.SuccessLoadingVideo
                     assertEquals("first", first.server.src)
+                    assertTrue(vm.checkAudio(requireNotNull(vm.beginAttempt(first.server)), listOf(TrackIntent("jpn", "", 0, 0, 2))))
                     vm.reportPlaybackFailure(requireNotNull(vm.beginAttempt(first.server)), java.io.IOException())
                     assertTrue(vm.recover(vm.state.first() as PlayerViewModel.State.FailedLoadingVideo))
                     val second = vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
@@ -55,13 +108,14 @@ class AutomaticIntegrationTest {
         override val language = "en"
         val release = CompletableDeferred<Unit>()
         var calls = 0
+        var alternate: Video? = null
         override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
             calls++
             return listOf("first", "second").map { Video.Server("same", "same", it) }
         }
         override suspend fun getVideo(server: Video.Server): Video {
             if (server.src == "second") release.await()
-            return Video(server.src)
+            return Video(server.src, alternateSources = listOfNotNull(alternate.takeIf { server.src == "first" }))
         }
         override suspend fun validate(media: Video) = true
     }

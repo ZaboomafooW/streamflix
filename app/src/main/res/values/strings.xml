@@ -603,4 +603,6 @@
     <string name="hero_save">+ Watchlist</string>
     <string name="hero_resume">Resume</string>
     <string name="hero_play">Play</string>
+    <string name="audio_alternatives">No preferred or original audio found. Choose another source?</string>
+    <string name="audio_unverified">Unverified audio</string>
 </resources>

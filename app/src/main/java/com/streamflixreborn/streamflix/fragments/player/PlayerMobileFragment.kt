@@ -374,6 +374,7 @@ class PlayerMobileFragment : Fragment() {
                         playback.clear()
                         if (playerLive) player.stop()
                         if (!viewModel.recover(state)) {
+                            if (offerAlternateAudio(viewModel) { findNavController().navigateUp() }) return@collect
                             val providerName = viewModel.discoveryProvider?.name ?: ""
                             val isTmdb = providerName.contains("TMDb", ignoreCase = true)
                             val isAD = providerName.contains("AfterDark", ignoreCase = true)

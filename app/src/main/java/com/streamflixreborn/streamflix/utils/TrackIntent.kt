@@ -38,3 +38,11 @@ internal fun ordinaryAudioCorrection(tracks: List<TrackIntent>, selected: Set<In
     val best = tracks.indices.minByOrNull(::rank) ?: return null
     return best.takeIf { rank(it) < selected.minOf(::rank) }
 }
+
+/** Check every supported dialogue track, including tracks not selected by default. */
+internal fun dialogueLanguages(tracks: List<TrackIntent>): Set<String> {
+    val extras = androidx.media3.common.C.ROLE_FLAG_COMMENTARY or
+        androidx.media3.common.C.ROLE_FLAG_DESCRIBES_VIDEO
+    return tracks.asSequence().filter { it.role and extras == 0 }
+        .map { languageCode(it.language) }.filter(String::isNotBlank).toSet()
+}

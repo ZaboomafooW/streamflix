@@ -14,3 +14,4 @@ ffmpeg -y -v error -i dual.mp4 -map 0 -c copy -f dash -seg_duration 2 \
 ffmpeg -y -v error -i dual.mp4 -map 0 -c copy -f hls -hls_time 2 -hls_list_size 0 \
   -var_stream_map 'v:0,agroup:dialogue a:0,agroup:dialogue,language:ita,default:yes a:1,agroup:dialogue,language:eng,default:no' \
   -master_pl_name dual.m3u8 dual_%v.m3u8
+ffmpeg -y -v error -i dual.mp4 -map 0:v -map 0:a:0 -c copy -movflags faststart dual-italian.mp4

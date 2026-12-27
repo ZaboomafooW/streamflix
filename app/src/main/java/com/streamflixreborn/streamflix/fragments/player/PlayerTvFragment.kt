@@ -433,6 +433,7 @@ class PlayerTvFragment : Fragment() {
                             playback.clear()
                             if (playerLive) player.stop()
                             if (!viewModel.recover(state)) {
+                                if (offerAlternateAudio(viewModel) { findNavController().navigateUp() }) return@collect
                                 if (offerVidSrcAfterFailure()) return@collect
                                 val providerName = viewModel.discoveryProvider?.name ?: ""
                                 val isTmdb = providerName.contains("TMDb", ignoreCase = true)
