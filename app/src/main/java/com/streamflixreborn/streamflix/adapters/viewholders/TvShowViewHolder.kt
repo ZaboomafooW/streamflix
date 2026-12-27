@@ -304,7 +304,9 @@ class TvShowViewHolder(
                 }
             }
         }
-        setPoster(binding.ivTvShowPoster)
+        if (!tvShow.banner.isNullOrBlank()) {
+            binding.ivTvShowPoster.loadTvShowBanner(tvShow) { centerCrop().fallback(R.drawable.glide_fallback_cover) }
+        } else setPoster(binding.ivTvShowPoster)
         bindRibbons(binding.ivTvShowFavoriteRibbon, binding.ivTvShowWatchedRibbon)
         binding.tvTvShowQuality.apply {
             text = tvShow.quality ?: ""

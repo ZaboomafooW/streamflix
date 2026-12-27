@@ -232,10 +232,6 @@ class SettingsTvFragment : LeanbackPreferenceFragmentCompat() {
 
     private fun renderCurrentScreen() {
         setPreferencesFromResource(R.xml.settings_tv, currentScreenState.rootKey)
-        findPreference<Preference>("advanced_catalogs")?.setOnPreferenceClickListener {
-            androidx.navigation.fragment.NavHostFragment.findNavController(this).navigate(R.id.providers)
-            true
-        }
         if (::backupRestoreManager.isInitialized) {
             displaySettings()
         }
@@ -472,12 +468,12 @@ class SettingsTvFragment : LeanbackPreferenceFragmentCompat() {
         bindAnimeOnlineNinjaPreferredServer()
 
         findPreference<EditTextPreference>("TMDB_API_KEY")?.apply {
-            summary = if (UserPreferences.tmdbApiKey.isEmpty()) getString(R.string.settings_tmdb_api_key_summary) else UserPreferences.tmdbApiKey
+            summary = if (UserPreferences.tmdbApiKey.isEmpty()) getString(R.string.settings_tmdb_api_key_summary) else "••••••••"
             text = UserPreferences.tmdbApiKey
             setOnPreferenceChangeListener { _, newValue ->
                 val newKey = (newValue as String).trim()
                 UserPreferences.tmdbApiKey = newKey
-                summary = if (newKey.isEmpty()) getString(R.string.settings_tmdb_api_key_summary) else newKey
+                summary = if (newKey.isEmpty()) getString(R.string.settings_tmdb_api_key_summary) else "••••••••"
                 val message = if (newKey.isEmpty()) {
                     getString(R.string.settings_tmdb_api_key_reset)
                 } else {
@@ -2002,7 +1998,7 @@ class SettingsTvFragment : LeanbackPreferenceFragmentCompat() {
         }
 
         findPreference<EditTextPreference>("TMDB_API_KEY")?.apply {
-            summary = if (UserPreferences.tmdbApiKey.isEmpty()) getString(R.string.settings_tmdb_api_key_summary) else UserPreferences.tmdbApiKey
+            summary = if (UserPreferences.tmdbApiKey.isEmpty()) getString(R.string.settings_tmdb_api_key_summary) else "••••••••"
             text = UserPreferences.tmdbApiKey
         }
 

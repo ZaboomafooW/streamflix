@@ -90,7 +90,7 @@ class CategoryViewHolder(
         onMovieLongClick: ((Movie) -> Unit)?,
         onTvShowLongClick: ((TvShow) -> Unit)?,
     ) {
-        binding.tvCategoryTitle.text = category.name
+        binding.tvCategoryTitle.text = category.name.ifBlank { context.getString(R.string.app_name) }
 
         binding.rvCategory.apply {
             val categoryAdapter = (adapter as? AppAdapter) ?: AppAdapter().also { adapter = it }
@@ -114,7 +114,7 @@ class CategoryViewHolder(
         onMovieLongClick: ((Movie) -> Unit)?,
         onTvShowLongClick: ((TvShow) -> Unit)?,
     ) {
-        binding.tvCategoryTitle.text = category.name
+        binding.tvCategoryTitle.text = category.name.ifBlank { context.getString(R.string.app_name) }
         binding.hgvCategory.apply {
             setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
 
@@ -141,7 +141,7 @@ class CategoryViewHolder(
         onMovieLongClick: ((Movie) -> Unit)?,
         onTvShowLongClick: ((TvShow) -> Unit)?,
     ) {
-        binding.tvCategoryTitle.text = category.name
+        binding.tvCategoryTitle.text = category.name.ifBlank { context.getString(R.string.app_name) }
         val handler = Handler(Looper.getMainLooper())
         if (category.list.size > 1) handler.postDelayed(8_000) {
             binding.vpCategorySwiper.currentItem += 1
@@ -218,7 +218,7 @@ class CategoryViewHolder(
     }
 
     private fun displayTvSwiper(binding: ContentCategorySwiperTvBinding) {
-        binding.tvCategoryTitle.text = category.name
+        binding.tvCategoryTitle.text = category.name.ifBlank { context.getString(R.string.app_name) }
         val selected = category.list.getOrNull(category.selectedIndex) as? Show ?: return
 
         fun checkProviderAndRun(show: Show, action: () -> Unit) {

@@ -471,7 +471,9 @@ class MovieViewHolder(
             }
         }
 
-        binding.ivMoviePoster.loadMoviePoster(movie) {
+        if (!movie.banner.isNullOrBlank()) {
+            binding.ivMoviePoster.loadMovieBanner(movie) { centerCrop().fallback(R.drawable.glide_fallback_cover) }
+        } else binding.ivMoviePoster.loadMoviePoster(movie) {
             fallback(R.drawable.glide_fallback_cover)
             centerCrop()
             transition(DrawableTransitionOptions.withCrossFade())

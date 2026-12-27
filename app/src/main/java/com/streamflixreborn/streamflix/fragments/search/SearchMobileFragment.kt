@@ -147,12 +147,7 @@ class SearchMobileFragment : Fragment() {
                         return@setOnEditorActionListener true
                     }
 
-                    if (binding.swGlobalSearch.isChecked) {
-                        val currentLanguage = UserPreferences.currentProvider?.language ?: "es"
-                        viewModel.searchGlobal(query, currentLanguage)
-                    } else {
-                        viewModel.search(query)
-                    }
+                    viewModel.search(query)
                     return@setOnEditorActionListener true
                 }
                 return@setOnEditorActionListener false

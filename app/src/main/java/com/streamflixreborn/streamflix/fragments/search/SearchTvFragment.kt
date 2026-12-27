@@ -43,7 +43,6 @@ class SearchTvFragment : Fragment() {
 
     private val database by lazy { AppDatabase.getInstance(requireContext()) }
     private val viewModel by viewModelsFactory { SearchViewModel(database) }
-    private var isGlobalSearchChecked: Boolean = false
 
     private val appAdapter by lazy {
         AppAdapter().apply {
@@ -166,16 +165,7 @@ class SearchTvFragment : Fragment() {
         val query = binding.etSearch.text?.toString().orEmpty()
         hideKeyboard()
 
-        if (isGlobalSearchChecked) {
-            if (query.isBlank()) {
-                Toast.makeText(requireContext(), getString(R.string.search_empty_query), Toast.LENGTH_SHORT).show()
-                return true
-            }
-            val currentLanguage = UserPreferences.currentProvider?.language ?: "es"
-            viewModel.searchGlobal(query, currentLanguage)
-        } else {
-            viewModel.search(query)
-        }
+        viewModel.search(query)
         return true
     }
 
@@ -183,13 +173,6 @@ class SearchTvFragment : Fragment() {
         val isIptv = UserPreferences.currentProvider is IptvProvider
         val hintStringRes = if (isIptv) R.string.search_input_hint_iptv else R.string.search_input_hint
         binding.etSearch.hint = getString(hintStringRes)
-
-        binding.llGlobalSearch.setOnClickListener {
-            isGlobalSearchChecked = !isGlobalSearchChecked
-            binding.ivGlobalSearchSwitch.setImageResource(
-                if (isGlobalSearchChecked) R.drawable.ic_switch_on else R.drawable.ic_switch_off
-            )
-        }
 
         binding.etSearch.apply {
             setOnEditorActionListener { _, actionId, event ->
@@ -273,7 +256,7 @@ class SearchTvFragment : Fragment() {
             setOnClickListener { if (!voiceHelper.isListening) voiceHelper.startWithPermissionCheck() }
         }
 
-        listOf(binding.btnSearchClear, binding.btnSearchVoice, binding.llGlobalSearch).forEach { view ->
+        listOf(binding.btnSearchClear, binding.btnSearchVoice).forEach { view ->
             view.setOnKeyListener { _, keyCode, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_BACK) {
                     focusSearchContent()
@@ -303,15 +286,7 @@ class SearchTvFragment : Fragment() {
 
     private fun focusSearchContent(): Boolean {
         val hasResults = appAdapter.itemCount > 0 && binding.vgvSearch.visibility == View.VISIBLE
-        return when {
-            hasResults -> {
-                binding.vgvSearch.requestFocus()
-            }
-            binding.llGlobalSearch.visibility == View.VISIBLE -> {
-                binding.llGlobalSearch.requestFocus()
-            }
-            else -> false
-        }
+        return hasResults && binding.vgvSearch.requestFocus()
     }
 
     private fun displaySearch(list: List<AppAdapter.Item>, hasMore: Boolean) {

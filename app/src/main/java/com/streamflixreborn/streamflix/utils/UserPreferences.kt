@@ -62,29 +62,19 @@ object UserPreferences {
     }
 
 
+    // Provider-native identifiers must never replace the catalog or its Room database.
+    private val catalog by lazy { TmdbProvider("en") }
     var currentProvider: Provider?
-        get() {
-            // Existing native catalogs remain available through advanced settings.
-            // Keep the last selection intact during upgrade until the library migrates.
-            val providerName = Key.CURRENT_PROVIDER.getString()
-            if (providerName.isNullOrBlank() ||
-                (!providerName.startsWith("TMDb (") && !prefs.getBoolean("legacy_catalog", false))) {
-                return TmdbProvider("en")
-            }
-            if (providerName?.startsWith("TMDb (") == true && providerName.endsWith(")")) {
-                val lang = providerName.substringAfter("TMDb (").substringBefore(")")
-                return TmdbProvider(lang)
-            }
-            return Provider.providers.keys.find { it.name == providerName }
-        }
+        get() = catalog
         set(value) {
+            // Legacy selection screens can only reselect the canonical catalog.
+            if (value?.name != catalog.name) return
             // CRITICO: Resetta l'istanza del database prima di cambiare provider
             // per forzare la creazione di un nuovo database file corretto.
             AppDatabase.resetInstance()
 
             ServerAvailability.invalidate()
-            prefs.edit().putBoolean("legacy_catalog", value != null && value !is TmdbProvider).apply()
-            Key.CURRENT_PROVIDER.setString(value?.name)
+            Key.CURRENT_PROVIDER.setString(catalog.name)
             runCatching {
                 ArtworkRepairScheduler.schedule(StreamFlixApp.instance, value)
             }

@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -16,17 +15,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.navOptions
 import com.bumptech.glide.Glide
-import com.tanasi.navigation.widget.setupWithNavController
 import com.streamflixreborn.streamflix.BuildConfig
 import com.streamflixreborn.streamflix.R
 import com.streamflixreborn.streamflix.database.AppDatabase
 import com.streamflixreborn.streamflix.databinding.ActivityMainTvBinding
-import com.streamflixreborn.streamflix.databinding.ContentHeaderMenuMainTvBinding
 import com.streamflixreborn.streamflix.fragments.player.PlayerTvFragment
 import com.streamflixreborn.streamflix.fragments.search.SearchTvFragment
 import com.streamflixreborn.streamflix.ui.UpdateAppTvDialog
-import com.streamflixreborn.streamflix.providers.IptvProvider
-import com.streamflixreborn.streamflix.providers.Provider
 import com.streamflixreborn.streamflix.providers.Cine24hProvider
 import com.streamflixreborn.streamflix.providers.FilmyOnlineCcProvider
 import com.streamflixreborn.streamflix.providers.ZaluknijProvider
@@ -88,61 +83,42 @@ class MainTvActivity : FragmentActivity() {
             return
         }
 
-        binding.navMain.setupWithNavController(navController)
-        binding.navMain.menuView.forEach { child, item ->
-            if (item.itemId == R.id.search) {
-                child.setOnKeyListener { _, keyCode, event ->
-                    if (event.action == KeyEvent.ACTION_DOWN &&
-                        event.repeatCount == 0 &&
-                        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT &&
-                        navController.currentDestination?.id == R.id.search
-                    ) {
-                        (getCurrentFragment() as? SearchTvFragment)?.focusSearchInput() == true
-                    } else {
-                        false
-                    }
-                }
-            }
+        val items = mutableMapOf<Destination, View>()
+        var lastContent: View? = null
+        fun leaveRail() {
+            if ((getCurrentFragment() as? SearchTvFragment)?.focusSearchInput() == true) return
+            if (lastContent?.takeIf { it.isShown && it.isAttachedToWindow }?.requestFocus() != true)
+                binding.navMainFragment.requestFocus()
         }
-        updateNavigationVisibility()
+        val rail = StreamNavigationRail(this, items, select = { entry ->
+            if (entry.id != navController.currentDestination?.id) {
+                lastContent = null
+                navController.navigate(entry.id, null, navOptions {
+                    popUpTo(R.id.home) { inclusive = false }
+                    launchSingleTop = true
+                })
+            }
+            binding.navMainFragment.post { leaveRail() }
+        }, leave = ::leaveRail)
+        binding.navMain.addView(rail.scrim)
+        binding.navMain.addView(rail, (resources.displayMetrics.density * StreamNavigationRail.EXPANDED_WIDTH).toInt(), -1)
+        binding.root.viewTreeObserver.addOnGlobalFocusChangeListener { old, _ ->
+            if (rail.hasFocus() && !rail.expanded && old != null && old !== binding.ivSplashOverlay)
+                lastContent = old
+            rail.expand(rail.hasFocus())
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             binding.navMainFragment.isFocusedByDefault = true
         }
 
         navController.addOnDestinationChangedListener { _, destination, _ ->
-            binding.navMain.headerView?.apply {
-                val header = ContentHeaderMenuMainTvBinding.bind(this)
-
-                header.ivNavigationHeaderIcon.setImageResource(R.mipmap.ic_launcher)
-                header.tvNavigationHeaderTitle.text = getString(R.string.app_name)
-                header.tvNavigationHeaderSubtitle.text = getString(R.string.main_menu_home)
-                val palette = ThemeManager.palette(UserPreferences.selectedTheme)
-                header.tvNavigationHeaderTitle.setTextColor(palette.tvHeaderPrimary)
-                header.tvNavigationHeaderSubtitle.setTextColor(palette.tvHeaderSecondary)
-                setBackgroundColor(palette.tvNavBackground)
-
-                setOnOpenListener {
-                    header.tvNavigationHeaderTitle.visibility = View.VISIBLE
-                    header.tvNavigationHeaderSubtitle.visibility = View.VISIBLE
-                }
-                setOnCloseListener {
-                    header.tvNavigationHeaderTitle.visibility = View.GONE
-                    header.tvNavigationHeaderSubtitle.visibility = View.GONE
-                }
-
-                setOnClickListener {
-                    navigateToProviderHome(navController)
-                }
-            }
-
-            when (destination.id) {
-                R.id.search, R.id.home, R.id.movies, R.id.tv_shows, R.id.favorites, R.id.settings -> {
-                    binding.navMain.visibility = View.VISIBLE
-                    updateNavigationVisibility()
-                }
-                else -> binding.navMain.visibility = View.GONE
-            }
+            val visible = items.keys.any { it.id == destination.id }
+            binding.navMain.visibility = if (visible) View.VISIBLE else View.GONE
+            binding.railSpace.visibility = binding.navMain.visibility
+            items.forEach { (entry, view) -> view.isSelected = entry.id == destination.id }
+            lastContent = null
+            if (!visible) rail.expand(false)
         }
 
         lifecycleScope.launch {
@@ -173,10 +149,10 @@ class MainTvActivity : FragmentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when (navController.currentDestination?.id) {
-                    R.id.home -> if (binding.navMain.hasFocus()) finish() else binding.navMain.requestFocus()
+                    R.id.home -> if (binding.navMain.hasFocus()) finish() else items[Destination.HOME]?.requestFocus()
                     R.id.settings, R.id.search, R.id.movies, R.id.tv_shows, R.id.favorites -> {
                         navigateToProviderHome(navController)
-                        binding.navMain.requestFocus()
+                        items[Destination.HOME]?.requestFocus()
                     }
                     else -> {
                         val handled = (getCurrentFragment() as? PlayerTvFragment)?.onBackPressed() ?: false
@@ -196,23 +172,6 @@ class MainTvActivity : FragmentActivity() {
         val palette = ThemeManager.palette(UserPreferences.selectedTheme)
         window.statusBarColor = palette.systemBar
         window.navigationBarColor = palette.systemBar
-        binding.navMain.setBackgroundColor(palette.tvNavBackground)
-        binding.navMain.headerView?.let { headerView ->
-            headerView.setBackgroundColor(palette.tvNavBackground)
-            val header = ContentHeaderMenuMainTvBinding.bind(headerView)
-            header.tvNavigationHeaderTitle.setTextColor(palette.tvHeaderPrimary)
-            header.tvNavigationHeaderSubtitle.setTextColor(palette.tvHeaderSecondary)
-        }
-    }
-    
-    private fun updateNavigationVisibility() {
-        UserPreferences.currentProvider?.let { provider ->
-            binding.navMain.menu.findItem(R.id.movies)?.isVisible = Provider.supportsMovies(provider)
-            val tvShowsItem = binding.navMain.menu.findItem(R.id.tv_shows)
-            tvShowsItem?.isVisible = Provider.supportsTvShows(provider)
-            tvShowsItem?.title = if (provider is IptvProvider)
-                getString(R.string.main_menu_all_channels) else getString(R.string.main_menu_tv_shows)
-        }
     }
 
     fun adjustLayoutDelta(deltaX: Int?, deltaY: Int?) {
