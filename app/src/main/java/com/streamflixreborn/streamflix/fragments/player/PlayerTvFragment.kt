@@ -426,7 +426,7 @@ class PlayerTvFragment : Fragment() {
                         is PlayerViewModel.State.SuccessLoadingVideo -> {
                             PlayerSettingsView.Settings.ExtraBuffering.init(state.video.extraBuffering)
                             PlayerSettingsView.Settings.SoftwareDecoder.init(false)
-                            displayVideo(state.video, state.server)
+                            displayVideo(state.video, state.server, startPositionMs = viewModel.recoveryPositionMs)
                         }
 
                         is PlayerViewModel.State.FailedLoadingVideo -> {

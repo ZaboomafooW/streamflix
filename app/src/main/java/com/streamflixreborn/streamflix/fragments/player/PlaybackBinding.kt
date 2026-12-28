@@ -197,8 +197,10 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 if (!owns()) return
                 attempt.tracker.positionDiscontinuity()
-                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                    model.recordSeek(attempt, newPosition.positionMs)
                     watchdog.interrupt()
+                }
             }
             override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
                 if (owns()) logTracks("parameters", player.currentTracks)
@@ -229,7 +231,13 @@ internal class PlaybackBinding(private val stopProgress: () -> Unit) {
                     player.playbackState != Player.STATE_ENDED
                 val position = player.currentPosition
                 val wasConfirmed = attempt.tracker.confirmed
-                model.observe(attempt, eligible && player.isPlaying, position)
+                model.observe(attempt, eligible && player.isPlaying, position) {
+                    player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
+                        (0 until group.length).filter { group.isTrackSelected(it) }.map {
+                            com.streamflixreborn.streamflix.utils.SeriesTrackPreferences.describe(group.getTrackFormat(it))
+                        }
+                    }
+                }
                 if (!wasConfirmed && attempt.tracker.confirmed) logTracks("confirmed", player.currentTracks)
                 if (BuildConfig.DEBUG && attempt.tracker.rendered && !attempt.tracker.confirmed && samplesLeft > 0) {
                     val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt

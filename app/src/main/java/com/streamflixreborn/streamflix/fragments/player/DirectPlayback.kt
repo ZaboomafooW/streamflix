@@ -81,7 +81,8 @@ internal class DirectSources {
 }
 
 internal fun directChoice(servers: List<Video.Server>, hint: String?) =
-    servers.firstOrNull { it.sourceAffinityId == hint || it.selectionId == hint }
+    servers.firstOrNull { it.selectionId == hint }
+        ?: servers.firstOrNull { hint != null && (it.seriesSource() == hint || it.sourceAffinityId == hint) }
         ?: servers.firstOrNull { it.video != null }
         ?: servers.firstOrNull { it.resolver != null }
         ?: servers.firstOrNull()

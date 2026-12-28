@@ -70,3 +70,10 @@ with both languages selects English, and that an English commentary track alone
 cannot qualify Italian dialogue. If no match is found, expect a manual list with
 reported languages. Unknown tags are unverified. Confirm a manual choice plays.
 Repeat on a non-English original to check that original dialogue is accepted.
+
+## Source recovery acceptance
+
+1. Play an episode with matching preferred dialogue for at least ten seconds of sustained progress. Reopen the app and select another episode of that series. Expect the last confirmed provider and server to get priority if available. Changing the preferred language or series must use a separate preference. Only opaque identifiers are stored.
+2. Delay the preferred lookup. Automatic resolution gives it 1.5 seconds before starting one backup and caps each cooperative lookup at eight seconds. A successful fast lookup should avoid the second request. Manual server choices remain exclusive.
+3. With two compatible sources, play past one minute, rewind and interrupt the source. Check that TV and mobile resume near the new position even when a replacement fails before its first frame. Verify the next episode starts with its own progress.
+4. Simulate a source with no first frame and one with stalled progress. Provisional automatic watchdog thresholds are 15 seconds and 12 seconds respectively, excluding pauses and background time. Record physical timings before tuning.

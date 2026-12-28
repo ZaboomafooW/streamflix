@@ -47,7 +47,20 @@ class PlayerViewModel internal constructor(
     internal val host: PlaybackHost? = null,
 ) : ViewModel() {
 
-    internal val deadlines = host?.limits ?: Deadlines()
+    internal val deadlines = host?.limits ?: Deadlines(startupMs = 15_000, stallMs = 12_000)
+    private val position = RecoveryPosition()
+    internal val recoveryPositionMs get() = position.millis
+
+    private val sourceMemory by lazy {
+        com.streamflixreborn.streamflix.StreamFlixApp.instance
+            .getSharedPreferences("confirmed_series_sources", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun memoryKey(): String? {
+        if (host != null) return null
+        val type = lastVideoType as? Video.Type.Episode ?: return null
+        return seriesMemoryKey(discoveryProvider?.name ?: return null, type, audioLanguages().firstOrNull() ?: return null)
+    }
     private val _state = MutableStateFlow<State>(State.LoadingServers)
     val state: Flow<State> = _state
 
@@ -178,8 +191,20 @@ class PlayerViewModel internal constructor(
         }
     }
 
-    internal fun observe(attempt: Attempt, playing: Boolean, position: Long) {
-        if (owns(attempt) && attempt.tracker.sample(playing, position)) {
+    internal fun recordSeek(attempt: Attempt, position: Long) {
+        if (owns(attempt)) this.position.record(position, attempt.tracker.rendered, true)
+    }
+
+    internal fun observe(attempt: Attempt, playing: Boolean, position: Long,
+                         selectedTracks: () -> List<TrackIntent> = { emptyList() }) {
+        if (!owns(attempt)) return
+        this.position.record(position, attempt.tracker.rendered, playing)
+        if (attempt.tracker.sample(playing, position)) {
+            memoryKey()?.let { key ->
+                val selected = dialogueLanguages(selectedTracks())
+                if (audioLanguages().firstOrNull()?.let(selected::contains) == true)
+                    sourceMemory.edit().putString(key, attempt.server.seriesSource()).apply()
+            }
             ServerAvailability.outcome(attempt.server, Outcome.CONFIRMED)
             host?.event("confirmed", attempt.server)
         }
@@ -382,6 +407,10 @@ class PlayerViewModel internal constructor(
 
     suspend fun recover(failure: State.FailedLoadingVideo): Boolean {
         if (transitioning || _state.value !== failure) return true
+        memoryKey()?.let { key ->
+            if (sourceMemory.getString(key, null) == failure.server.seriesSource())
+                sourceMemory.edit().remove(key).apply()
+        }
         if (failure.error !is AudioMismatch) {
             failedServers.add(failure.server.selectionId)
             ServerAvailability.outcome(failure.server, Outcome.FAILED)
@@ -483,7 +512,14 @@ class PlayerViewModel internal constructor(
         val expected = _state.value as? State.SuccessLoadingServers ?: return
         if (transitioning || automaticSelection?.isActive == true) return
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            chooseAndDispatch(expected, hint, recovery = false)
+            val remembered = if (direct) memoryKey()?.let { sourceMemory.getString(it, null) } else null
+            val snapshot = discoverySnapshot
+            if (remembered != null && snapshot != null) {
+                awaitDecisionChange(snapshot, _state, expected, 750L) { result ->
+                    result.finished || result.servers.any { it.seriesSource() == remembered }
+                }
+            }
+            chooseAndDispatch(expected, remembered ?: hint, recovery = false)
         }
         automaticSelection = job
         job.start()
@@ -527,16 +563,25 @@ class PlayerViewModel internal constructor(
         host?.event("dispatch", server)
         val loading = State.LoadingVideo(server)
         _state.value = loading
+        val automatic = direct && !manual
+        val backup = if (automatic && server.video == null) directChoice(availableServers.value.filter {
+            it !== server && eligible(it) && it.selectionId !in alternateAudio
+        }, null) else null
+        val failures = failedServers
         videoRequest = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val deadline = if (direct && !manual) 12_000L else 35_000L
-                val original = server.video
-                    ?: kotlinx.coroutines.withTimeoutOrNull(deadline) { provider.getVideo(server) }
-                    ?: throw java.net.SocketTimeoutException("Resolution deadline")
+                val (selected, original) = if (automatic) {
+                    resolveDirect(server, backup, failures) { provider.getVideo(it) }
+                } else {
+                    val media = server.video
+                        ?: kotlinx.coroutines.withTimeoutOrNull(35_000L) { provider.getVideo(server) }
+                        ?: throw java.net.SocketTimeoutException("Resolution deadline")
+                    server to media
+                }
                 val video = original.withSubtitleChoice(subtitleName, provider.language, disableAutoSubtitles)
                 if (video.source.isEmpty()) throw Exception("No source found")
 
-                requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.SuccessLoadingVideo(video, server, manual)) }
+                requests.runIfCurrent(resolution) { _state.compareAndSet(loading, State.SuccessLoadingVideo(video, selected, manual)) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -88,12 +88,19 @@ class AutomaticIntegrationTest {
                     val first = vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
                         as PlayerViewModel.State.SuccessLoadingVideo
                     assertEquals("first", first.server.src)
-                    assertTrue(vm.checkAudio(requireNotNull(vm.beginAttempt(first.server)), listOf(TrackIntent("jpn", "", 0, 0, 2))))
-                    vm.reportPlaybackFailure(requireNotNull(vm.beginAttempt(first.server)), java.io.IOException())
+                    val active = requireNotNull(vm.beginAttempt(first.server))
+                    assertTrue(vm.checkAudio(active, listOf(TrackIntent("jpn", "", 0, 0, 2))))
+                    vm.firstFrame(active)
+                    vm.observe(active, true, 42_000)
+                    vm.recordSeek(active, 32_000)
+                    vm.reportPlaybackFailure(active, java.io.IOException())
                     assertTrue(vm.recover(vm.state.first() as PlayerViewModel.State.FailedLoadingVideo))
                     val second = vm.state.first { it is PlayerViewModel.State.SuccessLoadingVideo }
                         as PlayerViewModel.State.SuccessLoadingVideo
                     assertEquals("second", second.server.src)
+                    vm.recordSeek(active, 0)
+                    vm.observe(requireNotNull(vm.beginAttempt(second.server)), false, 0)
+                    assertEquals(32_000L, vm.recoveryPositionMs)
                     assertEquals(1, source.calls)
                 }
             }

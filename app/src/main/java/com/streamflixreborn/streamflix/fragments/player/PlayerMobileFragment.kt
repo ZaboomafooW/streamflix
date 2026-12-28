@@ -886,6 +886,7 @@ class PlayerMobileFragment : Fragment() {
                 .build()
         }
 
+        val recoveryPosition = viewModel.recoveryPositionMs
         val currentPosition = player.currentPosition
 
         httpDataSource.setDefaultRequestProperties(
@@ -1086,7 +1087,9 @@ class PlayerMobileFragment : Fragment() {
 
         })
 
-        if (currentPosition == 0L) {
+        if (recoveryPosition != null) {
+            player.seekTo(recoveryPosition)
+        } else if (currentPosition == 0L) {
             val videoType = args.videoType
             val provider = viewModel.discoveryProvider
             
